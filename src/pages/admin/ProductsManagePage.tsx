@@ -4,7 +4,7 @@ import {
   Select, SelectItem, Spinner, Tab, Tabs, Textarea,
 } from '@heroui/react';
 import { Copy, KeyRound, Layers, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
-import csProductApi, { CsProduct } from '../../services/csProductApi';
+import csProductApi, { CsAgentAccess, CsProduct } from '../../services/csProductApi';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import { showToast } from '../../components/Toast';
 
@@ -47,7 +47,7 @@ const Docs: React.FC<{ product: CsProduct }> = ({ product }) => {
   const key = product.key;
   const widget = product.widget_key || '<尚未生成 widget_key>';
   const sdk = `<script src="${origin}/embed.js" data-cs-product="${key}" defer></script>\n<script>\n  CS.init({\n    product: '${key}',\n    tokenProvider: async () => (await fetch('/api/cs-token')).text(),\n    user: { id: '123', name: '张三' }\n  });\n</script>`;
-  const iframe = `<iframe src="${origin}/embed/chat?product=${key}"\n        style="width:380px;height:560px;border:0"></iframe>`;
+  const iframe = `<iframe id="cs-chat" src="${origin}/embed/chat?product=${key}" style="width:380px;height:560px;border:0"></iframe>\n<script>\n  const frame = document.querySelector('#cs-chat');\n  frame.src += '&parent_origin=' + encodeURIComponent(window.location.origin);\n  frame.addEventListener('load', () => frame.contentWindow.postMessage({ type: 'cs:token', token }, '${origin}'));\n</script>`;
   const signNode = `import crypto from 'node:crypto';\n\nconst key = '${key}';\nconst secret = process.env.CS_TOKEN_SECRET; // 后台创建/轮换时展示一次\nconst ts = Math.floor(Date.now() / 1000);\nconst signature = crypto.createHmac('sha256', secret)\n  .update(\`\${key}\\n\${ts}\\n\${userId}\`)\n  .digest('base64url');\n\nawait fetch('${origin}/star-api/cs/token', {\n  method: 'POST',\n  headers: { 'Content-Type': 'application/json', 'X-CS-Key': '${widget}', 'X-CS-Timestamp': String(ts), 'X-CS-Signature': signature },\n  body: JSON.stringify({ user_id: userId }),\n});`;
   const signPython = `import base64, hashlib, hmac, time, requests\n\nkey = '${key}'\nsecret = os.environ['CS_TOKEN_SECRET']\nts = int(time.time())\nmessage = f'{key}\\n{ts}\\n{user_id}'.encode()\nsignature = base64.urlsafe_b64encode(hmac.new(secret.encode(), message, hashlib.sha256).digest()).rstrip(b'=').decode()\n\nrequests.post('${origin}/star-api/cs/token', json={'user_id': user_id},\n              headers={'X-CS-Key': '${widget}', 'X-CS-Timestamp': str(ts), 'X-CS-Signature': signature}, timeout=10)`;
   return <Tabs aria-label="接入文档" variant="underlined">
@@ -59,7 +59,7 @@ const Docs: React.FC<{ product: CsProduct }> = ({ product }) => {
       <p className="text-xs text-default-500">可选事件：<Code>CS.on('unread', n =&gt; ...)</Code>、<Code>CS.open()</Code>、<Code>CS.close()</Code>、<Code>CS.refreshToken()</Code>。</p>
     </div></Tab>
     <Tab key="iframe" title="iframe"><div className="space-y-3">
-      <p className="text-sm text-default-600">不方便加载第三方脚本时直接嵌 iframe；父页面通过 <Code>postMessage</Code> 传入 <Code>{'{ type: "cs:token", token }'}</Code> 即可登录。</p>
+      <p className="text-sm text-default-600">不方便加载第三方脚本时直接嵌 iframe；示例会显式绑定父页面 origin，并只向客服页面 origin 发送 <Code>postMessage</Code> 登录令牌。</p>
       <pre className="overflow-x-auto rounded-lg bg-default-100 p-3 text-xs">{iframe}</pre>
       <CopyButton text={iframe} />
     </div></Tab>
@@ -75,9 +75,12 @@ const Docs: React.FC<{ product: CsProduct }> = ({ product }) => {
         ['GET /star-api/cs/config?…', '拉取欢迎语、入口、分类；需 X-CS-Key'],
         ['GET /star-api/cs/conversation', '拉取当前用户在本产品的会话与消息（X-CS-Key + X-CS-User-Token）'],
         ['POST /star-api/cs/conversation', '创建/复用会话'],
-        ['POST /star-api/cs/messages', '发送文本消息，触发 AI/转人工'],
+        ['POST /star-api/cs/messages', '发送文字、图片或两者，图片通过 attachment_ids 引用'],
+        ['POST /star-api/cs/attachments', '上传图片，使用产品用户令牌'],
+        ['GET /star-api/cs/attachments/{id}', '读取当前会话内已发送的图片'],
+        ['GET /star-api/cs/agent/v1/conversations', '产品后端按坐席凭据读取当前产品会话'],
       ].map(([path, desc]) => <div key={path} className="flex flex-wrap items-baseline gap-2 rounded border border-divider p-2"><Code>{path}</Code><span className="text-default-600">{desc}</span></div>)}
-      <p className="text-xs text-default-500">所有接口都按产品隔离；请勿把 widget_key 与 token 密钥写进前端。</p>
+      <p className="text-xs text-default-500">产品用户令牌和坐席凭据分开使用；坐席凭据只放在产品后端。完整协议见 <Code>docs/cs-product-integration.md</Code>。</p>
     </div></Tab>
     <Tab key="help" title="排查与运营"><div className="space-y-3 text-sm">
       <table className="w-full text-left"><thead className="bg-default-100"><tr><th className="px-2 py-1">现象</th><th className="px-2 py-1">原因与处理</th></tr></thead><tbody>
@@ -111,6 +114,7 @@ export default function ProductsManagePage() {
   const [copyOpen, setCopyOpen] = useState(false);
   const [sourceItems, setSourceItems] = useState<Array<Record<string, unknown>>>([]);
   const [picked, setPicked] = useState<Record<number, boolean>>({});
+  const [agentAccess, setAgentAccess] = useState<(CsAgentAccess & { product: CsProduct }) | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
@@ -162,6 +166,27 @@ export default function ProductsManagePage() {
     } catch (caught) { showToast(caught instanceof Error ? caught.message : '轮换失败', 'error'); }
     finally { setBusy(false); }
   };
+  const openAgentAccess = async (product: CsProduct) => {
+    setBusy(true);
+    try {
+      const result = await csProductApi.agentAccess(product.id);
+      setAgentAccess({ ...result.data, product });
+    } catch (caught) { showToast(caught instanceof Error ? caught.message : '读取坐席凭据失败', 'error'); }
+    finally { setBusy(false); }
+  };
+
+  const saveAgentAccess = async (action: 'rotate' | 'revoke') => {
+    if (!agentAccess) return;
+    if (action === 'revoke' && !window.confirm('撤销后该产品的第三方坐席凭据将立即失效。继续？')) return;
+    setBusy(true);
+    try {
+      const result = await csProductApi.updateAgentAccess(agentAccess.product.id, action, action === 'rotate' ? agentAccess.scopes : undefined);
+      setAgentAccess({ ...result.data, product: agentAccess.product });
+      showToast(action === 'rotate' ? '坐席凭据已生成，请立即保存' : '坐席凭据已撤销', 'success');
+    } catch (caught) { showToast(caught instanceof Error ? caught.message : '操作失败', 'error'); }
+    finally { setBusy(false); }
+  };
+
 
   const openCopy = async (row: CsProduct) => {
     setTarget(row.id); setCopyOpen(true); setPicked({}); setSourceItems([]);
@@ -229,6 +254,9 @@ export default function ProductsManagePage() {
           <Button size="sm" variant="light" isDisabled={!canManage} onPress={() => setEditor({ ...draftOf(product), status: product.status === 'active' ? 'disabled' : 'active' })}>{product.status === 'active' ? '停用产品' : '启用产品'}</Button>
         </div>}
 
+        {!product.is_default && <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="flat" startContent={<ShieldCheck size={14} />} isDisabled={!canManage || busy} onPress={() => void openAgentAccess(product)}>第三方坐席凭据</Button>
+        </div>}
         <Docs product={product} />
       </CardBody>
     </Card>)}
@@ -268,6 +296,20 @@ export default function ProductsManagePage() {
           <Alert color="primary" variant="flat" title="保存后如何接" description="保存产品后，卡片里的接入文档会自动带上本产品的 key 与 widget_key；签名密钥只在创建或轮换时展示一次，请立即保存到产品服务端。" />
         </>}</ModalBody>
         <ModalFooter><Button variant="light" isDisabled={busy} onPress={() => setEditor(null)}>取消</Button><Button color="primary" isLoading={busy} isDisabled={!canManage} onPress={() => void save()}>保存</Button></ModalFooter></ModalContent>
+    </Modal>
+
+    <Modal isOpen={Boolean(agentAccess)} onClose={() => !busy && setAgentAccess(null)} size="lg">
+      <ModalContent><ModalHeader>第三方坐席凭据 · {agentAccess?.product.name}</ModalHeader>
+        <ModalBody className="gap-3">{agentAccess && <>
+          <Alert color={agentAccess.configured ? 'primary' : 'warning'} variant="flat" title={agentAccess.configured ? '已配置独立坐席凭据' : '尚未配置'} description="该凭据只允许访问当前产品的坐席 API；不会复用组件或签名密钥。" />
+          <div><p className="mb-2 text-sm font-medium">权限范围</p><div className="flex flex-wrap gap-3">
+            {(['read', 'reply', 'manage'] as const).map((scope) => <Checkbox key={scope} isSelected={agentAccess.scopes.includes(scope)} onValueChange={(selected) => setAgentAccess((current) => current ? { ...current, scopes: selected ? Array.from(new Set([...current.scopes, scope])) : current.scopes.filter((item) => item !== scope) } : current)}>{scope}</Checkbox>)}
+          </div></div>
+          {!agentAccess.scopes.length && <Alert color="warning" variant="flat" title="请选择至少一个权限范围" />}
+          {agentAccess.token_once && <><Alert color="warning" title="令牌仅显示一次" description="请立即复制到第三方服务；关闭后无法再次查看，只能轮换。" /><Code className="block break-all p-3">{agentAccess.token_once}</Code><CopyButton text={agentAccess.token_once} label="复制坐席令牌" /></>}
+        </>}</ModalBody>
+        <ModalFooter><Button variant="light" isDisabled={busy} onPress={() => setAgentAccess(null)}>关闭</Button>{agentAccess?.configured && <Button color="danger" variant="flat" isDisabled={busy} onPress={() => void saveAgentAccess('revoke')}>撤销</Button>}<Button color="primary" isLoading={busy} isDisabled={!agentAccess?.scopes.length} onPress={() => void saveAgentAccess('rotate')}>{agentAccess?.configured ? '轮换令牌' : '生成令牌'}</Button></ModalFooter>
+      </ModalContent>
     </Modal>
 
     <Modal isOpen={Boolean(secret)} onClose={() => setSecret(null)} size="lg">

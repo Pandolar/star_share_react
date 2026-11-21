@@ -31,6 +31,8 @@ export interface ChatMessage {
   related_message_id?: number | null;
   /** 组件卡片负载（content_type 为卡片类型时由后端解析下发）。 */
   card?: ChatCard;
+  /** Server-approved legacy screenshot URLs, retained separately from message text. */
+  legacy_image_urls?: string[];
   /** Internal-only provenance; never supplied to the customer API. */
   ai_meta?: { generated?: boolean; source?: string; confidence?: number; review?: string; reason?: string };
 }

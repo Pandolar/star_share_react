@@ -35,6 +35,12 @@ const unwrap = <T>(r: Response<T>): { data: T; total?: number } => {
   return { data: r.data, total: r.total };
 };
 
+export interface CsAgentAccess {
+  configured: boolean;
+  scopes: string[];
+  token_once?: string;
+}
+
 class CsProductApi {
   private client: AxiosInstance;
   constructor() {
@@ -54,6 +60,12 @@ class CsProductApi {
   }
   async rotate(id: number, action: 'widget_key' | 'token_secret') {
     return unwrap((await this.client.post<Response<CsProduct>>('/star/cs_products/rotate', { id, action })).data);
+  }
+  async agentAccess(id: number) {
+    return unwrap((await this.client.get<Response<CsAgentAccess>>('/star/cs_products/agent_access', { params: { id } })).data);
+  }
+  async updateAgentAccess(id: number, action: 'rotate' | 'revoke', scopes?: string[]) {
+    return unwrap((await this.client.post<Response<CsAgentAccess>>('/star/cs_products/agent_access', { id, action, scopes })).data);
   }
   async copyKnowledge(data: { source_product_id: number; target_product_id: number; candidate_ids: number[] }) {
     return unwrap((await this.client.post<Response<{ copied: number; candidate_ids: number[] }>>('/star/cs_kb_copy', data)).data);

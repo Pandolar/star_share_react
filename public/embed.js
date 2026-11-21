@@ -22,12 +22,13 @@
   }
 
   function frameUrl() {
-    return base + '/embed/chat?product=' + encodeURIComponent(product || '');
+    return base + '/embed/chat?product=' + encodeURIComponent(product || '')
+      + '&parent_origin=' + encodeURIComponent(window.location.origin);
   }
 
   function postToken() {
     if (frame && frame.contentWindow && state.token) {
-      frame.contentWindow.postMessage({ type: 'cs:token', token: state.token }, '*');
+      frame.contentWindow.postMessage({ type: 'cs:token', token: state.token }, base);
     }
   }
 
@@ -68,7 +69,7 @@
 
     button.addEventListener('click', function () { toggle(); });
     window.addEventListener('message', function (event) {
-      if (!event.data || typeof event.data !== 'object') return;
+      if (!frame || event.source !== frame.contentWindow || event.origin !== base || !event.data || typeof event.data !== 'object') return;
       if (event.data.type === 'cs:ready') postToken();
       if (event.data.type === 'cs:unread') setUnread(Number(event.data.count) || 0);
       if (event.data.type === 'cs:close') close();

@@ -35,31 +35,78 @@ const relativeTime = (value: string): string => {
   return `${Math.floor(seconds / 86400)} 天前`;
 };
 
-const URL_PATTERN = /(https?:\/\/[^\s<>"']+)/g;
-const URL_TRAILING = /[.,;:!?，。；：！？、)）\]】]+$/;
+const URL_PATTERN = /https?:\/\/[^\s<>"'，。；：！？、\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]+/g;
+const URL_TERMINAL_PUNCTUATION = /[.,;:!?，。；：！？、】【]+$/;
 
-/** Render plain text with http(s) links that open in a new tab. */
-const renderTextWithLinks = (text: string, keyPrefix: string): React.ReactNode[] => {
-  const parts = text.split(URL_PATTERN);
-  return parts.map((part, index) => {
-    if (!/^https?:\/\//.test(part)) return part;
-    const trailing = part.match(URL_TRAILING)?.[0] || '';
-    const href = trailing ? part.slice(0, -trailing.length) : part;
-    return (
-      <React.Fragment key={`${keyPrefix}-${index}`}>
-        <a
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="break-all font-medium underline underline-offset-2 hover:opacity-80"
-        >
-          {href}
-        </a>
-        {trailing}
-      </React.Fragment>
-    );
-  });
+const safeHttpUrl = (value: string): string | null => {
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'http:' || url.protocol === 'https:') && Boolean(url.hostname) ? url.href : null;
+  } catch {
+    return null;
+  }
 };
+
+const trimUrl = (candidate: string): string => {
+  let href = candidate.replace(URL_TERMINAL_PUNCTUATION, '');
+  // A closing parenthesis belongs to a URL only when its opener is also inside it.
+  while ((href.endsWith(')') && (href.match(/\(/g)?.length || 0) < (href.match(/\)/g)?.length || 0))
+    || (href.endsWith('）') && (href.match(/（/g)?.length || 0) < (href.match(/）/g)?.length || 0))) href = href.slice(0, -1);
+  return href;
+};
+
+/** Render only valid absolute HTTP(S) URLs; CJK prose and sentence punctuation stay outside links. */
+const renderTextWithLinks = (text: string, keyPrefix: string): React.ReactNode[] => {
+  const nodes: React.ReactNode[] = [];
+  let end = 0;
+  for (const match of Array.from(text.matchAll(URL_PATTERN))) {
+    const start = match.index ?? 0;
+    const candidate = match[0];
+    const href = trimUrl(candidate);
+    nodes.push(text.slice(end, start));
+    const safe = safeHttpUrl(href);
+    if (safe) {
+      nodes.push(<a key={`${keyPrefix}-${start}`} href={safe} target="_blank" rel="noopener noreferrer" className="break-all font-medium underline underline-offset-2 hover:opacity-80">{href}</a>);
+      end = start + href.length;
+    } else {
+      nodes.push(candidate);
+      end = start + candidate.length;
+    }
+  }
+  nodes.push(text.slice(end));
+  return nodes;
+};
+
+const legacyScreenshotUrl = (line: string, approved: Set<string>): string | null => {
+  const matched = line.match(/^截图[:：]\s*(https:\/\/\S+)\s*$/);
+  if (!matched || !approved.has(matched[1])) return null;
+  return safeHttpUrl(matched[1]) ? matched[1] : null;
+};
+
+const LegacyImage: React.FC<{ url: string; onPreview: (url: string) => void }> = ({ url, onPreview }) => {
+  const [failed, setFailed] = useState(false);
+  return <div className="mt-2">
+    {!failed && <button type="button" aria-label="放大截图" className="cursor-zoom-in" onClick={() => onPreview(url)}>
+      <img src={url} alt="截图" loading="lazy" referrerPolicy="no-referrer" className="max-h-40 max-w-[220px] rounded-lg object-contain" onError={() => setFailed(true)} />
+    </button>}
+    <a href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="mt-1 block break-all text-xs underline underline-offset-2">{failed ? '打开原始截图' : '原始截图链接'}</a>
+  </div>;
+};
+
+export function ChatText({ content, legacyImages = [], onPreview }: { content: string; legacyImages?: string[]; onPreview: (url: string) => void }) {
+  const approved = new Set(legacyImages);
+  const screenshots = new Set<string>();
+  const text = content.split('\n').filter((line) => {
+    const url = legacyScreenshotUrl(line, approved);
+    if (!url) return true;
+    screenshots.add(url);
+    return false;
+  }).join('\n');
+  return <>
+    {text && <p className="whitespace-pre-wrap break-words">{renderTextWithLinks(text, 'message')}</p>}
+    {Array.from(screenshots, (url) => <LegacyImage key={url} url={url} onPreview={onPreview} />)}
+  </>;
+}
 
 const senderName = (message: ChatMessage): string => {
   if (message.role === 'admin') return 'Nice';
@@ -71,6 +118,8 @@ const AttachmentView: React.FC<{ attachment: ChatAttachment; scope: 'user' | 'ad
   scope,
   onPreview,
 }) => {
+  const [failed, setFailed] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [url, setUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const load = useCallback(async () => {
@@ -84,18 +133,23 @@ const AttachmentView: React.FC<{ attachment: ChatAttachment; scope: 'user' | 'ad
   useEffect(() => {
     if (attachment.kind !== 'image') return;
     let cancelled = false;
+    let ownedUrl = '';
     load()
       .then((next) => {
-        if (!cancelled) setUrl(next);
+        if (cancelled) URL.revokeObjectURL(next);
+        else { ownedUrl = next; setUrl(next); }
       })
-      .catch(() => {});
+      .catch(() => { if (!cancelled) setFailed(true); });
     return () => {
       cancelled = true;
+      if (ownedUrl) URL.revokeObjectURL(ownedUrl);
     };
-  }, [attachment.kind, load]);
+  }, [attachment.kind, load, retryNonce]);
   if (attachment.kind === 'image')
     return url ? (
       <Image src={url} alt={attachment.name} className="max-h-40 max-w-[220px] cursor-zoom-in" onClick={() => onPreview(url)} />
+    ) : failed ? (
+      <Button size="sm" variant="light" onPress={() => { setFailed(false); setRetryNonce((value) => value + 1); }}>图片加载失败，重试</Button>
     ) : (
       <Spinner size="sm" />
     );
@@ -105,6 +159,7 @@ const AttachmentView: React.FC<{ attachment: ChatAttachment; scope: 'user' | 'ad
     anchor.href = next;
     anchor.download = attachment.name;
     anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(next), 0);
   };
   return (
     <Card className="mt-2 max-w-xs border border-default-200" shadow="none">
@@ -231,7 +286,7 @@ export default function ChatMessageList({
                       <p className="whitespace-pre-wrap break-words text-xs italic opacity-70">{recallNotices.get(message.id) ?? CHAT_RECALL_NOTICE}</p>
                     ) : (
                       <>
-                        {message.content && <p className="whitespace-pre-wrap break-words">{renderTextWithLinks(message.content, `m${message.id}`)}</p>}
+                        <ChatText content={message.content || ''} legacyImages={message.legacy_image_urls} onPreview={setPreviewUrl} />
                         {message.attachments?.map((attachment, attachmentIndex) => (
                           <div key={attachment.id}>
                             {attachment.kind === 'image' && <p className="mb-1 text-xs opacity-70">图片{attachmentIndex + 1}</p>}
@@ -280,7 +335,7 @@ export default function ChatMessageList({
         <ModalContent>
           <ModalHeader>图片预览</ModalHeader>
           <ModalBody className="pb-6">
-            <Image src={previewUrl} alt="附件预览" className="max-h-[70vh] object-contain" />
+            <Image src={previewUrl} alt="附件预览" referrerPolicy="no-referrer" className="max-h-[70vh] object-contain" />
           </ModalBody>
         </ModalContent>
       </Modal>
