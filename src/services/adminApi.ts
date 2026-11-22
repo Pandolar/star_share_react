@@ -594,6 +594,33 @@ class AdminApiService {
         const response = await this.api.put('/star/config', data);
         return response.data;
     }
+    async previewExpiryNoticeTemplate(data: { scene: string; template: Record<string, unknown> }): Promise<AdminApiResponse<{ subject: string; body: string; is_html: boolean }>> {
+        const response = await this.api.post('/star/expiry_notice_templates/preview', { action: 'preview', ...data });
+        return response.data;
+    }
+
+    async testExpiryNoticeTemplate(data: { scene: string; template: Record<string, unknown>; recipient: string }): Promise<AdminApiResponse<{ sent: boolean; recipient: string }>> {
+        const response = await this.api.post('/star/expiry_notice_templates/preview', { action: 'test', ...data });
+        return response.data;
+    }
+    async getDefaultExpiryNoticeTemplates(): Promise<AdminApiResponse<Record<string, unknown>>> {
+        const response = await this.api.post('/star/expiry_notice_templates/preview', { action: 'defaults' });
+        return response.data;
+    }
+    async publishExpiryNoticeTemplates(revision: number): Promise<AdminApiResponse<Record<string, unknown>>> {
+        const response = await this.api.post('/star/expiry_notice_templates/preview', { action: 'publish', revision });
+        return response.data;
+    }
+
+    async getExpiryNoticeTemplateHistory(): Promise<AdminApiResponse<Array<{ revision: number; published_at: string; editor: string }>>> {
+        const response = await this.api.post('/star/expiry_notice_templates/preview', { action: 'history' });
+        return response.data;
+    }
+
+    async rollbackExpiryNoticeTemplate(revision: number, current_revision: number): Promise<AdminApiResponse<Record<string, unknown>>> {
+        const response = await this.api.post('/star/expiry_notice_templates/preview', { action: 'rollback', revision, current_revision });
+        return response.data;
+    }
 
     async reloadLimitConfig(): Promise<AdminApiResponse<{ reloaded: boolean }>> {
         const response = await this.api.get('/star/reload_limit_config');

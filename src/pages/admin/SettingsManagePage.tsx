@@ -46,6 +46,7 @@ import { TeamPlanConfigEditor } from './TeamPlanConfigEditor';
 import { CustomerServiceConfigEditor } from './CustomerServiceConfigEditor';
 import { McpConfigEditor } from './McpConfigEditor';
 import { UserCenterTabBadgesConfigEditor } from './UserCenterTabBadgesConfigEditor';
+import { ExpiryNoticeTemplatesEditor } from './ExpiryNoticeTemplatesEditor';
 import { PaymentMethodsConfigEditor } from './PaymentMethodsConfigEditor';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 const VISUAL_CONFIG_KEYS: Record<string, true> = {
@@ -63,6 +64,7 @@ const VISUAL_CONFIG_KEYS: Record<string, true> = {
     COMPENSATION_CONFIG: true,
     BILL_RULE: true,
     TEAM_PLAN_CONFIG: true,
+    EXPIRY_NOTICE_TEMPLATES: true,
     PAYMENT_METHODS_CONFIG: true,
 };
 
@@ -470,6 +472,8 @@ const SettingsManagePage: React.FC = () => {
                         <SelectItem key="fixed">统一限速</SelectItem>
                         <SelectItem key="detailed">按模型明细限速</SelectItem>
                     </Select>
+                ) : config.key === 'EXPIRY_NOTICE_TEMPLATES' ? (
+                    <ExpiryNoticeTemplatesEditor value={value} onChange={(json) => updateConfigValue(config.key, json)} disabled={!canEditConfig(config)} draftSaved={!isChanged} onPublished={() => void fetchConfigs()} />
                 ) : isJson ? (
                     <Textarea
                         value={value}
