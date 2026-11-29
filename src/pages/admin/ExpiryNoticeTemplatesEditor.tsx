@@ -1,28 +1,71 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Chip, Input, Select, SelectItem, Switch, Textarea } from '@heroui/react';
 import adminApiService from '../../services/adminApi';
 import { showToast } from '../../components/Toast';
 
-type Scene = 'package_self' | 'package_whitelabel' | 'team_self' | 'team_whitelabel';
+type Scene = 'package_self' | 'package_whitelabel' | 'package_recall_self' | 'package_recall_whitelabel' | 'team_self' | 'team_whitelabel';
 type Template = { enabled: boolean; format: 'text' | 'html'; subject: string; text: string; html: string };
+type Templates = Partial<Record<Scene, Template>>;
 type Config = {
   version: 1;
-  active: { revision: number; templates: Record<Scene, Template> };
-  draft: { base_revision: number; templates: Record<Scene, Template> } | null;
-  history: Array<{ revision: number; published_at: string; editor: string; templates: Record<Scene, Template> }>;
+  active: { revision: number; templates: Templates };
+  draft: { base_revision: number; templates: Templates } | null;
+  history: Array<{ revision: number; published_at: string; editor: string; templates: Templates }>;
 };
 type Preview = { subject: string; body: string; is_html: boolean };
+type Field = { key: string; description: string };
 const scenes: Array<{ key: Scene; label: string }> = [
-  { key: 'package_self', label: '个人套餐 · 自营' },
-  { key: 'package_whitelabel', label: '个人套餐 · 白牌' },
-  { key: 'team_self', label: '团队订阅 · 自营' },
-  { key: 'team_whitelabel', label: '团队订阅 · 白牌' },
+  { key: 'package_self', label: '个人套餐到期前提醒 · 自营' },
+  { key: 'package_whitelabel', label: '个人套餐到期前提醒 · 白牌' },
+  { key: 'package_recall_self', label: '个人套餐到期召回 · 自营' },
+  { key: 'package_recall_whitelabel', label: '个人套餐到期召回 · 白牌' },
+  { key: 'team_self', label: '团队订阅到期前提醒 · 自营' },
+  { key: 'team_whitelabel', label: '团队订阅到期前提醒 · 白牌' },
 ];
-const fields: Record<Scene, string[]> = {
-  package_self: ['user.name', 'user.email', 'platform.name', 'platform.domain', 'notice.hours', 'notice.expiry_at', 'notice.remaining', 'package.name', 'package.level', 'package.category', 'renew.url', 'renew.line'],
-  package_whitelabel: ['user.name', 'user.email', 'notice.hours', 'notice.expiry_at', 'notice.remaining', 'package.name', 'package.level', 'package.category'],
-  team_self: ['user.name', 'user.email', 'platform.name', 'platform.domain', 'notice.hours', 'notice.expiry_at', 'notice.remaining', 'team.id', 'team.name', 'team.seat_count', 'team.package_name', 'team.level', 'renew.url', 'renew.line'],
-  team_whitelabel: ['user.name', 'user.email', 'notice.hours', 'notice.expiry_at', 'notice.remaining', 'team.id', 'team.name', 'team.seat_count', 'team.package_name', 'team.level'],
+const commonUserFields: Field[] = [
+  { key: 'user.name', description: '收件用户的名称' },
+  { key: 'user.email', description: '收件用户的邮箱地址' },
+];
+const selfFields: Field[] = [
+  { key: 'platform.name', description: '平台名称（仅自营）' },
+  { key: 'platform.domain', description: '平台域名（仅自营）' },
+  { key: 'renew.url', description: '续费链接（仅自营）' },
+  { key: 'renew.line', description: '纯文本续费入口行；无链接时为空，可能以换行开头（仅自营）' },
+];
+const preExpiryPackageFields: Field[] = [
+  { key: 'package.name', description: '即将到期套餐的名称' },
+  { key: 'package.level', description: '即将到期套餐的等级' },
+  { key: 'package.category', description: '即将到期套餐的类别' },
+];
+const recallPackageFields: Field[] = [
+  { key: 'package.name', description: '最后一个到期套餐的名称' },
+  { key: 'package.level', description: '最后一个到期套餐的等级' },
+  { key: 'package.category', description: '最后一个到期套餐的类别' },
+];
+const teamFields: Field[] = [
+  { key: 'team.id', description: '团队 ID' },
+  { key: 'team.name', description: '团队名称' },
+  { key: 'team.seat_count', description: '团队席位数量' },
+  { key: 'team.package_name', description: '团队订阅套餐名称' },
+  { key: 'team.level', description: '团队订阅套餐等级' },
+];
+const preExpiryFields: Field[] = [
+  { key: 'notice.hours', description: '距到期的提前提醒小时数' },
+  { key: 'notice.expiry_at', description: '套餐或团队订阅的到期时间（Asia/Shanghai）' },
+  { key: 'notice.remaining', description: '距到期的格式化剩余时间' },
+];
+const recallFields: Field[] = [
+  { key: 'notice.hours', description: '配置的到期后发送延迟小时数' },
+  { key: 'notice.expiry_at', description: '最后一个个人套餐的到期时间（Asia/Shanghai）' },
+  { key: 'notice.elapsed', description: '自上次到期以来的格式化经过时间' },
+];
+const fields: Record<Scene, Field[]> = {
+  package_self: [...commonUserFields, ...preExpiryFields, ...preExpiryPackageFields, ...selfFields],
+  package_whitelabel: [...commonUserFields, ...preExpiryFields, ...preExpiryPackageFields],
+  package_recall_self: [...commonUserFields, ...recallFields, ...recallPackageFields, ...selfFields],
+  package_recall_whitelabel: [...commonUserFields, ...recallFields, ...recallPackageFields],
+  team_self: [...commonUserFields, ...preExpiryFields, ...teamFields, ...selfFields],
+  team_whitelabel: [...commonUserFields, ...preExpiryFields, ...teamFields],
 };
 const safeParse = (value: string): Config | null => {
   try {
@@ -50,7 +93,11 @@ export const ExpiryNoticeTemplatesEditor: React.FC<{
   const [historyRevision, setHistoryRevision] = useState('');
   const [busy, setBusy] = useState<'preview' | 'test' | 'defaults' | 'publish' | 'history' | 'rollback' | null>(null);
   const templates = parsed?.draft?.templates ?? parsed?.active.templates;
+  const availableScenes = scenes.filter((item) => Boolean(templates?.[item.key]));
   const template = templates?.[scene];
+  useEffect(() => {
+    if (!template && availableScenes[0]) setScene(availableScenes[0].key);
+  }, [availableScenes, template]);
   const put = (next: Template) => {
     if (!parsed) return;
     const nextTemplates = { ...(parsed.draft?.templates ?? parsed.active.templates), [scene]: next };
@@ -89,7 +136,7 @@ export const ExpiryNoticeTemplatesEditor: React.FC<{
     try {
       const response = await adminApiService.getDefaultExpiryNoticeTemplates();
       if (response.code !== 20000 || !response.data) throw new Error(response.msg || '读取默认模板失败');
-      const data = response.data as { templates?: Record<Scene, Template> };
+      const data = response.data as { templates?: Templates };
       if (!data.templates) throw new Error('默认模板格式无效');
       const next = { ...parsed, draft: { base_revision: parsed.active.revision, templates: data.templates } };
       onChange(JSON.stringify(next));
@@ -116,7 +163,7 @@ export const ExpiryNoticeTemplatesEditor: React.FC<{
       onChange(JSON.stringify(response.data));
       setPreview(null);
       onPublished();
-      showToast('到期邮件模板已发布', 'success');
+      showToast('邮件模板已发布', 'success');
     } catch (error) { showToast(error instanceof Error ? error.message : '发布模板失败', 'error'); }
     finally { setBusy(null); }
   };
@@ -135,7 +182,7 @@ export const ExpiryNoticeTemplatesEditor: React.FC<{
     finally { setBusy(null); }
   };
 
-  if (!parsed || !template) return <Alert color="danger" title="模板 JSON 无效；请切换到原始 JSON 修复后再编辑。" />;
+  if (!parsed || !template) return availableScenes.length ? null : <Alert color="danger" title="模板 JSON 无效；请切换到原始 JSON 修复后再编辑。" />;
   const isBusy = Boolean(busy);
   return <div className="space-y-4">
     <Alert color="primary" variant="flat" title="保持原有提醒时间和邮件内容。编辑后先保存为草稿，发布后才影响定时发送。自营与白牌模板分开。" />
@@ -146,18 +193,26 @@ export const ExpiryNoticeTemplatesEditor: React.FC<{
     <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
       <Select label="提醒场景" selectedKeys={[scene]} onSelectionChange={(keys) => {
         const next = String(Array.from(keys)[0] || '') as Scene;
-        if (scenes.some((item) => item.key === next)) { setScene(next); setPreview(null); }
-      }} isDisabled={disabled || isBusy}>{scenes.map((item) => <SelectItem key={item.key}>{item.label}</SelectItem>)}</Select>
+        if (availableScenes.some((item) => item.key === next)) { setScene(next); setPreview(null); setActiveField(templates?.[next]?.format === 'html' ? 'html' : 'text'); }
+      }} isDisabled={disabled || isBusy}>{availableScenes.map((item) => <SelectItem key={item.key}>{item.label}</SelectItem>)}</Select>
       <Switch isSelected={template.enabled} onValueChange={(enabled) => update({ enabled })} isDisabled={disabled || isBusy}>启用此场景模板</Switch>
     </div>
+    {(scene === 'package_recall_self' || scene === 'package_recall_whitelabel') && <Alert color="warning" variant="flat" title="过期召回默认关闭" description="从最后一份个人套餐到期起算，默认满 48 小时才发、满 72 小时不再补发。等待时长可在「账号与通知」中修改；发送窗口始终为之后的 24 小时。" />}
     <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
       <Input label="邮件标题" value={template.subject} onFocus={() => setActiveField('subject')} onValueChange={(subject) => update({ subject })} maxLength={300} isDisabled={disabled || isBusy} />
-      <Select label="正文格式" selectedKeys={[template.format]} onSelectionChange={(keys) => update({ format: String(Array.from(keys)[0] || 'text') as Template['format'] })} isDisabled={disabled || isBusy}>
+      <Select label="正文格式" selectedKeys={[template.format]} onSelectionChange={(keys) => {
+        const format = String(Array.from(keys)[0] || 'text') as Template['format'];
+        setActiveField(format === 'html' ? 'html' : 'text');
+        update({ format });
+      }} isDisabled={disabled || isBusy}>
         <SelectItem key="text">纯文本</SelectItem><SelectItem key="html">安全 HTML</SelectItem>
       </Select>
     </div>
-    <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-medium">插入占位符：</span>
-      {fields[scene].map((field) => <Button key={field} size="sm" variant="flat" isDisabled={disabled || isBusy} onPress={() => insertField(field)}>{`{{${field}}}`}</Button>)}
+    <div className="space-y-2 rounded-lg border border-divider p-3">
+      <p className="text-sm font-medium">点击占位符会插入到：{activeField === 'subject' ? '邮件标题' : activeField === 'html' ? 'HTML 正文' : '纯文本正文'}。可点击对应输入框切换插入位置。</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {fields[scene].map((field) => <Button key={field.key} size="sm" variant="flat" className="h-auto min-h-8 w-full flex-wrap justify-start gap-x-2 gap-y-0 whitespace-normal px-2 py-1.5 text-left" isDisabled={disabled || isBusy} onPress={() => insertField(field.key)}><code>{`{{${field.key}}}`}</code><span className="text-default-600">{field.description}</span></Button>)}
+      </div>
     </div>
     <Textarea label="纯文本正文" value={template.text} onFocus={() => setActiveField('text')} onValueChange={(text) => update({ text })} minRows={8} maxLength={20000} isDisabled={disabled || isBusy} />
     <Textarea label="HTML 正文" description="只允许白名单 HTML；脚本、样式、图片及事件属性会被清除。变量会自动转义。" value={template.html} onFocus={() => setActiveField('html')} onValueChange={(html) => update({ html })} minRows={8} maxLength={20000} isDisabled={disabled || isBusy} />
