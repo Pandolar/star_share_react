@@ -7,6 +7,7 @@ import { WhiteLabelProvider, useWhiteLabel } from './contexts/WhiteLabelContext'
 import { CustomerServiceProvider } from './contexts/CustomerServiceContext';
 import { AdminAuthProvider, useAdminAuth } from './contexts/AdminAuthContext';
 import AdminPermissionRoute from './components/admin/AdminPermissionRoute';
+import PagePatch from './components/PagePatch';
 import { WechatEmailBindGate } from './components/auth/WechatEmailBindGate';
 import type { SiteFeatureName } from './services/userApi';
 
@@ -100,6 +101,7 @@ const App: React.FC = () => {
   return (
     <HelmetProvider>
       <Router>
+        <PagePatch />
         <AdminAuthProvider>
         <WhiteLabelProvider>
           <div className="App">

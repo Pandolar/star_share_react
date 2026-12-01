@@ -62,6 +62,13 @@ import type {
 } from '../types/admin';
 import type { ChatAttachment, ChatConversation, ChatMessage } from '../components/chat/types';
 
+export interface PagePatchState {
+    host: string;
+    revision: number;
+    active: { path: string; source: string; selectors: string[] };
+    previous: { path: string; source: string; selectors: string[] } | null;
+}
+
 /**
  * 管理后台API服务类
  * 处理所有与后台管理相关的API请求
@@ -592,6 +599,16 @@ class AdminApiService {
      */
     async updateConfig(data: UpdateConfigRequest): Promise<AdminApiResponse> {
         const response = await this.api.put('/star/config', data);
+        return response.data;
+    }
+
+    async getPagePatch(signal?: AbortSignal): Promise<AdminApiResponse<PagePatchState>> {
+        const response = await this.api.get('/star/page_patch', { signal });
+        return response.data;
+    }
+
+    async updatePagePatch(state: PagePatchState, action: 'publish' | 'disable' | 'rollback', path: string, source: string): Promise<AdminApiResponse<PagePatchState>> {
+        const response = await this.api.put('/star/page_patch', { host: state.host, revision: state.revision, action, path, source });
         return response.data;
     }
     async previewExpiryNoticeTemplate(data: { scene: string; template: Record<string, unknown> }): Promise<AdminApiResponse<{ subject: string; body: string; is_html: boolean }>> {

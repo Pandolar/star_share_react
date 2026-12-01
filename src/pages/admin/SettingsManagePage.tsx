@@ -33,6 +33,7 @@ import adminApiService from '../../services/adminApi';
 import { SystemConfig, UpdateConfigRequest } from '../../types/admin';
 import { showToast } from '../../components/Toast';
 import { CompensationConfigEditor } from './CompensationConfigEditor';
+import PagePatchEditor from './PagePatchEditor';
 import { PromotionCodeConfigEditor } from './PromotionCodeConfigEditor';
 import { BillRuleConfigEditor } from './BillRuleConfigEditor';
 import { InvoiceConfigEditor } from './InvoiceConfigEditor';
@@ -73,7 +74,7 @@ const VISUAL_CONFIG_KEYS: Record<string, true> = {
  * 提供系统配置的查看和编辑功能
  */
 const SettingsManagePage: React.FC = () => {
-    const { can } = useAdminAuth();
+    const { can, principal } = useAdminAuth();
     const canUpdate = can('config.update');
     const canManageMcp = can('mcp.agent.manage');
     const canWriteSecret = can('config.secret.write');
@@ -557,6 +558,8 @@ const SettingsManagePage: React.FC = () => {
                     </Button>
                 </div>
             </div>
+
+            {principal?.is_superadmin && <PagePatchEditor />}
 
                     <Tabs
                         aria-label="配置分类"
