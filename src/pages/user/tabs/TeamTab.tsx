@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import {
   TeamCheckout,
+  TeamExpansionEstimate,
   TeamInvitation,
   TeamMember,
   TeamOverview,
@@ -49,7 +50,7 @@ import { UserAgreementConsent, useUserAgreementRequirement } from '../../../comp
 import { useWhiteLabel } from '../../../contexts/WhiteLabelContext';
 
 const formatDate = (value?: string | null) => value
-  ? new Date(value).toLocaleString('zh-CN', { hour12: false })
+  ? new Date(value).toLocaleString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' })
   : '--';
 
 const memberName = (member: TeamMember) => member.username || member.email || `用户 #${member.user_id}`;
@@ -130,10 +131,13 @@ export const TeamTab: React.FC = () => {
   const [email, setEmail] = useState('');
   const [inviting, setInviting] = useState(false);
   const [actionId, setActionId] = useState<number | null>(null);
-  const [orderAction, setOrderAction] = useState<'initial' | 'change' | 'renewal'>('initial');
+  const [orderAction, setOrderAction] = useState<'initial' | 'change' | 'renewal' | 'expand'>('initial');
   const [planId, setPlanId] = useState('');
   const [seats, setSeats] = useState(2);
   const [creatingOrder, setCreatingOrder] = useState(false);
+  const [expansionEstimate, setExpansionEstimate] = useState<TeamExpansionEstimate | null>(null);
+  const [expansionEstimateLoading, setExpansionEstimateLoading] = useState(false);
+  const [expansionEstimateError, setExpansionEstimateError] = useState('');
   const [checkout, setCheckout] = useState<TeamCheckout | null>(null);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const paymentCheckoutRef = React.useRef({ id: checkout?.checkout_id, open: paymentOpen });
@@ -206,24 +210,58 @@ export const TeamTab: React.FC = () => {
     ? Number(selectedPlan.unit_price) * seats * selectedPlan.discount_rate
     : 0;
   // 调整订阅时新席位不得低于当前已占用及预留席位，与后端校验一致。
+  const isExpansion = orderAction === 'expand';
+  const isChangeNoop = orderAction === 'change' && team !== null
+    && selectedPlan?.package_id === team.package_id && seats === team.seat_count;
   const seatFloor = Math.max(
     selectedPlan?.min_seats || overview?.plan_config.min_seats || 2,
     orderAction === 'change' ? occupiedSeats : 0,
+    isExpansion ? (team?.seat_count || 0) + 1 : 0,
   );
+  const expansionPlan = team && plans.find((plan) => plan.package_id === team.package_id);
+  const canExpand = Boolean(overview?.seat_expansion_enabled && team?.status === 'active' && !team.pending_package_id && expansionPlan && team.seat_count < expansionPlan.max_seats);
+  const expansionReady = Boolean(expansionEstimate && team && !expansionEstimateLoading && !expansionEstimateError &&
+    expansionEstimate.old_seat_count === team.seat_count && expansionEstimate.old_seat_count + expansionEstimate.added_seats === seats &&
+    Date.parse(expansionEstimate.cycle_expires_at) === Date.parse(team.expires_at || ''));
+  const renewalExpiry = team?.status === 'active' && team.expires_at && selectedPlan
+    ? new Date(Date.parse(team.expires_at) + selectedPlan.duration * 86400000).toISOString() : null;
 
   const openOrder = (
-    action: 'initial' | 'change' | 'renewal',
+    action: 'initial' | 'change' | 'renewal' | 'expand',
     sourceCheckout?: TeamCheckout | null,
   ) => {
     const preferredId = sourceCheckout?.package_id || (action === 'initial' ? plans[0]?.package_id : team?.package_id);
     const plan = plans.find((item) => item.package_id === preferredId) || plans[0];
     setOrderAction(action);
     setPlanId(plan ? String(plan.package_id) : '');
-    const desiredSeats = sourceCheckout?.seat_count || team?.seat_count || plan?.min_seats || overview?.plan_config.min_seats || 2;
-    const floorAtOpen = Math.max(plan?.min_seats || 2, action === 'change' ? occupiedSeats : 0);
+    const desiredSeats = action === 'expand'
+      ? sourceCheckout?.seat_count || (team?.seat_count || 0) + 1
+      : sourceCheckout?.seat_count || team?.seat_count || plan?.min_seats || overview?.plan_config.min_seats || 2;
+    const floorAtOpen = Math.max(plan?.min_seats || 2, action === 'change' ? occupiedSeats : 0, action === 'expand' ? (team?.seat_count || 0) + 1 : 0);
     setSeats(Math.max(floorAtOpen, Math.min(plan?.max_seats || 200, desiredSeats)));
+    setExpansionEstimate(null);
+    setExpansionEstimateError('');
     orderModal.onOpen();
   };
+
+  useEffect(() => {
+    if (!orderModal.isOpen || orderAction !== 'expand' || !selectedPlan || !team) return;
+    let cancelled = false;
+    setExpansionEstimate(null);
+    setExpansionEstimateError('');
+    setExpansionEstimateLoading(true);
+    void teamUserApi.getExpansionEstimate(selectedPlan.package_id, seats)
+      .then((response) => {
+        if (cancelled) return;
+        if (response.code !== 20000 || !response.data) throw new Error(response.msg || '暂时无法获取加席报价');
+        setExpansionEstimate(response.data);
+      })
+      .catch((requestError) => {
+        if (!cancelled) setExpansionEstimateError(requestError instanceof Error ? requestError.message : '暂时无法获取加席报价');
+      })
+      .finally(() => { if (!cancelled) setExpansionEstimateLoading(false); });
+    return () => { cancelled = true; };
+  }, [orderAction, orderModal.isOpen, selectedPlan, seats, team]);
 
   const continuePayment = () => {
     const pending = overview?.pending_checkout;
@@ -232,12 +270,20 @@ export const TeamTab: React.FC = () => {
       setPaymentOpen(true);
       return;
     }
-    const action = pending?.action || (team?.status === 'pending' ? 'initial' : 'renewal');
-    openOrder(action, pending);
+    if (!pending?.action) {
+      toast.warning('这笔待支付订单缺少操作类型，请重新生成订单后再支付');
+      return;
+    }
+    openOrder(pending.action, pending);
   };
 
   const replacePendingOrder = () => {
-    openOrder(overview?.pending_checkout?.action || 'initial', overview?.pending_checkout);
+    const pending = overview?.pending_checkout;
+    if (!pending?.action) {
+      toast.warning('这笔待支付订单缺少操作类型，请重新生成订单');
+      return;
+    }
+    openOrder(pending.action, pending);
   };
 
   const cancelPendingTeam = async () => {
@@ -268,6 +314,14 @@ export const TeamTab: React.FC = () => {
     }
     if (orderAction === 'initial' && !teamName.trim()) {
       toast.error('请输入团队名称');
+      return;
+    }
+    if (isChangeNoop) {
+      toast.warning('套餐和席位未发生变化；如需延长有效期，请选择续费团队');
+      return;
+    }
+    if (isExpansion && !expansionReady) {
+      toast.warning('请等待有效的加席报价后再创建订单');
       return;
     }
     if (isAgreementRequired && !agreementAccepted) {
@@ -315,8 +369,12 @@ export const TeamTab: React.FC = () => {
     if (!checkout?.checkout_id) return null;
     const checkoutId = checkout.checkout_id;
     try {
+      if (!checkout.action) {
+        toast.error('订单缺少操作类型，无法安全创建开票订单');
+        return null;
+      }
       const response = await teamUserApi.createOrder({
-        action: checkout.action || (team?.status === 'pending' ? 'initial' : 'renewal'),
+        action: checkout.action,
         package_id: checkout.package_id,
         seat_count: checkout.seat_count,
         checkout_id: checkout.checkout_id,
@@ -542,8 +600,8 @@ export const TeamTab: React.FC = () => {
             <Alert
               color="warning"
               variant="flat"
-              title={`有一笔待支付的${pendingCheckout.action === 'change' ? '套餐调整' : '续费'}订单`}
-              description={`${pendingCheckout.package_name || `套餐 #${pendingCheckout.package_id}`} · ${pendingCheckout.seat_count} 席 · ¥${pendingCheckout.payable_amount || '--'}`}
+              title={`有一笔待支付的${pendingCheckout.action === 'expand' ? '增加席位' : pendingCheckout.action === 'change' ? '套餐或减席调整' : pendingCheckout.action === 'renewal' ? '续费' : '团队创建'}订单`}
+              description={`${pendingCheckout.package_name || `套餐 #${pendingCheckout.package_id}`} · ${pendingCheckout.old_seat_count && pendingCheckout.added_seats ? `${pendingCheckout.old_seat_count} + ${pendingCheckout.added_seats} = ${pendingCheckout.seat_count}` : `${pendingCheckout.seat_count} 席`} · ¥${pendingCheckout.payable_amount || '--'}`}
               startContent={<CircleDollarSign className="h-5 w-5" />}
               endContent={<Button size="sm" color="warning" isDisabled={!paymentsOpen && !pendingCheckout.recoverable} onPress={continuePayment}>{pendingCheckout.recoverable ? '继续支付' : '重新生成'}</Button>}
             />
@@ -577,9 +635,14 @@ export const TeamTab: React.FC = () => {
                 <div className="flex flex-wrap gap-2">
                   {team.is_owner ? (
                     <>
+                      {canExpand && (
+                        <Button size="sm" color="primary" variant="flat" startContent={<UsersRound className="h-4 w-4" />} isDisabled={!paymentsOpen} onPress={() => openOrder('expand')}>
+                          增加席位
+                        </Button>
+                      )}
                       {team.status === 'active' && !team.pending_package_id && (
                         <Button size="sm" variant="flat" startContent={<Settings2 className="h-4 w-4" />} isDisabled={!paymentsOpen} onPress={() => openOrder('change')}>
-                          调整订阅
+                          更换套餐或减席
                         </Button>
                       )}
                       {(team.status === 'active' || team.status === 'expired') && (
@@ -663,8 +726,8 @@ export const TeamTab: React.FC = () => {
                             ? `下周期将生效 ${team.pending_seat_count} 席的变更，当前可用席位已全部占用或预留。`
                             : '当前没有可用席位，可先增加席位后再邀请。'}
                         </p>
-                        {!team.pending_package_id && (
-                          <Button size="sm" color="warning" variant="flat" isDisabled={!paymentsOpen} onPress={() => openOrder('change')}>
+                        {canExpand && (
+                          <Button size="sm" color="warning" variant="flat" isDisabled={!paymentsOpen} onPress={() => openOrder('expand')}>
                             增加席位
                           </Button>
                         )}
@@ -743,7 +806,7 @@ export const TeamTab: React.FC = () => {
       <Modal isOpen={orderModal.isOpen} onClose={orderModal.onClose} size="lg" placement="center">
         <ModalContent>
           <ModalHeader>
-            {orderAction === 'initial' ? (team?.status === 'pending' ? '重新生成支付订单' : '创建组织团队') : orderAction === 'renewal' ? '续费团队' : '调整团队订阅'}
+            {orderAction === 'initial' ? (team?.status === 'pending' ? '重新生成支付订单' : '创建组织团队') : orderAction === 'renewal' ? '续费团队' : orderAction === 'expand' ? '增加席位' : '更换套餐或减席'}
           </ModalHeader>
           <ModalBody className="gap-4">
             {orderAction === 'initial' && (
@@ -758,13 +821,13 @@ export const TeamTab: React.FC = () => {
             <Select
               label="团队套餐"
               selectedKeys={planId ? [planId] : []}
-              isDisabled={orderAction === 'renewal' && team?.status === 'active'}
+              isDisabled={orderAction === 'expand' || (orderAction === 'renewal' && team?.status === 'active')}
               onSelectionChange={(keys) => {
                 const nextId = String(Array.from(keys)[0] || '');
                 setPlanId(nextId);
                 const plan = plans.find((item) => String(item.package_id) === nextId);
                 if (plan) setSeats((current) => Math.max(
-                  Math.max(plan.min_seats, orderAction === 'change' ? occupiedSeats : 0),
+                  Math.max(plan.min_seats, orderAction === 'change' ? occupiedSeats : 0, orderAction === 'expand' ? (team?.seat_count || 0) + 1 : 0),
                   Math.min(plan.max_seats, current),
                 ));
               }}
@@ -788,34 +851,57 @@ export const TeamTab: React.FC = () => {
                 </SelectItem>
               ))}
             </Select>
-            <NumberInput
-              label="席位数量"
-              value={seats}
-              onValueChange={(value) => setSeats(Math.max(seatFloor, Math.trunc(value || 0)))}
-              minValue={seatFloor}
-              maxValue={selectedPlan?.max_seats || overview?.plan_config.max_seats || 200}
-              step={1}
-              isDisabled={orderAction === 'renewal' && team?.status === 'active'}
-              description={selectedPlan
-                ? `${selectedPlan.min_seats}-${selectedPlan.max_seats} 个席位，包含团队所有者${orderAction === 'change' && occupiedSeats > selectedPlan.min_seats ? `；当前已占用/预留 ${occupiedSeats} 席，不能调低到该值以下` : ''}`
-                : '请先选择套餐'}
-            />
-            {selectedPlan && (
+            {isExpansion && team && selectedPlan ? (
+              <NumberInput
+                label="新增席位数"
+                value={seats - team.seat_count}
+                onValueChange={(value) => setSeats(Math.min(selectedPlan.max_seats, Math.max(seatFloor, team.seat_count + Math.trunc(value || 1))))}
+                minValue={seatFloor - team.seat_count}
+                maxValue={selectedPlan.max_seats - team.seat_count}
+                step={1}
+                isDisabled={creatingOrder}
+                description="填要增加的数量，不是团队总席位。例如已有 3 席，填 2 后共 5 席。"
+              />
+            ) : (
+              <NumberInput
+                label="席位数量"
+                value={seats}
+                onValueChange={(value) => setSeats(Math.max(seatFloor, Math.trunc(value || 0)))}
+                minValue={seatFloor}
+                maxValue={orderAction === 'change' && team ? Math.min(selectedPlan?.max_seats || 200, team.seat_count) : selectedPlan?.max_seats || 200}
+                step={1}
+                isDisabled={creatingOrder || (orderAction === 'renewal' && team?.status === 'active')}
+                description={orderAction === 'change' ? `总席位包含所有者；不能少于已占用和预留的 ${occupiedSeats} 席。` : '总席位包含团队所有者。'}
+              />
+            )}
+            {orderAction === 'expand' ? (
+              <div className="grid gap-3 rounded-lg bg-default-50 p-4 sm:grid-cols-3">
+                <div><p className="text-xs text-default-500">当前席位</p><p className="mt-1 font-semibold">{team?.seat_count || 0} 席</p></div>
+                <div><p className="text-xs text-default-500">本次增加</p><p className="mt-1 font-semibold">+{Math.max(0, seats - (team?.seat_count || 0))} 席</p></div>
+                <div><p className="text-xs text-default-500">增加后合计</p><p className="mt-1 font-semibold">{seats} 席</p></div>
+                <div className="sm:col-span-2"><p className="text-xs text-default-500">周期有效期</p><p className="mt-1 font-semibold">保持至 {formatDate(expansionEstimate?.cycle_expires_at || team?.expires_at)}</p></div>
+                <div><p className="text-xs text-default-500">本次按剩余周期计费</p><p className="mt-1 font-semibold text-danger">{expansionEstimateLoading ? '正在获取报价…' : expansionEstimate ? `¥${expansionEstimate.base_amount}` : '--'}</p></div>
+              </div>
+            ) : selectedPlan && (
               <div className="grid gap-3 rounded-lg bg-default-50 p-4 sm:grid-cols-3">
                 <div><p className="text-xs text-default-500">套餐周期</p><p className="mt-1 font-semibold">{selectedPlan.duration} 天</p></div>
                 <div><p className="text-xs text-default-500">团队单价（{formatDiscount(selectedPlan.discount_rate)}）</p><p className="mt-1 font-semibold">¥{selectedPlan.discounted_unit_price}/席</p></div>
                 <div><p className="text-xs text-default-500">预计应付</p><p className="mt-1 font-semibold text-danger">¥{estimatedTotal.toFixed(2)}</p></div>
               </div>
             )}
-            {orderAction === 'change' && team?.status === 'active' && (
-              <Alert color="primary" variant="flat" title="套餐变更规则" description="升级付款后立即生效并开启一个新周期；降级或降低席位将在当前周期结束后生效。" />
+            {expansionEstimateError && <Alert color="warning" variant="flat" title="无法获取加席报价" description={expansionEstimateError} />}
+            {orderAction === 'renewal' && (
+              <Alert color="primary" variant="flat" title={team?.status === 'expired' ? '到期后续费' : '续费有效期'} description={team?.status === 'expired' ? '付款完成后立即恢复服务，并从付款时间开始新的套餐周期。' : `北京时间 ${formatDate(team?.expires_at)} → ${formatDate(renewalExpiry)}（预计）；续费不改变当前席位。`} />
+            )}
+            {orderAction === 'change' && isChangeNoop && (
+              <Alert color="warning" variant="flat" title="未发生变更" description="请减少席位或更换套餐；若只是延长有效期，请使用“续费团队”。" endContent={<Button size="sm" color="warning" variant="flat" onPress={() => openOrder('renewal')}>改为续费</Button>} />
             )}
             <UserAgreementConsent isSelected={agreementAccepted} onValueChange={setAgreementAccepted} />
           </ModalBody>
           <ModalFooter>
             <Button variant="light" onPress={orderModal.onClose}>取消</Button>
-            <Button color="primary" isLoading={creatingOrder} isDisabled={isAgreementRequired && !agreementAccepted} onPress={() => void createOrder()}>
-              创建支付订单
+            <Button color="primary" isLoading={creatingOrder} isDisabled={!selectedPlan || isChangeNoop || (isExpansion && !expansionReady) || (isAgreementRequired && !agreementAccepted)} onPress={() => void createOrder()}>
+              {isExpansion ? '确认新增席位并下单' : orderAction === 'renewal' ? '确认续费并下单' : '创建支付订单'}
             </Button>
           </ModalFooter>
         </ModalContent>

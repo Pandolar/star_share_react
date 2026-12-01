@@ -512,6 +512,7 @@ export const orderUserApi = {
     getCheckoutStatus: async (checkout_id: string): Promise<ApiResponse<{
         paid: boolean;
         winning_order_id: string | null;
+        payment_requires_review?: boolean;
         invoice_requested: boolean | null;
         expires_at?: string | null;
         expires_in_seconds?: number;
@@ -965,11 +966,21 @@ export interface TeamCheckout {
     qr_code?: string | null;
     expires_at?: string | null;
     order_type?: 'team_initial' | 'team_change' | 'team_renewal';
-    action?: 'initial' | 'change' | 'renewal';
+    action?: 'initial' | 'change' | 'renewal' | 'expand';
+    old_seat_count?: number;
+    added_seats?: number;
+    cycle_expires_at?: string | null;
     expires_in_seconds?: number;
     invoice_requested?: boolean;
     invoice_snapshot?: InvoiceOrderSnapshot | null;
     recoverable?: boolean;
+}
+
+export interface TeamExpansionEstimate {
+    base_amount: string;
+    old_seat_count: number;
+    added_seats: number;
+    cycle_expires_at: string;
 }
 
 export interface TeamOverview {
@@ -994,13 +1005,14 @@ export interface TeamOverview {
     invitations: { incoming: TeamInvitation[]; outgoing: TeamInvitation[] };
     plan_config: { enabled: boolean; min_seats: number; max_seats: number; plans: TeamPlan[] };
     pending_checkout?: TeamCheckout | null;
+    seat_expansion_enabled?: boolean;
     current_user?: { email?: string | null; username?: string | null };
 }
 
 export const teamUserApi = {
     getTeam: async (): Promise<ApiResponse<TeamOverview>> => createUserRequest(getUserApiUrl('/u/team'), { method: 'GET' }),
     createOrder: async (params: {
-        action: 'initial' | 'change' | 'renewal';
+        action: 'initial' | 'change' | 'renewal' | 'expand';
         payment_method?: PaymentMethod;
         device?: 'mobile' | 'pc';
         package_id: number;
@@ -1013,8 +1025,12 @@ export const teamUserApi = {
         method: 'POST',
         body: JSON.stringify(params),
     }),
+    getExpansionEstimate: async (packageId: number, seatCount: number): Promise<ApiResponse<TeamExpansionEstimate>> => createUserRequest(getUserApiUrl(`/u/team/order?action=expand&package_id=${packageId}&seat_count=${seatCount}`), { method: 'GET' }),
     cancelPending: async (): Promise<ApiResponse<{ team_id: number; cancelled: boolean }>> => createUserRequest(getUserApiUrl('/u/team/cancel'), { method: 'POST' }),
-    getInvoiceEligibility: async (packageId: number, seatCount: number): Promise<ApiResponse<InvoiceEligibility>> => createUserRequest(getUserApiUrl(`/u/team/invoice/eligibility?package_id=${packageId}&seat_count=${seatCount}`), { method: 'GET' }),
+    getInvoiceEligibility: async (packageId: number, seatCount: number, checkoutId?: string | null): Promise<ApiResponse<InvoiceEligibility>> => {
+        const checkout = checkoutId ? `&checkout_id=${encodeURIComponent(checkoutId)}` : '';
+        return createUserRequest(getUserApiUrl(`/u/team/invoice/eligibility?package_id=${packageId}&seat_count=${seatCount}${checkout}`), { method: 'GET' });
+    },
     invite: async (params: { email: string }): Promise<ApiResponse<TeamInvitation>> => createUserRequest(getUserApiUrl('/u/team/invitations'), { method: 'POST', body: JSON.stringify(params) }),
     acceptInvitation: async (invitationId: number): Promise<ApiResponse<unknown>> => createUserRequest(getUserApiUrl(`/u/team/invitations/${invitationId}/accept`), { method: 'POST' }),
     rejectInvitation: async (invitationId: number): Promise<ApiResponse<unknown>> => createUserRequest(getUserApiUrl(`/u/team/invitations/${invitationId}/reject`), { method: 'POST' }),
