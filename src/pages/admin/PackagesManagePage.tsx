@@ -99,6 +99,7 @@ const PackagesManagePage: React.FC = () => {
         { key: '黄金', label: '黄金' },
         { key: '钻石', label: '钻石' },
         { key: '终极', label: '终极' },
+        { key: 'Supreme', label: 'Supreme' },
         { key: 'VIP', label: 'VIP' },
     ];
 
@@ -315,6 +316,7 @@ const PackagesManagePage: React.FC = () => {
             '黄金': 'warning',
             '钻石': 'primary',
             '终极': 'danger',
+            'Supreme': 'secondary',
             'VIP': 'secondary',
         };
 

@@ -28,6 +28,10 @@ import {
   calculateMonthlyPrice,
   shouldShowMonthlyPrice,
 } from './subscription/types';
+const isSupremePackage = (pkg: PackageInfo) => pkg.level.toLowerCase() === 'supreme';
+const getPackageCategory = (pkg: PackageInfo): SubscriptionType =>
+  isSupremePackage(pkg) ? 'more' : categorizePackage(pkg.duration);
+
 
 export const SubscriptionTab: React.FC = () => {
   const [packages, setPackages] = useState<PackageInfo[]>([]);
@@ -85,7 +89,7 @@ export const SubscriptionTab: React.FC = () => {
       more: [],
     };
     packages.forEach((pkg) => {
-      groups[categorizePackage(pkg.duration)].push(pkg);
+      groups[getPackageCategory(pkg)].push(pkg);
     });
     Object.keys(groups).forEach((key) => {
       groups[key as SubscriptionType].sort((a, b) => a.priority - b.priority);
@@ -110,7 +114,7 @@ export const SubscriptionTab: React.FC = () => {
         const sortedPackages = (response.data || []).sort((a, b) => a.priority - b.priority);
         setPackages(sortedPackages);
         const firstAvailableCategory = subscriptionCategories.find((c) =>
-          sortedPackages.some((p) => categorizePackage(p.duration) === c.key)
+          sortedPackages.some((p) => getPackageCategory(p) === c.key)
         );
         if (firstAvailableCategory) setSelectedCategory(firstAvailableCategory.key);
       } else {
@@ -366,9 +370,10 @@ export const SubscriptionTab: React.FC = () => {
   };
 
   const getMostPopularPackage = (categoryPackages: PackageInfo[]) => {
-    if (categoryPackages.length <= 1) return null;
-    const sortedByPrice = [...categoryPackages].sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity));
-    return sortedByPrice[Math.floor(sortedByPrice.length / 2)];
+    const regularPackages = categoryPackages.filter((pkg) => !isSupremePackage(pkg));
+    if (regularPackages.length <= 1) return null;
+    const sortedByPrice = [...regularPackages].sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity));
+    return sortedByPrice[Math.floor(sortedByPrice.length / 2)] ?? null;
   };
 
   const purchaseAction = (pkg: PackageInfo) => {
@@ -413,6 +418,43 @@ export const SubscriptionTab: React.FC = () => {
     ) : button;
   };
 
+  const renderMobilePlan = (pkg: PackageInfo, index: number) => {
+    const monthlyPrice = calculateMonthlyPrice(Number(pkg.price), pkg.duration);
+    const showMonthlyPrice = !isSupremePackage(pkg) && shouldShowMonthlyPrice(pkg.duration);
+    return (
+      <motion.div
+        key={pkg.id}
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: index * 0.05, duration: 0.3 }}
+        className="relative"
+      >
+        <div className={`subscription-card${isSupremePackage(pkg) ? ' supreme' : ''}`}>
+          <div className="card-body" style={{ minHeight: 'auto', padding: '20px' }}>
+            <div className="package-header" style={{ marginBottom: '16px' }}>
+              <h3 className="package-title" style={{ fontSize: '18px', marginBottom: '8px' }}>{pkg.package_name}</h3>
+              <div className="package-badges" style={{ gap: '6px' }}>
+                {isSupremePackage(pkg) ? <span className="supreme-level">{pkg.level}</span> : <Chip size="sm" color="default" variant="flat">{pkg.level}</Chip>}
+                <Chip size="sm" variant="bordered" startContent={<Timer className="w-3 h-3" />}>
+                  {getDurationText(pkg.duration)}
+                </Chip>
+              </div>
+            </div>
+            {canPurchaseOnline && (
+              <div className="package-price" style={{ margin: '16px 0' }}>
+                {showMonthlyPrice ? <><div className="price-main"><span className="price-amount" style={{ fontSize: '28px' }}>≈¥{monthlyPrice}</span><span className="price-unit">/ 30天</span></div><p className="price-daily">共 ¥{pkg.price} / {getDurationText(pkg.duration)}</p></> : <div className="price-main"><span className="price-amount" style={{ fontSize: '28px' }}>¥{pkg.price}</span><span className="price-unit">/ {getDurationText(pkg.duration)}</span></div>}
+              </div>
+            )}
+            <div className="package-description" style={{ margin: '12px 0 20px 0' }}><div className="description-box" style={{ minHeight: '60px', padding: '12px' }}><p className="description-text" style={{ fontSize: '13px' }}>{pkg.introduce || '暂无详细描述'}</p></div></div>
+            <div className="subscribe-button">
+              {canPurchaseOnline ? subscriptionButton(pkg, 'primary', { height: '40px', fontSize: '14px' }) : canExchangeCdk ? <button className="hero-button primary" disabled={pkg.status !== 1} onClick={() => setRedeemModalOpen(true)} style={{ height: '40px', fontSize: '14px' }}>{pkg.status === 1 ? '兑换激活码' : '暂不可用'}</button> : null}
+            </div>
+          </div>
+        </div>
+      </motion.div>
+    );
+  };
+
   if (siteLoading) {
     return <div className="flex min-h-64 items-center justify-center"><Spinner label="正在确认站点配置..." /></div>;
   }
@@ -447,6 +489,32 @@ export const SubscriptionTab: React.FC = () => {
           transform: translateY(-2px);
           box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
           border-color: #3b82f6;
+        }
+        .subscription-tab-wrapper .subscription-card.supreme {
+          background: #fff;
+          border-color: #e7def4;
+          box-shadow: 0 8px 24px rgba(91, 57, 142, 0.08);
+        }
+        .subscription-tab-wrapper .subscription-card.supreme:hover {
+          border-color: #cbb9e4;
+          box-shadow: 0 12px 28px rgba(91, 57, 142, 0.12);
+        }
+        .subscription-tab-wrapper .supreme-level {
+          display: inline-flex;
+          align-items: center;
+          border-radius: 9999px;
+          padding: 4px 10px;
+          background: #f2ecfa;
+          color: #6f5297;
+          font-size: 12px;
+          font-weight: 600;
+          line-height: 1.25;
+        }
+        .subscription-tab-wrapper .subscription-card.supreme .package-price {
+          background: #faf8fd;
+        }
+        .subscription-tab-wrapper .subscription-card.supreme .price-amount {
+          color: #7655a5;
         }
         .subscription-tab-wrapper .subscription-card.popular {
           border: 1px solid #3b82f6;
@@ -713,7 +781,7 @@ export const SubscriptionTab: React.FC = () => {
               const mostPopular = getMostPopularPackage(groupedPackages[selectedCategory]);
               const isPopular = mostPopular?.id === pkg.id;
               const monthlyPrice = calculateMonthlyPrice(Number(pkg.price), pkg.duration);
-              const showMonthlyPrice = shouldShowMonthlyPrice(pkg.duration);
+              const showMonthlyPrice = !isSupremePackage(pkg) && shouldShowMonthlyPrice(pkg.duration);
 
               return (
                 <motion.div
@@ -723,13 +791,13 @@ export const SubscriptionTab: React.FC = () => {
                   transition={{ delay: index * 0.1, duration: 0.4 }}
                   className="relative h-full"
                 >
-                  <div className={`subscription-card ${isPopular ? 'popular' : ''}`}>
+                  <div className={`subscription-card ${isSupremePackage(pkg) ? 'supreme' : isPopular ? 'popular' : ''}`}>
                     {isPopular && <div className="popular-badge">最受欢迎</div>}
                     <div className="card-body">
                       <div className="package-header">
                         <h3 className="package-title">{pkg.package_name}</h3>
                         <div className="package-badges">
-                          <Chip size="sm" color="default" variant="flat">{pkg.level}</Chip>
+                          {isSupremePackage(pkg) ? <span className="supreme-level">{pkg.level}</span> : <Chip size="sm" color="default" variant="flat">{pkg.level}</Chip>}
                           <Chip size="sm" variant="bordered" startContent={<Timer className="w-3 h-3" />}>
                             {getDurationText(pkg.duration)}
                           </Chip>
@@ -767,44 +835,15 @@ export const SubscriptionTab: React.FC = () => {
           transition={{ duration: 0.3 }}
           className="grid gap-4 grid-cols-1 max-w-2xl mx-auto"
         >
-          {allPackages.map((pkg, index) => {
-            const monthlyPrice = calculateMonthlyPrice(Number(pkg.price), pkg.duration);
-            const showMonthlyPrice = shouldShowMonthlyPrice(pkg.duration);
-            return (
-              <motion.div
-                key={pkg.id}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.05, duration: 0.3 }}
-                className="relative"
-              >
-                <div className="subscription-card">
-                  <div className="card-body" style={{ minHeight: 'auto', padding: '20px' }}>
-                    <div className="package-header" style={{ marginBottom: '16px' }}>
-                      <h3 className="package-title" style={{ fontSize: '18px', marginBottom: '8px' }}>
-                        {pkg.package_name}
-                      </h3>
-                      <div className="package-badges" style={{ gap: '6px' }}>
-                        <Chip size="sm" color="default" variant="flat">{pkg.level}</Chip>
-                        <Chip size="sm" variant="bordered" startContent={<Timer className="w-3 h-3" />}>
-                          {getDurationText(pkg.duration)}
-                        </Chip>
-                      </div>
-                    </div>
-                    {canPurchaseOnline && (
-                      <div className="package-price" style={{ margin: '16px 0' }}>
-                        {showMonthlyPrice ? <><div className="price-main"><span className="price-amount" style={{ fontSize: '28px' }}>≈¥{monthlyPrice}</span><span className="price-unit">/ 30天</span></div><p className="price-daily">共 ¥{pkg.price} / {getDurationText(pkg.duration)}</p></> : <div className="price-main"><span className="price-amount" style={{ fontSize: '28px' }}>¥{pkg.price}</span><span className="price-unit">/ {getDurationText(pkg.duration)}</span></div>}
-                      </div>
-                    )}
-                    <div className="package-description" style={{ margin: '12px 0 20px 0' }}><div className="description-box" style={{ minHeight: '60px', padding: '12px' }}><p className="description-text" style={{ fontSize: '13px' }}>{pkg.introduce || '暂无详细描述'}</p></div></div>
-                    <div className="subscribe-button">
-                      {canPurchaseOnline ? subscriptionButton(pkg, 'primary', { height: '40px', fontSize: '14px' }) : canExchangeCdk ? <button className="hero-button primary" disabled={pkg.status !== 1} onClick={() => setRedeemModalOpen(true)} style={{ height: '40px', fontSize: '14px' }}>{pkg.status === 1 ? '兑换激活码' : '暂不可用'}</button> : null}
-                    </div>
-                  </div>
-                </div>
-              </motion.div>
-            );
-          })}
+          {allPackages.filter((pkg) => !isSupremePackage(pkg)).map(renderMobilePlan)}
+          {groupedPackages.more.some(isSupremePackage) && (
+            <details className="rounded-xl border border-default-200 bg-white">
+              <summary className="cursor-pointer px-4 py-3 font-semibold text-default-700">更多套餐</summary>
+              <div className="grid gap-4 px-3 pb-3">
+                {groupedPackages.more.filter(isSupremePackage).map(renderMobilePlan)}
+              </div>
+            </details>
+          )}
         </motion.div>
       )}
 
