@@ -1,0 +1,1 @@
+"use strict";(self.webpackChunkstar_share_web=self.webpackChunkstar_share_web||[]).push([[2222,9841],{2222:(e,s,r)=>{r.d(s,{l:()=>n});var a=r(60085),h=r(56315);const n={renderer:r(35072).J,...a.W,...h.n}}}]);
