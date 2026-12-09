@@ -21,7 +21,7 @@ import {
 } from '@heroui/react';
 import {
     Ticket,
-    Copy,
+    LayoutDashboard,
     Store,
     ReceiptText,
     KeyRound,
@@ -60,18 +60,17 @@ const DistributorLayout: React.FC = () => {
         return () => { active = false; };
     }, [location.pathname]);
 
-    const currentTab = location.pathname.split('/').pop() || 'purchase';
+    // 二级路径决定高亮的菜单项，如 /distributor/cards → cards
+    const currentTab = location.pathname.split('/')[2] || 'home';
 
     const isSubAccount = Boolean(distributor?.parent_distributor_id);
     const canUseCdk = distributor?.can_generate_cdk !== false && !isSubAccount;
     const menuItems = [
-        ...(canUseCdk ? [
-            { key: 'purchase', label: '卡密采购', icon: <Ticket className="w-5 h-5" /> },
-            { key: 'cdks', label: '我的卡密', icon: <Copy className="w-5 h-5" /> },
-        ] : []),
-        { key: 'sites', label: '站点经营', icon: <Store className="w-5 h-5" /> },
+        { key: 'home', label: '首页总览', icon: <LayoutDashboard className="w-5 h-5" /> },
+        { key: 'sites', label: '站点与定价', icon: <Store className="w-5 h-5" /> },
+        { key: 'earnings', label: '收益与对账', icon: <ReceiptText className="w-5 h-5" /> },
         ...(!isSubAccount ? [{ key: 'sub-accounts', label: '二级代理', icon: <Users className="w-5 h-5" /> }] : []),
-        { key: 'commissions', label: '佣金对账', icon: <ReceiptText className="w-5 h-5" /> },
+        ...(canUseCdk ? [{ key: 'cards', label: '卡密进货', icon: <Ticket className="w-5 h-5" /> }] : []),
         { key: 'security', label: '账号安全', icon: <KeyRound className="w-5 h-5" /> },
     ];
 
@@ -143,7 +142,7 @@ const DistributorLayout: React.FC = () => {
                                 selectionMode="single"
                                 selectedKeys={[currentTab]}
                                 onSelectionChange={(keys) => {
-                                    if (keys !== 'all') navigate(`/distributor/${String(Array.from(keys)[0] || 'purchase')}`);
+                                    if (keys !== 'all') navigate(`/distributor/${String(Array.from(keys)[0] || 'home')}`);
                                 }}
                                 variant="flat"
                                 color="primary"

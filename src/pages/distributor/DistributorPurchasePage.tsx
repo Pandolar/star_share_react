@@ -126,7 +126,7 @@ const DistributorPurchasePage: React.FC = () => {
                 sessionStorage.setItem('distributorLastBatch', response.data.batch_id);
                 generateModal.onClose();
                 showToast(`已生成 ${response.data.count} 个卡密，扣款 ¥${response.data.total_cost.toFixed(2)}`, 'success');
-                navigate('/distributor/cdks');
+                navigate('/distributor/cards?tab=cdks');
             } else {
                 showToast(response.msg || '生成失败', 'error');
             }
@@ -147,7 +147,7 @@ const DistributorPurchasePage: React.FC = () => {
     return <div className="space-y-6">
         <header className="flex flex-wrap items-center justify-between gap-4">
             <div>
-                <h1 className="text-2xl font-semibold">卡密采购</h1>
+                <h1 className="text-2xl font-semibold">卡密进货</h1>
                 <p className="mt-1 text-sm text-default-500">用余额按进货价生成卡密，自己定价卖给客户，差价就是你的利润。</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -189,7 +189,7 @@ const DistributorPurchasePage: React.FC = () => {
                                 >
                                     {packages.map((item) => (
                                         <SelectItem key={String(item.package_id)} textValue={item.package_name}>
-                                            {item.package_name} · {(item.discount_rate * 10).toFixed(1)} 折 · ¥{item.unit_price.toFixed(2)}/个
+                                            {item.package_name} · 进货价 ¥{item.unit_price.toFixed(2)}/个（主站价 ¥{item.base_price.toFixed(2)}，{(item.discount_rate * 10).toFixed(1)} 折）
                                         </SelectItem>
                                     ))}
                                 </Select>
@@ -205,7 +205,7 @@ const DistributorPurchasePage: React.FC = () => {
                                     description={(
                                         <div className="mt-1 space-y-2">
                                             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                                                <span>折后单价：<strong>¥{(selectedPackage?.unit_price || 0).toFixed(2)}</strong></span>
+                                                <span>进货单价：<strong>¥{(selectedPackage?.unit_price || 0).toFixed(2)}</strong></span>
                                                 <span>预计扣款：<strong>¥{estimatedCost.toFixed(2)}</strong></span>
                                             </div>
                                             <Progress aria-label="余额覆盖比例" value={balanceCoverage} color={estimatedCost > balance ? 'danger' : 'success'} size="sm" />
@@ -274,7 +274,7 @@ const DistributorPurchasePage: React.FC = () => {
                                     <span className="text-default-500">套餐</span><strong className="text-right">{selectedPackage?.package_name || '-'}</strong>
                                     <span className="text-default-500">数量</span><strong className="text-right">{genCount} 个</strong>
                                     <span className="text-default-500">有效期</span><strong className="text-right">{genExpireDays === undefined ? `默认 ${distributor.default_cdk_expire_days ?? 90} 天` : genExpireDays === 0 ? '永不过期' : `${genExpireDays} 天`}</strong>
-                                    <span className="text-default-500">折后单价</span><strong className="text-right">¥{(selectedPackage?.unit_price || 0).toFixed(2)}</strong>
+                                    <span className="text-default-500">进货单价</span><strong className="text-right">¥{(selectedPackage?.unit_price || 0).toFixed(2)}</strong>
                                     <span className="text-default-500">本次扣款</span><strong className="text-right text-danger">¥{estimatedCost.toFixed(2)}</strong>
                                     <span className="text-default-500">扣款后余额</span><strong className="text-right">¥{Math.max(0, balance - estimatedCost).toFixed(2)}</strong>
                                 </div>

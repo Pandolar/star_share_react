@@ -7,8 +7,12 @@ interface Props {
   value: number | null;
   isDisabled?: boolean;
   onChange: (distributorId: number | null) => void;
+  /** 用作筛选时改为“全部代理”等文案 */
+  label?: string;
+  emptyLabel?: string;
+  description?: string;
 }
-export default function AdminDistributorSelect({ value, isDisabled = false, onChange }: Props) {
+export default function AdminDistributorSelect({ value, isDisabled = false, onChange, label = '所属代理', emptyLabel = '未分配', description = '更改归属不改变历史订单。' }: Props) {
   const [options, setOptions] = useState<DistributorOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -28,21 +32,21 @@ export default function AdminDistributorSelect({ value, isDisabled = false, onCh
 
   useEffect(() => { void load(); }, []);
 
-  if (loading) return <Select label="所属代理" selectedKeys={[value === null ? 'unassigned' : String(value)]} isDisabled description="正在加载代理选项…"><SelectItem key={value === null ? 'unassigned' : String(value)}>{value === null ? '未分配' : `已选代理 #${value}`}</SelectItem></Select>;
+  if (loading) return <Select label={label} selectedKeys={[value === null ? 'unassigned' : String(value)]} isDisabled description="正在加载代理选项…"><SelectItem key={value === null ? 'unassigned' : String(value)}>{value === null ? emptyLabel : `已选代理 #${value}`}</SelectItem></Select>;
 
   if (error) return <Alert color="danger" title="无法加载代理选项" description={error} endContent={<Button size="sm" variant="flat" onPress={() => void load()}>重试</Button>} />;
 
 
   return <Select
-    label="所属代理"
+    label={label}
     selectedKeys={[value === null ? 'unassigned' : String(value)]}
     isDisabled={isDisabled || loading}
     disallowEmptySelection
     onChange={(event) => onChange(event.target.value === 'unassigned' ? null : Number(event.target.value))}
-    description="更改归属不改变历史订单。"
+    description={description}
   >
     {[
-      <SelectItem key="unassigned">未分配</SelectItem>,
+      <SelectItem key="unassigned">{emptyLabel}</SelectItem>,
       ...options.map((option) => {
         const enabled = option.status === 1;
         return <SelectItem key={String(option.id)} textValue={`${option.username} · #${option.id} · ${option.parent_distributor_id === null ? '一级代理' : '二级代理'}`} isDisabled={!enabled}>{option.username} · #{option.id} · {option.parent_distributor_id === null ? '一级代理' : '二级代理'}{enabled ? '' : '（已禁用）'}</SelectItem>;

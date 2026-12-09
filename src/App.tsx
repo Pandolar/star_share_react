@@ -46,10 +46,10 @@ const DistributorLoginPage = lazyWithRetry(() => import('./pages/distributor/Dis
 const AdministratorManagePage = lazyWithRetry(() => import('./pages/admin/AdministratorManagePage'), 'AdministratorManagePage');
 const AdminSecurityPage = lazyWithRetry(() => import('./pages/admin/AdminSecurityPage'), 'AdminSecurityPage');
 const DistributorLayout = lazyWithRetry(() => import('./components/distributor/DistributorLayout'), 'DistributorLayout');
-const DistributorPurchasePage = lazyWithRetry(() => import('./pages/distributor/DistributorPurchasePage'), 'DistributorPurchasePage');
-const DistributorCdksPage = lazyWithRetry(() => import('./pages/distributor/DistributorCdksPage'), 'DistributorCdksPage');
+const DistributorHomePage = lazyWithRetry(() => import('./pages/distributor/DistributorHomePage'), 'DistributorHomePage');
+const DistributorCardsPage = lazyWithRetry(() => import('./pages/distributor/DistributorCardsPage'), 'DistributorCardsPage');
 const DistributorSecurityPage = lazyWithRetry(() => import('./pages/distributor/DistributorSecurityPage'), 'DistributorSecurityPage');
-const DistributorCommissionsPage = lazyWithRetry(() => import('./pages/distributor/DistributorCommissionsPage'), 'DistributorCommissionsPage');
+const DistributorEarningsPage = lazyWithRetry(() => import('./pages/distributor/DistributorEarningsPage'), 'DistributorEarningsPage');
 const DistributorProtectedRoute = lazyWithRetry(() => import('./components/distributor/DistributorProtectedRoute'), 'DistributorProtectedRoute');
 const SitesManagePage = lazyWithRetry(() => import('./pages/admin/SitesManagePage'), 'SitesManagePage');
 const CommissionsManagePage = lazyWithRetry(() => import('./pages/admin/CommissionsManagePage'), 'CommissionsManagePage');
@@ -139,14 +139,17 @@ const App: React.FC = () => {
                     {/* 分销商路由（结构对齐 /star-admin/：登录页独立，其余在 /distributor 受保护壳下） */}
                     <Route path="/distributor/login" element={<DistributorLoginPage />} />
                     <Route path="/distributor" element={<DistributorRouteShell />}>
-                      {/* 默认进入卡密采购；旧控制台地址兼容跳转到采购页 */}
-                      <Route index element={<Navigate to="/distributor/purchase" replace />} />
-                      <Route path="dashboard" element={<Navigate to="/distributor/purchase" replace />} />
-                      <Route path="purchase" element={<DistributorPurchasePage />} />
-                      <Route path="cdks" element={<DistributorCdksPage />} />
+                      {/* 默认进入首页总览；旧地址（dashboard / purchase / cdks / commissions）兼容跳转 */}
+                      <Route index element={<Navigate to="/distributor/home" replace />} />
+                      <Route path="dashboard" element={<Navigate to="/distributor/home" replace />} />
+                      <Route path="home" element={<DistributorHomePage />} />
                       <Route path="sites" element={<DistributorSitesPage />} />
+                      <Route path="earnings" element={<DistributorEarningsPage />} />
+                      <Route path="commissions" element={<Navigate to="/distributor/earnings" replace />} />
                       <Route path="sub-accounts" element={<DistributorSubAccountsPage />} />
-                      <Route path="commissions" element={<DistributorCommissionsPage />} />
+                      <Route path="cards" element={<DistributorCardsPage />} />
+                      <Route path="purchase" element={<Navigate to="/distributor/cards" replace />} />
+                      <Route path="cdks" element={<Navigate to="/distributor/cards?tab=cdks" replace />} />
                       <Route path="security" element={<DistributorSecurityPage />} />
                     </Route>
 

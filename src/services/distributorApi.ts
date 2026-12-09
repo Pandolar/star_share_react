@@ -49,6 +49,8 @@ export interface SubAccount {
     created_at: string | null;
     site_count: number;
     pending_sites: number;
+    month_orders?: number;
+    month_sales?: string;
 }
 
 export interface SubCommissionConfig {

@@ -56,6 +56,63 @@ export interface SitePackage {
   min_net_amount: string;
   available: boolean;
   unavailable_reason?: string | null;
+  earning?: PackageEarning | null;
+}
+/** 一种情形下的分账：platform 平台得、first_level 一级得、second_level 二级得、mine 当前账号得 */
+export interface EarningShare {
+  rejected: boolean;
+  platform: string;
+  invite_cost: string;
+  commission: string;
+  first_level: string;
+  second_level: string;
+  mine: string;
+}
+/** 售价试算结果，与真实下单同一套分账公式 */
+export interface PackageEarning {
+  package_id: number;
+  price: string;
+  main_price: string;
+  mode: 'rate' | 'margin' | 'none';
+  rate: string;
+  floor: string;
+  min_price: string;
+  max_price: string | null;
+  out_of_range: boolean;
+  invite_rate: string;
+  without_invite: EarningShare;
+  with_invite: EarningShare | null;
+  is_second_level_site: boolean;
+}
+export interface DistributorOverviewSite {
+  site_id: number;
+  name: string;
+  status: SiteStatus;
+  domains: string[];
+  month_orders: number;
+  month_sales: string;
+  month_earning: string;
+}
+export interface DistributorTodo {
+  kind: 'package_delisted' | 'price_out_of_range' | 'price_below_floor' | 'sub_site_pending';
+  site_id: number;
+  package_id: number | null;
+  text: string;
+}
+export interface DistributorOverview {
+  month: string;
+  period_start: string;
+  period_end: string;
+  as_of: string;
+  is_first_level: boolean;
+  sales_scope: 'self' | 'self_and_direct_children';
+  month_earning: string;
+  month_clawback: string;
+  month_net: string;
+  month_orders: number;
+  month_sales: string;
+  sites: DistributorOverviewSite[];
+  todos: DistributorTodo[];
 }
 export type SitePackagePatch = Pick<SitePackage, 'package_id'> & Partial<Pick<SitePackage, 'allowed' | 'enabled' | 'custom_price' | 'min_price' | 'max_price' | 'min_net_amount'>>;
 export interface SitePackagesPayload { site_revision: number; items: SitePackage[]; }
@@ -101,6 +158,10 @@ export interface SiteOrder {
   commission_amount: string;
   commission_base_amount: string;
   commission_status: string | null;
+  sub_distributor_id?: number | null;
+  sub_commission_amount?: string;
+  /** 仅代理端返回：当前账号在这笔订单里应得的份额 */
+  my_commission?: string;
 }
 export interface CommissionLedger {
   id: number;

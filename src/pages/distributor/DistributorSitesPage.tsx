@@ -1,20 +1,28 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Button, Card, CardBody, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Pagination, Select, SelectItem, Spinner, Tab, Tabs, useDisclosure } from '@heroui/react';
+import { Alert, Button, Card, CardBody, Chip, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Pagination, Spinner, Tab, Tabs, useDisclosure } from '@heroui/react';
+import { ArrowRight, Plus, RefreshCw } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import siteApi, { siteData } from '../../services/siteApi';
 import distributorApiService, { DistributorInfo } from '../../services/distributorApi';
-import type { DistributorSite, DistributorSiteStats, SiteAuditLog, SitePackage, SitePackagePatch } from '../../types/site';
+import type { DistributorSite, DistributorSiteStat, SiteAuditLog, SitePackage, SitePackagePatch } from '../../types/site';
 import { showToast } from '../../components/Toast';
 import SiteEditor from '../../components/site/SiteEditor';
-import SitePackageEditor from '../../components/site/SitePackageEditor';
-import CommissionWorkspace from '../../components/site/CommissionWorkspace';
+import DistributorPricingTable from '../../components/site/DistributorPricingTable';
+import { describeSiteAudit } from '../../utils/siteAuditText';
+
+const statusChip: Record<string, { label: string; color: 'success' | 'warning' | 'default' }> = {
+  active: { label: '生效', color: 'success' }, paused: { label: '暂停', color: 'default' }, pending_approval: { label: '待审批', color: 'warning' },
+};
 
 export default function DistributorSitesPage() {
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   const [distributor, setDistributor] = useState<DistributorInfo | null>(null);
   const proposeModal = useDisclosure();
   const [proposeForm, setProposeForm] = useState({ name: '', domain: '' });
   const [sites, setSites] = useState<DistributorSite[]>([]);
-  const [stats, setStats] = useState<DistributorSiteStats | null>(null);
-  const [siteId, setSiteId] = useState<number | null>(null);
+  const [stats, setStats] = useState<Record<number, DistributorSiteStat>>({});
+  const siteId = Number(params.get('site')) || sites[0]?.id || null;
   const [site, setSite] = useState<DistributorSite | null>(null);
   const [packages, setPackages] = useState<SitePackage[]>([]);
   const [audit, setAudit] = useState<SiteAuditLog[]>([]);
@@ -24,10 +32,10 @@ export default function DistributorSitesPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+  const selectSite = (id: number) => { setParams({ site: String(id) }, { replace: true }); setAuditPage(1); };
+
   useEffect(() => {
-    void distributorApiService.getSettings().then((response) => {
-      if (response.code === 20000 && response.data) setDistributor(response.data);
-    }).catch(() => undefined);
+    void distributorApiService.getSettings().then((response) => { if (response.code === 20000 && response.data) setDistributor(response.data); }).catch(() => undefined);
   }, []);
   useEffect(() => {
     let active = true;
@@ -40,16 +48,13 @@ export default function DistributorSitesPage() {
           const next = siteData(response); if (!next.length) break;
           all.push(...next); total = response.total || all.length; page += 1;
         }
-        if (active) { setSites(all); setSiteId((current) => current ?? all[0]?.id ?? null); }
+        if (active) setSites(all);
       } catch (caught) { if (active) setError(caught instanceof Error ? caught.message : '站点加载失败'); }
       finally { if (active) setLoading(false); }
     })();
-    return () => { active = false; };
-  }, [revision]);
-  useEffect(() => {
-    let active = true;
-    void siteApi.getDistributorSiteStats().then((response) => { if (active) setStats(siteData(response)); })
-      .catch(() => { if (active) setStats(null); });
+    void siteApi.getDistributorSiteStats().then((response) => {
+      if (active) setStats(Object.fromEntries(siteData(response).sites.map((row) => [row.site_id, row])));
+    }).catch(() => undefined);
     return () => { active = false; };
   }, [revision]);
   useEffect(() => {
@@ -57,8 +62,7 @@ export default function DistributorSitesPage() {
     let active = true;
     setLoading(true); setError('');
     void Promise.all([siteApi.getDistributorSite(siteId), siteApi.getDistributorSitePackages(siteId)]).then(([a, b]) => {
-      const detail = siteData(a); const catalog = siteData(b);
-      if (active) { setSite(detail); setPackages(catalog.items); }
+      if (active) { setSite(siteData(a)); setPackages(siteData(b).items); }
     }).catch((caught) => { if (active) setError(caught instanceof Error ? caught.message : '站点详情加载失败'); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [siteId, revision]);
@@ -67,22 +71,22 @@ export default function DistributorSitesPage() {
     let active = true;
     void siteApi.getDistributorSiteAudit(siteId, { current_page: auditPage, page_size: 20 }).then((response) => {
       const rows = siteData(response); if (active) { setAudit(rows); setAuditTotal(response.total || 0); }
-    }).catch((caught) => { if (active) setError(caught instanceof Error ? caught.message : '记录加载失败'); });
+    }).catch(() => undefined);
     return () => { active = false; };
   }, [siteId, auditPage, site?.revision]);
 
   const save = async (changes: Partial<DistributorSite>): Promise<boolean> => {
     if (!site) return false;
     setBusy(true);
-    try { const next = siteData(await siteApi.updateDistributorSite({ id: site.id, revision: site.revision, ...changes })); setSite(next); setSites((rows) => rows.map((row) => row.id === next.id ? next : row)); showToast('站点配置已发布', 'success'); return true; }
-    catch (caught) { const message = caught instanceof Error ? caught.message : '发布失败'; setError(message); showToast(message, 'error'); return false; }
+    try { const next = siteData(await siteApi.updateDistributorSite({ id: site.id, revision: site.revision, ...changes })); setSite(next); setSites((rows) => rows.map((row) => row.id === next.id ? next : row)); showToast('站点设置已发布', 'success'); return true; }
+    catch (caught) { const message = caught instanceof Error ? caught.message : '发布失败'; showToast(message, 'error'); return false; }
     finally { setBusy(false); }
   };
   const savePackages = async (items: SitePackagePatch[]): Promise<boolean> => {
     if (!site) return false;
     setBusy(true);
-    try { const next = siteData(await siteApi.updateDistributorSitePackages(site.id, site.revision, items)); setPackages(next.items); setSite({ ...site, revision: next.site_revision }); showToast('套餐变更已发布', 'success'); return true; }
-    catch (caught) { const message = caught instanceof Error ? caught.message : '套餐保存失败'; setError(message); showToast(message, 'error'); return false; }
+    try { const next = siteData(await siteApi.updateDistributorSitePackages(site.id, site.revision, items)); setPackages(next.items); setSite({ ...site, revision: next.site_revision }); showToast('售价与上下架已发布', 'success'); return true; }
+    catch (caught) { const message = caught instanceof Error ? caught.message : '保存失败'; showToast(message, 'error'); return false; }
     finally { setBusy(false); }
   };
 
@@ -92,54 +96,67 @@ export default function DistributorSitesPage() {
     try {
       const response = await distributorApiService.proposeSite({ name: proposeForm.name.trim(), domain: proposeForm.domain.trim() });
       if (response.code !== 20000) throw new Error(response.msg || '提交失败');
-      showToast('站点已提交，等待一级代理审批', 'success');
-      proposeModal.onClose();
-      setProposeForm({ name: '', domain: '' });
-      setRevision((value) => value + 1);
-    } catch (caught) {
-      showToast(caught instanceof Error ? caught.message : '提交失败', 'error');
-    } finally {
-      setBusy(false);
-    }
+      showToast('站点已提交，等待上级代理审批', 'success');
+      proposeModal.onClose(); setProposeForm({ name: '', domain: '' }); setRevision((value) => value + 1);
+    } catch (caught) { showToast(caught instanceof Error ? caught.message : '提交失败', 'error'); }
+    finally { setBusy(false); }
   };
 
-    return <main className="space-y-6">
-    <header className="flex flex-wrap items-center justify-between gap-4"><div><h1 className="text-2xl font-semibold">站点经营</h1><p className="mt-1 text-sm text-default-500">维护获授权站点的公告、功能、套餐与售价，并查看本站销售。</p></div><div className="flex gap-2">{isSubAccount && <Button color="primary" variant="flat" onPress={proposeModal.onOpen}>申请站点</Button>}<Button variant="flat" isDisabled={busy} onPress={() => setRevision((value) => value + 1)}>重新加载</Button></div></header>
+  return <main className="space-y-6">
+    <header className="flex flex-wrap items-center justify-between gap-4">
+      <div><h1 className="text-2xl font-semibold">站点与定价</h1><p className="mt-1 text-sm text-default-500">选择站点，调整售价和上下架，修改公告与功能。</p></div>
+      <div className="flex gap-2">
+        {isSubAccount && <Button color="primary" variant="flat" startContent={<Plus size={16} />} onPress={proposeModal.onOpen}>申请站点</Button>}
+        <Button variant="flat" startContent={<RefreshCw size={16} />} isDisabled={busy} onPress={() => setRevision((value) => value + 1)}>刷新</Button>
+      </div>
+    </header>
     {error && <Alert color="danger" title="操作未完成" description={error} />}
-    {site?.status === 'pending_approval' && <Alert color="warning" title="站点待一级代理审批" description="批准后站点才会对外生效；可以先完善公告与配置，审批通过前不会产生销售。" />}
-    <Modal isOpen={proposeModal.isOpen} onOpenChange={proposeModal.onOpenChange} size="sm">
-      <ModalContent>
-        <ModalHeader>申请站点</ModalHeader>
-        <ModalBody className="gap-3">
-          <p className="text-xs text-default-500">提交后由一级代理审批，批准后站点才生效。佣金规则沿用一级代理站点的配置。</p>
-          <Input label="站点名称" value={proposeForm.name} onValueChange={(value) => setProposeForm((current) => ({ ...current, name: value }))} isRequired />
-          <Input label="站点域名" placeholder="如 shop.example.com" value={proposeForm.domain} onValueChange={(value) => setProposeForm((current) => ({ ...current, domain: value }))} isRequired />
-        </ModalBody>
-        <ModalFooter>
-          <Button variant="light" onPress={proposeModal.onClose}>取消</Button>
-          <Button color="primary" isLoading={busy} isDisabled={!proposeForm.name.trim() || !proposeForm.domain.trim()} onPress={() => void proposeSite()}>提交申请</Button>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
-    <div className="space-y-5">
-      {sites.length > 0 ? <Select label="当前站点" className="max-w-md" selectedKeys={siteId ? [String(siteId)] : []} onSelectionChange={(keys) => { setSiteId(Number(Array.from(keys)[0])); setAuditPage(1); }} items={sites}>{(item) => <SelectItem key={String(item.id)}>{item.name}</SelectItem>}</Select> : !loading && <Alert color="warning" title="暂无获分配站点" description="管理员分配站点后，可在这里维护公告、价格和功能。历史销售仍可在左侧「佣金对账」查看。" />}
-      {stats && <Card shadow="none" className="border border-divider"><CardBody className="gap-3 p-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-lg font-semibold">按域名经营</h2><p className="text-sm text-default-500">总新增 {stats.totals.new_users} 人 · 总付费 {stats.totals.paid_orders} 笔 · 总收入 {stats.totals.paid_amount} 元</p></div>
-        {stats.sites.length > 0 ? <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm">
-          <thead className="bg-default-100"><tr>{['域名', '站点', '状态', '新增用户', '付费订单', '付费金额'].map((label) => <th key={label} className="px-3 py-2 font-medium">{label}</th>)}</tr></thead>
-          <tbody>{stats.sites.map((row) => <tr key={row.site_id} className="border-t border-divider">
-            <td className="px-3 py-2">{row.domains.length ? <div className="flex flex-wrap gap-1">{row.domains.map((domain) => <code key={domain} className="rounded bg-default-100 px-1.5 py-0.5 text-xs">{domain}</code>)}</div> : <span className="text-default-400">未绑定域名</span>}</td>
-            <td className="px-3 py-2">{row.name} <span className="text-xs text-default-400">#{row.site_id}</span></td>
-            <td className="px-3 py-2 text-default-500">{row.status === 'active' ? '生效' : row.status === 'paused' ? '暂停' : '待审批'}</td>
-            <td className="px-3 py-2 tabular-nums">{row.new_users}</td>
-            <td className="px-3 py-2 tabular-nums">{row.paid_orders}</td>
-            <td className="px-3 py-2 tabular-nums">{row.paid_amount} 元</td>
-          </tr>)}</tbody>
-          <tfoot><tr className="border-t-2 border-divider font-semibold"><td className="px-3 py-2" colSpan={3}>合计</td><td className="px-3 py-2 tabular-nums">{stats.totals.new_users}</td><td className="px-3 py-2 tabular-nums">{stats.totals.paid_orders}</td><td className="px-3 py-2 tabular-nums">{stats.totals.paid_amount} 元</td></tr></tfoot>
-        </table></div> : <p className="text-sm text-default-500">暂无站点；站点获批后开始统计。</p>}
-        <p className="text-xs text-default-400">{stats.note}</p>
-      </CardBody></Card>}
-      {loading ? <Spinner label="正在加载站点…" /> : site && <Card><CardBody className="gap-4 p-5"><Tabs aria-label="本站经营项目" variant="underlined"><Tab key="config" title="站点配置"><SiteEditor site={site} distributor busy={busy} onSave={save} /></Tab><Tab key="packages" title="套餐与售价"><SitePackageEditor site={site} items={packages} distributor busy={busy} onSave={savePackages} /></Tab><Tab key="sales" title="本站销售"><CommissionWorkspace distributor fixedSiteId={site.id} /></Tab><Tab key="audit" title="我的修改记录"><div className="space-y-3 py-3">{audit.map((entry) => <details key={entry.id} className="rounded-xl border border-default-200 p-4"><summary>{entry.created_at} · {entry.action}</summary><pre className="mt-3 max-h-80 overflow-auto bg-default-50 p-3 text-xs">{JSON.stringify({ before: entry.before_data, after: entry.after_data }, null, 2)}</pre></details>)}{!audit.length && <p className="text-default-500">暂无本人修改记录</p>}<Pagination page={auditPage} total={Math.max(1, Math.ceil(auditTotal / 20))} onChange={setAuditPage} /></div></Tab></Tabs></CardBody></Card>}
-    </div>
+
+    <Modal isOpen={proposeModal.isOpen} onOpenChange={proposeModal.onOpenChange} size="sm"><ModalContent>
+      <ModalHeader>申请站点</ModalHeader>
+      <ModalBody className="gap-3">
+        <p className="text-xs text-default-500">提交后由上级代理审批，批准后站点才对外生效。收益规则沿用上级站点的配置。</p>
+        <Input label="站点名称" value={proposeForm.name} onValueChange={(value) => setProposeForm((current) => ({ ...current, name: value }))} isRequired />
+        <Input label="站点域名" placeholder="如 shop.example.com" value={proposeForm.domain} onValueChange={(value) => setProposeForm((current) => ({ ...current, domain: value }))} isRequired />
+      </ModalBody>
+      <ModalFooter><Button variant="light" onPress={proposeModal.onClose}>取消</Button><Button color="primary" isLoading={busy} isDisabled={!proposeForm.name.trim() || !proposeForm.domain.trim()} onPress={() => void proposeSite()}>提交申请</Button></ModalFooter>
+    </ModalContent></Modal>
+
+    {!sites.length && !loading ? <Alert color="warning" title="暂无站点" description={isSubAccount ? '可以点右上角「申请站点」，上级代理批准后即可经营。' : '管理员分配站点后，可以在这里调整售价、公告和功能。历史收益仍可在「收益与对账」查看。'} /> :
+    <div className="grid gap-5 lg:grid-cols-[260px_1fr]">
+      <aside className="space-y-2">
+        {sites.map((row) => {
+          const stat = stats[row.id]; const chip = statusChip[row.status] || { label: row.status, color: 'default' as const };
+          return <Card key={row.id} isPressable shadow="none" onPress={() => selectSite(row.id)} className={`w-full border ${row.id === siteId ? 'border-primary bg-primary-50/50' : 'border-default-200'}`}>
+            <CardBody className="gap-1 p-3">
+              <div className="flex items-center justify-between gap-2"><p className="truncate font-medium">{row.name}</p><Chip size="sm" variant="flat" color={chip.color}>{chip.label}</Chip></div>
+              <p className="truncate text-xs text-default-500">{row.domains.join('、') || '未绑定域名'}</p>
+              {stat && <p className="text-xs text-default-400">累计新增 {stat.new_users} 人 · 付费 {stat.paid_orders} 笔</p>}
+            </CardBody>
+          </Card>;
+        })}
+      </aside>
+      <section>
+        {loading && !site ? <Spinner label="正在加载站点…" /> : site && <Card shadow="none" className="border border-default-200"><CardBody className="gap-4 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h2 className="text-lg font-semibold">{site.name}</h2><p className="text-xs text-default-500">{site.domains.join('、') || '未绑定域名'}</p></div>
+            <Button size="sm" variant="flat" endContent={<ArrowRight size={14} />} onPress={() => navigate(`/distributor/earnings?site=${site.id}`)}>查看本站收益</Button>
+          </div>
+          {site.status === 'pending_approval' && <Alert color="warning" title="站点待上级代理审批" description="批准后站点才会对外生效；可以先完善售价、公告与功能，审批前不会产生销售。" />}
+          <Tabs aria-label="站点经营" variant="underlined">
+            <Tab key="pricing" title="售价与上下架"><DistributorPricingTable site={site} items={packages} busy={busy} onSave={savePackages} /></Tab>
+            <Tab key="config" title="公告与功能"><SiteEditor site={site} distributor busy={busy} onSave={save} /></Tab>
+            <Tab key="audit" title="修改记录"><div className="space-y-2 py-2">
+              {audit.map((entry) => { const { title, lines } = describeSiteAudit(entry); return <div key={entry.id} className="rounded-xl border border-default-200 p-3">
+                <p className="text-sm"><span className="font-medium">{title}</span><span className="ml-2 text-xs text-default-400">{entry.created_at.replace('T', ' ').slice(0, 16)}</span></p>
+                {lines.length ? <ul className="mt-1 list-disc pl-5 text-sm text-default-600">{lines.map((line, index) => <li key={index}>{line}</li>)}</ul> : <p className="mt-1 text-xs text-default-400">无可显示的字段变化</p>}
+              </div>; })}
+              {!audit.length && <p className="text-default-500">暂无你的修改记录</p>}
+              {auditTotal > 20 && <Pagination page={auditPage} total={Math.ceil(auditTotal / 20)} onChange={setAuditPage} />}
+            </div></Tab>
+          </Tabs>
+        </CardBody></Card>}
+      </section>
+    </div>}
   </main>;
 }
