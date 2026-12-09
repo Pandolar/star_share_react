@@ -34,6 +34,7 @@ const readable = (key: string, value: unknown, names: Record<string, string>) =>
   if (key === 'status' || key === 'kind') return names[String(value)] || value;
   if (key === 'seller_is_sub_distributor') return value ? '是' : '否';
   if (key === 'commission_mode') return value === 'margin' ? '成本价模式' : value === 'rate' ? '比例分成' : value;
+  if (key === 'commission_rate') return value === null || value === undefined || value === '' ? value : `${Number((Number(value) * 100).toFixed(2))}%`;
   return value;
 };
 function downloadCsv(rows: Array<Record<string, unknown>>, filename: string, columns: Array<[string, string]> | null, names: Record<string, string>) {
@@ -193,7 +194,7 @@ export default function CommissionWorkspace({ distributor = false, fixedSiteId, 
           {distributor ? <>
             <td className="p-3 font-medium tabular-nums text-primary">¥{order.my_commission ?? order.commission_amount}{order.status !== 'paid' && <p className="text-xs font-normal text-default-400">支付后入账</p>}</td>
             <td className="p-3 tabular-nums text-default-500">{Number(order.sub_commission_amount || 0) > 0 ? `¥${order.sub_commission_amount}` : '—'}</td>
-          </> : <td className="p-3 tabular-nums">¥{order.commission_amount}{order.commission_mode && <p className="text-xs text-default-500">{order.commission_mode === 'margin' ? '差价归代理（等效比例仅供参考）' : `比例分成 ${(Number(order.commission_rate || 0) * 100).toFixed(2)}%`}</p>}{Number(order.sub_commission_amount || 0) > 0 && <p className="text-xs text-default-500">其中二级 ¥{order.sub_commission_amount}</p>}</td>}
+          </> : <td className="p-3 tabular-nums">¥{order.commission_amount}{order.commission_mode && <p className="text-xs text-default-500">{order.commission_mode === 'margin' ? '差价归代理（等效比例仅供参考）' : `分成比例 ${(Number(order.commission_rate || 0) * 100).toFixed(2).replace(/\.?0+$/, '')}%`}</p>}{Number(order.sub_commission_amount || 0) > 0 && <p className="text-xs text-default-500">其中二级 ¥{order.sub_commission_amount}</p>}</td>}
           <td className="p-3">{names[order.status] || order.status}</td><td className="p-3 text-default-500">{shortTime(order.paid_at)}</td>
         </tr>)}</tbody>
       </> : <>

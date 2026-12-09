@@ -60,7 +60,7 @@ export default function AdminPricingTable({ site, items, canManage, canFinancial
   return <div className="space-y-4">
     <Alert color="default" title="成本价是平台每单保底" description={site.commission_mode === 'margin'
       ? '差价模式：平台固定拿成本价，售价高出部分全部归代理；售价低于成本价时该套餐无法购买。'
-      : `比例模式：每单按实付的 ${(rate * 100).toFixed(2).replace(/\.?0+$/, '')}% 分给代理，成本价只用于拒单校验。`} />
+      : `分成比例 ${(rate * 100).toFixed(2).replace(/\.?0+$/, '')}%（即每单实付的 ${(rate * 100).toFixed(2).replace(/\.?0+$/, '')}%），成本价只用于拒单校验。`} />
     <div className="flex flex-wrap items-end gap-3">
       <Input size="sm" className="max-w-xs" label="搜索套餐" value={search} onValueChange={setSearch} />
       <Button size="sm" variant="flat" isDisabled={!canManage || busy || site.sales_mode === 'cdk'} onPress={() => bulk({ enabled: true })}>开启筛选结果</Button>

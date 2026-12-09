@@ -37,7 +37,6 @@ import {
     ArrowLeft,
     CheckCircle2,
     Globe,
-    Percent,
     Plus,
     RefreshCw,
     Search,
@@ -52,7 +51,6 @@ import siteApi, { siteData } from '../../services/siteApi';
 import type { DistributorSite, SitePackage, SitePackagePatch } from '../../types/site';
 import { showToast } from '../../components/Toast';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
-import { DistributorLevelDiscountsEditor } from './DistributorLevelDiscountsEditor';
 import SiteEditor from '../../components/site/SiteEditor';
 import AdminPricingTable from '../../components/site/AdminPricingTable';
 
@@ -137,6 +135,8 @@ const SITES_PAGE_SIZE = 10;
 const toOptionalRate = (value: number) => (Number.isNaN(value) ? undefined : value);
 const formatMoney = (value: number | string | undefined) => `¥${Number(value || 0).toFixed(2)}`;
 const formatDiscount = (rate: number) => (rate >= 1 ? '原价' : `${Number((rate * 10).toFixed(2))} 折`);
+/** 折扣统一写成「0.8 = 8 折」，避免与分成比例的百分数混用 */
+const discountText = (rate: number) => (rate >= 1 ? '原价' : `${Number(rate.toFixed(2))} = ${formatDiscount(rate)}`);
 const formatDateTime = (value?: string | null) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm') : '-');
 const formatDate = (value?: string | null) => (value ? dayjs(value).format('YYYY-MM-DD') : '永久有效');
 
@@ -185,7 +185,6 @@ const DistributorsManagePage: React.FC = () => {
     const createModal = useDisclosure();
     const deleteModal = useDisclosure();
     const statusModal = useDisclosure();
-    const levelEditorModal = useDisclosure();
     const [statusTarget, setStatusTarget] = useState<Distributor | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<Distributor | null>(null);
     const [statusSubmitting, setStatusSubmitting] = useState(false);
@@ -204,7 +203,6 @@ const DistributorsManagePage: React.FC = () => {
     const [discountSaving, setDiscountSaving] = useState(false);
     const [currentLevel, setCurrentLevel] = useState(1);
     const [levelMap, setLevelMap] = useState<Record<string, DiscountConfig>>({});
-    const [levelEditorValue, setLevelEditorValue] = useState('{}');
     const [distOverall, setDistOverall] = useState<number | undefined>(undefined);
     const [distPackageRates, setDistPackageRates] = useState<Record<string, number | undefined>>({});
 
@@ -423,7 +421,6 @@ const DistributorsManagePage: React.FC = () => {
             const distInputs = hydrateDiscountInputs(distributorConfig);
             setLevelMap(levels);
             setCurrentLevel(level);
-            setLevelEditorValue(JSON.stringify(levels, null, 2));
             setDistOverall(distInputs.overall);
             setDistPackageRates(distInputs.rates);
         } catch (error: any) {
@@ -777,41 +774,6 @@ const DistributorsManagePage: React.FC = () => {
         }
     };
 
-    const openLevelEditor = () => {
-        setLevelEditorValue(JSON.stringify(levelMap, null, 2));
-        levelEditorModal.onOpen();
-    };
-
-    const saveLevelDiscount = async () => {
-        let parsed: Record<string, DiscountConfig>;
-        try {
-            parsed = JSON.parse(levelEditorValue || '{}');
-        } catch {
-            showToast('等级折扣不是合法 JSON，请检查后重试', 'error');
-            return;
-        }
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-            showToast('等级折扣格式错误', 'error');
-            return;
-        }
-        setDiscountSaving(true);
-        try {
-            const response = await adminApiService.saveLevelDiscounts(parsed);
-            if (response.code === 20000) {
-                setLevelMap(parsed);
-                levelEditorModal.onClose();
-                showToast('等级默认折扣已保存', 'success');
-                if (detail) await loadDiscounts(detail);
-            } else {
-                showToast(response.msg || '保存失败', 'error');
-            }
-        } catch (error: any) {
-            showToast(error.response?.data?.msg || error.message || '保存失败', 'error');
-        } finally {
-            setDiscountSaving(false);
-        }
-    };
-
     const loadSubAccounts = async (distributor: Distributor) => {
         if (distributor.parent_distributor_id) {
             setSubAccounts([]);
@@ -854,7 +816,7 @@ const DistributorsManagePage: React.FC = () => {
     const discountSummary = (distributor: Distributor) => {
         const config = distributor.discount_config || {};
         const packageCount = Object.keys(config.packages || {}).length;
-        const overall = config.overall != null ? formatDiscount(Number(config.overall)) : '未设整体折扣';
+        const overall = config.overall != null ? discountText(Number(config.overall)) : '未设整体折扣';
         return `等级 ${distributor.level || 1} · ${overall} / ${packageCount} 个套餐单独设置`;
     };
 
@@ -1110,88 +1072,104 @@ const DistributorsManagePage: React.FC = () => {
         </>
     );
 
+    /** 单套餐的生效折扣：该代理专属 → 等级默认 → 原价 */
+    const effectiveDiscountOf = (packageId: number) => {
+        const distRate = distPackageRates[String(packageId)];
+        if (distRate != null) return { rate: Number(distRate), source: '该代理专属' };
+        if (distOverall != null) return { rate: distOverall, source: '该代理专属·整体' };
+        const levelPackageRate = levelPackageRates[String(packageId)];
+        if (levelPackageRate != null) return { rate: Number(levelPackageRate), source: '等级默认' };
+        if (levelRule.overall != null) return { rate: Number(levelRule.overall), source: '等级默认·整体' };
+        return { rate: undefined, source: '' };
+    };
+
     const renderDiscountTab = () => (
         <div className="space-y-4">
             <Alert
                 isVisible
                 color="primary"
                 title="先看这一条：下面的「该代理专属」优先，留空才用「等级默认」"
-                description="结算顺序：该代理专属·指定套餐 → 该代理专属·整体 → 等级默认·指定套餐 → 等级默认·整体 → 原价。折扣率 0.8 表示按原价 80% 进货，1 表示原价。"
+                description="结算顺序：该代理专属·指定套餐 → 该代理专属·整体 → 等级默认·指定套餐 → 等级默认·整体 → 原价。这里的数字是进货价折扣（0.8 = 8 折，即按主站价 80% 进货），不是分成比例。"
             />
-            <div className="flex flex-col gap-3 rounded-lg border border-divider p-4 sm:flex-row sm:items-end sm:justify-between">
-                <div className="max-w-md">
-                    <p className="font-medium">等级默认（仅作参考，专属留空时才生效）</p>
-                    <p className="text-sm text-default-500">
-                        当前等级 L{currentLevel}：
-                        {levelRule.overall != null ? `整体 ${formatDiscount(Number(levelRule.overall))}` : '未设整体折扣'}
-                        ，{Object.keys(levelPackageRates).length} 个套餐单独设置。
-                    </p>
-                </div>
-                {canUpdateDiscount && (
-                    <Button variant="flat" color="secondary" startContent={<Percent className="h-4 w-4" />} isDisabled={discountLoading} onPress={openLevelEditor}>
-                        编辑等级默认折扣
-                    </Button>
-                )}
-            </div>
+            <Card shadow="none" className="border border-default-200">
+                <CardBody className="gap-2 p-4">
+                    <p className="font-medium">等级默认折扣（只读参考，仅在该代理专属留空时生效）</p>
+                    <div className="flex flex-wrap gap-2">
+                        <Chip size="sm" variant="flat">当前等级 L{currentLevel}</Chip>
+                        <Chip size="sm" variant="flat" color={levelRule.overall != null ? 'primary' : 'default'}>
+                            整体：{levelRule.overall != null ? discountText(Number(levelRule.overall)) : '未设置'}
+                        </Chip>
+                        {Object.entries(levelPackageRates).map(([packageId, rate]) => (
+                            <Chip key={packageId} size="sm" variant="bordered">
+                                {packageOptions.find((item) => String(item.id) === packageId)?.package_name || `套餐 ${packageId}`}：{discountText(Number(rate))}
+                            </Chip>
+                        ))}
+                    </div>
+                    <p className="text-xs text-default-500">等级默认折扣由管理员在「系统设置 · 等级折扣」统一维护，此处只读；代理专属留空时才会用它结算。</p>
+                </CardBody>
+            </Card>
             {discountLoading ? (
                 <div className="flex min-h-60 items-center justify-center"><Spinner label="加载进货价配置中..." /></div>
             ) : (
                 <>
                     <NumberInput
-                        label="该代理专属整体折扣（生效）"
+                        label="该代理专属整体折扣（留空继承等级默认）"
                         value={distOverall}
                         onValueChange={(value) => setDistOverall(toOptionalRate(value))}
                         minValue={0.0001}
                         maxValue={1}
                         step={0.01}
                         placeholder="留空表示继承等级默认"
-                        description="例如 0.8 表示按原价的 80% 结算。"
+                        description="0.8 = 8 折，即按主站价 80% 进货；对所有未单独设置的套餐生效。"
                         isDisabled={!canUpdateDiscount}
                     />
                     <Table aria-label="套餐进货价列表" classNames={{ wrapper: 'max-h-[32rem]' }}>
                         <TableHeader>
-                            <TableColumn>套餐</TableColumn>
-                            <TableColumn>主站价</TableColumn>
-                            <TableColumn>等级默认折扣</TableColumn>
+                            <TableColumn>套餐 · 主站价</TableColumn>
                             <TableColumn>该代理专属折扣</TableColumn>
+                            <TableColumn>生效折扣</TableColumn>
+                            <TableColumn>到手进货价</TableColumn>
                         </TableHeader>
                         <TableBody emptyContent="暂无在售套餐，请先在套餐管理中上架套餐">
                             {packageOptions.map((item) => {
-                                const levelPackageRate = levelPackageRates[String(item.id)];
-                                const levelRate = levelPackageRate != null
-                                    ? Number(levelPackageRate)
-                                    : levelRule.overall != null ? Number(levelRule.overall) : undefined;
+                                const { rate, source } = effectiveDiscountOf(item.id);
+                                const arrival = item.price != null && rate != null ? Number(item.price) * rate : undefined;
                                 return (
                                     <TableRow key={item.id}>
                                         <TableCell>
                                             <p className="font-medium">{item.package_name}</p>
-                                            <p className="text-xs text-default-500">ID {item.id}</p>
-                                        </TableCell>
-                                        <TableCell>{item.price != null ? formatMoney(item.price) : '-'}</TableCell>
-                                        <TableCell>
-                                            {levelRate != null ? (
-                                                <div className="space-y-1">
-                                                    <span className="text-sm">{formatDiscount(levelRate)}</span>
-                                                    <p className="text-xs text-default-500">
-                                                        {levelPackageRate != null ? '等级套餐折扣' : '等级整体折扣'}
-                                                    </p>
-                                                </div>
-                                            ) : (
-                                                <span className="text-sm text-default-500">原价</span>
-                                            )}
+                                            <p className="text-xs text-default-500">
+                                                ID {item.id} · 主站价 <span className="font-medium text-default-700">{item.price != null ? formatMoney(item.price) : '-'}</span>
+                                            </p>
                                         </TableCell>
                                         <TableCell>
                                             <NumberInput
-                                                aria-label={`${item.package_name}专属折扣率`}
+                                                aria-label={`${item.package_name}专属折扣`}
+                                                label="专属折扣（0.8 = 8 折，留空继承等级默认）"
+                                                labelPlacement="outside"
                                                 size="sm"
                                                 value={distPackageRates[String(item.id)]}
                                                 onValueChange={(value) => setDistPackageRates((current) => ({ ...current, [String(item.id)]: toOptionalRate(value) }))}
                                                 minValue={0.0001}
                                                 maxValue={1}
                                                 step={0.01}
-                                                placeholder="继承等级默认"
+                                                placeholder="留空继承等级默认"
                                                 isDisabled={!canUpdateDiscount}
                                             />
+                                        </TableCell>
+                                        <TableCell>
+                                            {rate != null ? (
+                                                <div className="space-y-1">
+                                                    <p className="font-medium">{discountText(rate)}</p>
+                                                    <p className="text-xs text-default-500">来自{source}</p>
+                                                </div>
+                                            ) : (
+                                                <Chip size="sm" variant="flat">原价</Chip>
+                                            )}
+                                        </TableCell>
+                                        <TableCell>
+                                            <p className="font-semibold tabular-nums">{item.price != null ? formatMoney(arrival ?? item.price) : '-'}</p>
+                                            <p className="text-xs text-default-500">= 主站价 × 生效折扣</p>
                                         </TableCell>
                                     </TableRow>
                                 );
@@ -1555,36 +1533,6 @@ const DistributorsManagePage: React.FC = () => {
                             <ModalFooter>
                                 <Button variant="light" onPress={onClose}>取消</Button>
                                 <Button color="primary" isLoading={formSubmitting} onPress={handleCreate}>创建账号</Button>
-                            </ModalFooter>
-                        </>
-                    )}
-                </ModalContent>
-            </Modal>
-
-            <Modal isOpen={levelEditorModal.isOpen} onOpenChange={levelEditorModal.onOpenChange} size="3xl" scrollBehavior="inside">
-                <ModalContent>
-                    {(onClose) => (
-                        <>
-                            <ModalHeader>等级默认折扣</ModalHeader>
-                            <ModalBody>
-                                <Alert
-                                    isVisible
-                                    color="warning"
-                                    variant="flat"
-                                    title="会作用于所有同等级代理"
-                                    description="代理专属折扣仍优先于等级默认规则；修改后请保存。"
-                                    className="mb-3"
-                                />
-                                <DistributorLevelDiscountsEditor
-                                    value={levelEditorValue}
-                                    onChange={setLevelEditorValue}
-                                    disabled={!canUpdateDiscount}
-                                    packages={packageOptions.map((item) => ({ id: item.id, package_name: item.package_name }))}
-                                />
-                            </ModalBody>
-                            <ModalFooter>
-                                <Button variant="light" onPress={onClose}>取消</Button>
-                                {canUpdateDiscount && <Button color="secondary" isLoading={discountSaving} onPress={saveLevelDiscount}>保存等级折扣</Button>}
                             </ModalFooter>
                         </>
                     )}

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Button, Card, CardBody, Chip, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Pagination, Spinner, Tab, Tabs, useDisclosure } from '@heroui/react';
-import { ArrowRight, Plus, RefreshCw } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Plus, RefreshCw } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import siteApi, { siteData } from '../../services/siteApi';
 import distributorApiService, { DistributorInfo } from '../../services/distributorApi';
@@ -32,6 +32,7 @@ export default function DistributorSitesPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+  const [railOpen, setRailOpen] = useState(true);
   const selectSite = (id: number) => { setParams({ site: String(id) }, { replace: true }); setAuditPage(1); };
 
   useEffect(() => {
@@ -91,6 +92,8 @@ export default function DistributorSitesPage() {
   };
 
   const isSubAccount = Boolean(distributor?.parent_distributor_id);
+  // 站点少时不再用左侧栏，直接横向排列、详情占满整宽；多站点时才用可折叠窄侧栏
+  const compactSites = sites.length <= 3;
   const proposeSite = async () => {
     setBusy(true);
     try {
@@ -123,23 +126,45 @@ export default function DistributorSitesPage() {
     </ModalContent></Modal>
 
     {!sites.length && !loading ? <Alert color="warning" title="暂无站点" description={isSubAccount ? '可以点右上角「申请站点」，上级代理批准后即可经营。' : '管理员分配站点后，可以在这里调整售价、公告和功能。历史收益仍可在「收益与对账」查看。'} /> :
-    <div className="grid gap-5 lg:grid-cols-[260px_1fr]">
-      <aside className="space-y-2">
-        {sites.map((row) => {
-          const stat = stats[row.id]; const chip = statusChip[row.status] || { label: row.status, color: 'default' as const };
-          return <Card key={row.id} isPressable shadow="none" onPress={() => selectSite(row.id)} className={`w-full border ${row.id === siteId ? 'border-primary bg-primary-50/50' : 'border-default-200'}`}>
-            <CardBody className="gap-1 p-3">
-              <div className="flex items-center justify-between gap-2"><p className="truncate font-medium">{row.name}</p><Chip size="sm" variant="flat" color={chip.color}>{chip.label}</Chip></div>
-              <p className="truncate text-xs text-default-500">{row.domains.join('、') || '未绑定域名'}</p>
-              {stat && <p className="text-xs text-default-400">累计新增 {stat.new_users} 人 · 付费 {stat.paid_orders} 笔</p>}
-            </CardBody>
-          </Card>;
-        })}
-      </aside>
-      <section>
+    <div className={compactSites ? 'space-y-4' : `grid gap-5 ${railOpen ? 'lg:grid-cols-[200px_1fr]' : 'lg:grid-cols-[3.5rem_1fr]'}`}>
+      {compactSites ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-default-500">选择站点</span>
+          {sites.map((row) => {
+            const chip = statusChip[row.status] || { label: row.status, color: 'default' as const };
+            const active = row.id === siteId;
+            return <Button key={row.id} size="sm" radius="full" variant={active ? 'solid' : 'flat'} color={active ? 'primary' : 'default'} onPress={() => selectSite(row.id)}>
+              <span className="font-medium">{row.name}</span>
+              <span className={active ? 'text-xs opacity-80' : 'text-xs text-default-500'}>{row.domains.join('、') || '未绑定域名'} · {chip.label}</span>
+            </Button>;
+          })}
+        </div>
+      ) : (
+        <aside className="space-y-2">
+          <div className="flex items-center justify-between gap-1">
+            {railOpen && <p className="text-xs text-default-500">共 {sites.length} 个站点</p>}
+            <Button isIconOnly size="sm" variant="flat" aria-label={railOpen ? '收起站点列表' : '展开站点列表'} onPress={() => setRailOpen((value) => !value)}>
+              {railOpen ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
+            </Button>
+          </div>
+          {railOpen && sites.map((row) => {
+            const stat = stats[row.id]; const chip = statusChip[row.status] || { label: row.status, color: 'default' as const };
+            return <Card key={row.id} isPressable shadow="none" onPress={() => selectSite(row.id)} className={`w-full border ${row.id === siteId ? 'border-primary bg-primary-50/50' : 'border-default-200'}`}>
+              <CardBody className="gap-1 p-3">
+                <div className="flex items-center justify-between gap-2"><p className="truncate font-medium">{row.name}</p><Chip size="sm" variant="flat" color={chip.color}>{chip.label}</Chip></div>
+                <p className="truncate text-xs text-default-500">{row.domains.join('、') || '未绑定域名'}</p>
+                {stat && <p className="text-xs text-default-400">累计新增 {stat.new_users} 人 · 付费 {stat.paid_orders} 笔</p>}
+              </CardBody>
+            </Card>;
+          })}
+        </aside>
+      )}
+      <section className="min-w-0">
         {loading && !site ? <Spinner label="正在加载站点…" /> : site && <Card shadow="none" className="border border-default-200"><CardBody className="gap-4 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div><h2 className="text-lg font-semibold">{site.name}</h2><p className="text-xs text-default-500">{site.domains.join('、') || '未绑定域名'}</p></div>
+            <p className="text-sm text-default-600">
+              <span className="font-semibold text-foreground">{site.name}</span> · {site.domains.join('、') || '未绑定域名'} · {(statusChip[site.status] || { label: site.status }).label} · 版本 {site.revision}
+            </p>
             <Button size="sm" variant="flat" endContent={<ArrowRight size={14} />} onPress={() => navigate(`/distributor/earnings?site=${site.id}`)}>查看本站收益</Button>
           </div>
           {site.status === 'pending_approval' && <Alert color="warning" title="站点待上级代理审批" description="批准后站点才会对外生效；可以先完善售价、公告与功能，审批前不会产生销售。" />}

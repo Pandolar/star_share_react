@@ -98,9 +98,9 @@ export default function DistributorPricingTable({ site, items, busy, onSave }: P
   const ratePercent = `${(Number(site.commission_rate) * 100).toFixed(2).replace(/\.?0+$/, '')}%`;
   const modeText = !site.commission_enabled ? '本站未开启收益，售价只影响买家看到的价格。'
     : secondLevel
-      ? `本站每单产生的收益（${site.commission_mode === 'margin' ? '售价减成本价' : `实付金额的 ${ratePercent}`}）由你和上级代理按上级设定的比例分配，“我的收益”已按你的份额计算。`
+      ? `本站每单产生的收益（${site.commission_mode === 'margin' ? '售价减成本价' : `每单实付的 ${ratePercent}`}）由你和上级代理按上级设定的分成比例分配，“我的收益”已按你的份额计算。`
       : site.commission_mode === 'margin' ? '成本价模式：平台每单只收成本价，售价高出成本价的部分都归你（若买家有邀请返现，返现从这部分扣除）。'
-        : `比例分成：每单按实付金额的 ${ratePercent} 分给你。`;
+        : `分成比例 ${ratePercent}（即每单实付的 ${ratePercent}）。`;
 
   return <div className="space-y-4">
     <Alert color="primary" variant="flat" title={modeText} description={site.sales_mode === 'cdk' ? '本站为纯卡密模式，这里只控制套餐目录是否展示。' : '“我的收益”按买家不使用优惠码计算，与实际入账同一套公式；改价后会自动重新试算。'} />
