@@ -12,9 +12,11 @@ export interface DistributorOption {
   parent_distributor_id: number | null;
 }
 
+export type SiteKind = 'self' | 'agent' | 'generic_white';
 export interface DistributorSite {
   id: number;
   distributor_id: number | null;
+  kind?: SiteKind;
   owner_name?: string | null;
   name: string;
   status: SiteStatus;
