@@ -36,6 +36,7 @@ import {
 import {
     ArrowLeft,
     CheckCircle2,
+    Globe,
     Percent,
     Plus,
     RefreshCw,
@@ -47,14 +48,16 @@ import {
 } from 'lucide-react';
 import dayjs from 'dayjs';
 import adminApiService from '../../services/adminApi';
-import siteApi from '../../services/siteApi';
-import type { DistributorSite } from '../../types/site';
+import siteApi, { siteData } from '../../services/siteApi';
+import type { DistributorSite, SitePackage, SitePackagePatch } from '../../types/site';
 import { showToast } from '../../components/Toast';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import { DistributorLevelDiscountsEditor } from './DistributorLevelDiscountsEditor';
+import SiteEditor from '../../components/site/SiteEditor';
+import AdminPricingTable from '../../components/site/AdminPricingTable';
 
 type PermissionKey = 'can_login' | 'can_generate_cdk';
-type DetailTabKey = 'account' | 'discount' | 'wallet' | 'sites' | 'subs';
+type DetailTabKey = 'account' | 'business' | 'discount' | 'wallet' | 'sites' | 'subs';
 
 interface DiscountConfig {
     overall?: number;
@@ -157,6 +160,8 @@ const DistributorsManagePage: React.FC = () => {
     const canDelete = can('distributor.delete');
     const canAdjustBalance = can('distributor.balance.adjust');
     const canUpdateDiscount = can('distributor.discount.update');
+    const canManageSite = can('site.manage');
+    const canManageSiteFinance = can('site.financial.manage');
 
     // 列表
     const [distributors, setDistributors] = useState<Distributor[]>([]);
@@ -202,6 +207,18 @@ const DistributorsManagePage: React.FC = () => {
     const [levelEditorValue, setLevelEditorValue] = useState('{}');
     const [distOverall, setDistOverall] = useState<number | undefined>(undefined);
     const [distPackageRates, setDistPackageRates] = useState<Record<string, number | undefined>>({});
+
+    // 经营配置（该代理名下唯一站点）
+    const [businessSite, setBusinessSite] = useState<DistributorSite | null>(null);
+    const [businessLoading, setBusinessLoading] = useState(false);
+    const [businessBusy, setBusinessBusy] = useState(false);
+    const [businessPackages, setBusinessPackages] = useState<SitePackage[]>([]);
+    const siteCreateModal = useDisclosure();
+    const siteDeleteModal = useDisclosure();
+    const [siteName, setSiteName] = useState('');
+    const [siteDomain, setSiteDomain] = useState('');
+    const [siteCreating, setSiteCreating] = useState(false);
+    const [siteDeleting, setSiteDeleting] = useState(false);
 
     // 名下站点
     const [detailSites, setDetailSites] = useState<DistributorSite[]>([]);
@@ -437,6 +454,133 @@ const DistributorsManagePage: React.FC = () => {
         }
     };
 
+    const loadBusinessSite = async (distributor: Distributor) => {
+        setBusinessLoading(true);
+        try {
+            const response = await siteApi.listSites({ distributor_id: distributor.id, current_page: 1, page_size: 1 });
+            if (response.code !== 20000) {
+                setBusinessSite(null);
+                setBusinessPackages([]);
+                showToast(response.msg || '经营配置加载失败', 'error');
+                return;
+            }
+            const site = Array.isArray(response.data) ? response.data[0] || null : null;
+            setBusinessSite(site);
+            setBusinessPackages([]);
+            if (site) await loadBusinessPackages(site.id);
+        } catch (error: any) {
+            setBusinessSite(null);
+            setBusinessPackages([]);
+            showToast(error.response?.data?.msg || error.message || '经营配置加载失败', 'error');
+        } finally {
+            setBusinessLoading(false);
+        }
+    };
+
+    const loadBusinessPackages = async (siteId: number) => {
+        try {
+            const response = await siteApi.getSitePackages(siteId);
+            if (response.code === 20000) setBusinessPackages(response.data?.items || []);
+            else showToast(response.msg || '套餐配置加载失败', 'error');
+        } catch (error: any) {
+            setBusinessPackages([]);
+            showToast(error.response?.data?.msg || error.message || '套餐配置加载失败', 'error');
+        }
+    };
+
+    const saveBusinessSite = async (changes: Partial<DistributorSite>): Promise<boolean> => {
+        if (!businessSite) return false;
+        setBusinessBusy(true);
+        try {
+            const next = siteData(await siteApi.updateSite({ id: businessSite.id, revision: businessSite.revision, ...changes }));
+            setBusinessSite(next);
+            showToast('站点配置已发布', 'success');
+            return true;
+        } catch (error: any) {
+            showToast(error.response?.data?.msg || error.message || '发布失败', 'error');
+            return false;
+        } finally {
+            setBusinessBusy(false);
+        }
+    };
+
+    const saveBusinessPackages = async (items: SitePackagePatch[]): Promise<boolean> => {
+        if (!businessSite) return false;
+        setBusinessBusy(true);
+        try {
+            const next = siteData(await siteApi.updateSitePackages(businessSite.id, businessSite.revision, items));
+            setBusinessPackages(next.items);
+            setBusinessSite((current) => current ? { ...current, revision: next.site_revision } : current);
+            showToast('套餐变更已发布', 'success');
+            return true;
+        } catch (error: any) {
+            showToast(error.response?.data?.msg || error.message || '套餐保存失败', 'error');
+            return false;
+        } finally {
+            setBusinessBusy(false);
+        }
+    };
+
+    const openSiteCreateModal = () => {
+        if (!detail) return;
+        setSiteName(`${detail.username}的站点`);
+        setSiteDomain('');
+        siteCreateModal.onOpen();
+    };
+
+    const handleCreateSite = async () => {
+        if (!detail) return;
+        if (!siteName.trim()) {
+            showToast('请输入站点名称', 'warning');
+            return;
+        }
+        const domains = siteDomain.split(/[\n,，]+/).map((value) => value.trim()).filter(Boolean);
+        if (domains.length === 0) {
+            showToast('请至少填写一个域名', 'warning');
+            return;
+        }
+        setSiteCreating(true);
+        try {
+            siteData(await siteApi.createSite({
+                name: siteName.trim(),
+                distributor_id: detail.id,
+                domains,
+                branding: 'white_label',
+                sales_mode: 'cdk',
+                notice_mode: 'custom',
+                notice: '',
+                features: { register: true, customer_service: true },
+                feature_limits: {},
+                permissions: {},
+                commission_enabled: false,
+                commission_rate: '0',
+                allow_reward_stacking: false,
+            }));
+            siteCreateModal.onClose();
+            showToast('站点已创建，请继续配置品牌、功能与套餐', 'success');
+            await Promise.all([loadBusinessSite(detail), loadDetailSites(detail, 1), fetchDistributors()]);
+        } catch (error: any) {
+            showToast(error.response?.data?.msg || error.message || '站点创建失败', 'error');
+        } finally {
+            setSiteCreating(false);
+        }
+    };
+
+    const handleDeleteSite = async () => {
+        if (!detail || !businessSite) return;
+        setSiteDeleting(true);
+        try {
+            siteData(await siteApi.deleteSite(businessSite.id));
+            siteDeleteModal.onClose();
+            showToast('站点配置已删除', 'success');
+            await Promise.all([loadBusinessSite(detail), loadDetailSites(detail, 1), fetchDistributors()]);
+        } catch (error: any) {
+            showToast(error.response?.data?.msg || error.message || '删除站点失败', 'error');
+        } finally {
+            setSiteDeleting(false);
+        }
+    };
+
     const openDetail = (distributor: Distributor) => {
         setDetail(distributor);
         setDetailTab('account');
@@ -452,9 +596,13 @@ const DistributorsManagePage: React.FC = () => {
         setSitesPage(1);
         setSubAccounts(null);
         setSubsTruncated(false);
+        setBusinessSite(null);
+        setBusinessPackages([]);
+        setBusinessLoading(false);
         void loadBalanceLogs(distributor);
         void loadDiscounts(distributor);
         void loadDetailSites(distributor, 1);
+        void loadBusinessSite(distributor);
     };
 
     const backToList = () => {
@@ -1128,7 +1276,7 @@ const DistributorsManagePage: React.FC = () => {
                 <Alert isVisible color="primary" title="这个代理 → 他的站点 → 站点怎么分钱" description="下面是他名下的站点。域名、品牌、公告、功能开关和分账规则都在站点里设置；二级代理的站点需要一级代理审批后才生效。" />
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <p className="text-sm text-default-500">共 {sitesTotal} 个名下站点</p>
-                    <Button size="sm" variant="flat" color="primary" onPress={() => { window.location.assign('/star-admin/sites'); }}>去站点管理设置域名与分账</Button>
+                    <Button size="sm" variant="flat" color="primary" onPress={() => setDetailTab('business')}>去经营配置设置域名与分账</Button>
                 </div>
                 <Table aria-label="名下站点列表">
                     <TableHeader>
@@ -1209,6 +1357,76 @@ const DistributorsManagePage: React.FC = () => {
         );
     };
 
+    const renderBusinessTab = () => {
+        if (businessLoading) {
+            return <div className="flex min-h-60 items-center justify-center"><Spinner label="加载经营配置中..." /></div>;
+        }
+        if (!businessSite) {
+            return (
+                <div className="space-y-4">
+                    <Alert
+                        isVisible
+                        color="default"
+                        title="该代理还没有站点"
+                        description="域名、公告、品牌、客服、功能开关、套餐售价与分账规则都挂在站点上；创建站点后即可在这里统一配置。"
+                    />
+                    <div className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-default-200 p-6 text-center">
+                        <Globe className="h-8 w-8 text-default-400" />
+                        <p className="text-sm text-default-500">创建后默认白牌、纯 CDK 兑换、不计佣，可再逐项调整。</p>
+                        <Button color="primary" startContent={<Plus className="h-4 w-4" />} isDisabled={!canManageSite} onPress={openSiteCreateModal}>
+                            为该代理创建站点
+                        </Button>
+                    </div>
+                </div>
+            );
+        }
+        return (
+            <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-divider p-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium">{businessSite.name}</span>
+                        <Chip size="sm" variant="flat" color={businessSite.status === 'active' ? 'success' : 'warning'}>
+                            {SITE_STATUS_LABEL[businessSite.status] || businessSite.status}
+                        </Chip>
+                        <Chip size="sm" variant="flat">版本 {businessSite.revision}</Chip>
+                        {businessSite.domains.length > 0
+                            ? businessSite.domains.map((domain) => <Chip key={domain} size="sm" variant="bordered">{domain}</Chip>)
+                            : <span className="text-sm text-default-500">未配置域名</span>}
+                    </div>
+                    <Button size="sm" color="danger" variant="flat" startContent={<Trash2 className="h-4 w-4" />} isDisabled={!canManageSite} onPress={siteDeleteModal.onOpen}>
+                        删除站点配置
+                    </Button>
+                </div>
+                <Tabs aria-label="经营配置分类" variant="underlined">
+                    <Tab key="site" title="域名·品牌·功能·分账">
+                        <div className="py-3">
+                            <SiteEditor
+                                site={businessSite}
+                                distributor={false}
+                                canManage={canManageSite}
+                                canFinancial={canManageSiteFinance}
+                                busy={businessBusy}
+                                onSave={saveBusinessSite}
+                            />
+                        </div>
+                    </Tab>
+                    <Tab key="pricing" title="套餐与售价">
+                        <div className="py-3">
+                            <AdminPricingTable
+                                site={businessSite}
+                                items={businessPackages}
+                                canManage={canManageSite}
+                                canFinancial={canManageSiteFinance}
+                                busy={businessBusy}
+                                onSave={saveBusinessPackages}
+                            />
+                        </div>
+                    </Tab>
+                </Tabs>
+            </div>
+        );
+    };
+
     const renderDetail = () => {
         if (!detail) return null;
         return (
@@ -1285,6 +1503,9 @@ const DistributorsManagePage: React.FC = () => {
                                     )}
                                 </div>
                             </Tab>
+                            <Tab key="business" title="经营配置">
+                                <div className="py-3">{renderBusinessTab()}</div>
+                            </Tab>
                             <Tab key="discount" title="进货价">
                                 <div className="py-3">{renderDiscountTab()}</div>
                             </Tab>
@@ -1314,8 +1535,8 @@ const DistributorsManagePage: React.FC = () => {
                     </div>
                     <p className="mt-1 text-sm text-default-500">
                         {detail
-                            ? '集中管理该代理的账号权限、进货价、钱包流水、名下站点与下级代理。'
-                            : '管理账号权限、余额、进货价和卡密生成规则；站点域名、公告与销售配置请在“代理站点”管理。'}
+                            ? '集中管理该代理的账号权限、经营配置、进货价、钱包流水、名下站点与下级代理。'
+                            : '管理账号权限、余额、进货价和卡密生成规则；域名、公告、品牌、功能与套餐售价在详情的「经营配置」里设置。'}
                     </p>
                 </div>
                 {!detail && canCreate && (
@@ -1409,6 +1630,61 @@ const DistributorsManagePage: React.FC = () => {
                             <ModalFooter>
                                 <Button variant="light" onPress={onClose}>取消</Button>
                                 <Button color="danger" isLoading={formSubmitting} onPress={handleDelete}>确认删除</Button>
+                            </ModalFooter>
+                        </>
+                    )}
+                </ModalContent>
+            </Modal>
+
+            <Modal isOpen={siteCreateModal.isOpen} onOpenChange={siteCreateModal.onOpenChange} placement="center">
+                <ModalContent>
+                    {(onClose) => (
+                        <>
+                            <ModalHeader>为该代理创建站点</ModalHeader>
+                            <ModalBody className="gap-3">
+                                <Alert isVisible color="default" title="站点承载全部经营属性" description="创建后默认白牌、纯 CDK 兑换、不计佣；域名、品牌、公告、功能、套餐售价与分账规则都可以在「经营配置」里继续调整。" />
+                                <Input
+                                    label="站点名称"
+                                    isRequired
+                                    value={siteName}
+                                    onValueChange={setSiteName}
+                                    maxLength={120}
+                                />
+                                <Textarea
+                                    label="访问域名"
+                                    isRequired
+                                    minRows={3}
+                                    value={siteDomain}
+                                    onValueChange={setSiteDomain}
+                                    description="每行一个已配置好的域名；本功能不修改 DNS 或网关。"
+                                />
+                            </ModalBody>
+                            <ModalFooter>
+                                <Button variant="light" isDisabled={siteCreating} onPress={onClose}>取消</Button>
+                                <Button color="primary" isLoading={siteCreating} onPress={handleCreateSite}>创建站点</Button>
+                            </ModalFooter>
+                        </>
+                    )}
+                </ModalContent>
+            </Modal>
+
+            <Modal isOpen={siteDeleteModal.isOpen} onOpenChange={siteDeleteModal.onOpenChange} placement="center">
+                <ModalContent>
+                    {(onClose) => (
+                        <>
+                            <ModalHeader className="text-danger">删除站点配置</ModalHeader>
+                            <ModalBody className="gap-3">
+                                <Alert
+                                    isVisible
+                                    color="danger"
+                                    title="删除后该代理的经营配置将全部移除"
+                                    description="有订单或佣金流水的站点只能停用不能删除；如果只是想暂停销售，请改为把站点状态设为「暂停新销售」。"
+                                />
+                                <p>确定删除站点 <strong>{businessSite?.name}</strong>（ID {businessSite?.id}）吗？</p>
+                            </ModalBody>
+                            <ModalFooter>
+                                <Button variant="light" isDisabled={siteDeleting} onPress={onClose}>取消</Button>
+                                <Button color="danger" isLoading={siteDeleting} onPress={handleDeleteSite}>确认删除</Button>
                             </ModalFooter>
                         </>
                     )}

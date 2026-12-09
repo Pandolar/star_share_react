@@ -14,11 +14,13 @@ class SiteApiService {
   private async get<T>(client: AxiosInstance, url: string, params?: object): Promise<SiteApiResponse<T>> { return (await client.get<SiteApiResponse<T>>(url, { params })).data; }
   private async post<T>(client: AxiosInstance, url: string, data: object): Promise<SiteApiResponse<T>> { return (await client.post<SiteApiResponse<T>>(url, data)).data; }
   private async put<T>(client: AxiosInstance, url: string, data: object): Promise<SiteApiResponse<T>> { return (await client.put<SiteApiResponse<T>>(url, data)).data; }
+  private async delete<T>(client: AxiosInstance, url: string): Promise<SiteApiResponse<T>> { return (await client.delete<SiteApiResponse<T>>(url)).data; }
   listSites(params?: PageQuery) { return this.get<DistributorSite[]>(this.admin, '/star/sites', params); }
   listDistributorOptions() { return this.get<DistributorOption[]>(this.admin, '/star/sites', { distributor_options: true }); }
   getSite(id: number) { return this.get<DistributorSite>(this.admin, `/star/sites/${id}`); }
   createSite(data: Partial<DistributorSite>) { return this.post<DistributorSite>(this.admin, '/star/sites', pickFields(data, adminWritable)); }
   updateSite(data: Partial<DistributorSite> & Pick<DistributorSite, 'id' | 'revision'>) { return this.put<DistributorSite>(this.admin, '/star/sites', { id: data.id, revision: data.revision, ...pickFields(data, adminWritable) }); }
+  deleteSite(id: number) { return this.delete<{ id: number }>(this.admin, `/star/sites/${id}`); }
   getSitePackages(site_id: number) { return this.get<SitePackagesPayload>(this.admin, `/star/sites/${site_id}/packages`); }
   updateSitePackages(site_id: number, revision: number, items: SitePackagePatch[]) { return this.put<SitePackagesPayload>(this.admin, `/star/sites/${site_id}/packages`, { revision, items }); }
   getSiteAudit(site_id: number, params?: PageQuery) { return this.get<SiteAuditLog[]>(this.admin, `/star/sites/${site_id}/audit`, params); }
