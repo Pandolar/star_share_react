@@ -16,24 +16,24 @@ class SiteApiService {
   private async put<T>(client: AxiosInstance, url: string, data: object): Promise<SiteApiResponse<T>> { return (await client.put<SiteApiResponse<T>>(url, data)).data; }
   listSites(params?: PageQuery) { return this.get<DistributorSite[]>(this.admin, '/star/sites', params); }
   listDistributorOptions() { return this.get<DistributorOption[]>(this.admin, '/star/sites', { distributor_options: true }); }
-  getSite(id: number) { return this.get<DistributorSite>(this.admin, '/star/sites', { id }); }
+  getSite(id: number) { return this.get<DistributorSite>(this.admin, `/star/sites/${id}`); }
   createSite(data: Partial<DistributorSite>) { return this.post<DistributorSite>(this.admin, '/star/sites', pickFields(data, adminWritable)); }
   updateSite(data: Partial<DistributorSite> & Pick<DistributorSite, 'id' | 'revision'>) { return this.put<DistributorSite>(this.admin, '/star/sites', { id: data.id, revision: data.revision, ...pickFields(data, adminWritable) }); }
-  getSitePackages(site_id: number) { return this.get<SitePackagesPayload>(this.admin, '/star/site_packages', { site_id }); }
-  updateSitePackages(site_id: number, revision: number, items: SitePackagePatch[]) { return this.put<SitePackagesPayload>(this.admin, '/star/site_packages', { site_id, revision, items }); }
-  getSiteAudit(site_id: number, params?: PageQuery) { return this.get<SiteAuditLog[]>(this.admin, '/star/site_audit', { ...params, site_id }); }
-  listDistributorSites(params?: PageQuery) { return this.get<DistributorSite[]>(this.distributor, '/sites', params); }
-  getDistributorSite(id: number) { return this.get<DistributorSite>(this.distributor, '/sites', { id }); }
-  updateDistributorSite(data: Partial<DistributorSite> & Pick<DistributorSite, 'id' | 'revision'>) { return this.put<DistributorSite>(this.distributor, '/sites', { id: data.id, revision: data.revision, ...pickFields(data, distributorWritable) }); }
-  getDistributorSitePackages(site_id: number) { return this.get<SitePackagesPayload>(this.distributor, '/site_packages', { site_id }); }
-  updateDistributorSitePackages(site_id: number, revision: number, items: SitePackagePatch[]) { return this.put<SitePackagesPayload>(this.distributor, '/site_packages', { site_id, revision, items }); }
-  getDistributorSiteAudit(site_id: number, params?: PageQuery) { return this.get<SiteAuditLog[]>(this.distributor, '/site_audit', { ...params, site_id }); }
-  getDistributorOverview() { return this.get<DistributorOverview>(this.distributor, '/overview'); }
-  previewEarning(site_id: number, package_id: number, price: string) { return this.post<PackageEarning>(this.distributor, '/earning_preview', { site_id, package_id, price }); }
-  getDistributorSiteStats() { return this.get<DistributorSiteStats>(this.distributor, '/site_stats'); }
-  orders(params?: PageQuery, distributor = false) { return this.get<SiteOrder[]>(distributor ? this.distributor : this.admin, distributor ? '/site_orders' : '/star/site_orders', params); }
-  ledger(params?: PageQuery, distributor = false) { return this.get<CommissionLedger[]>(distributor ? this.distributor : this.admin, distributor ? '/commissions' : '/star/commissions', params); }
-  summary(params?: PageQuery, distributor = false) { return this.get<CommissionSummary>(distributor ? this.distributor : this.admin, distributor ? '/commission_summary' : '/star/commission_summary', params); }
+  getSitePackages(site_id: number) { return this.get<SitePackagesPayload>(this.admin, `/star/sites/${site_id}/packages`); }
+  updateSitePackages(site_id: number, revision: number, items: SitePackagePatch[]) { return this.put<SitePackagesPayload>(this.admin, `/star/sites/${site_id}/packages`, { revision, items }); }
+  getSiteAudit(site_id: number, params?: PageQuery) { return this.get<SiteAuditLog[]>(this.admin, `/star/sites/${site_id}/audit`, params); }
+  listDistributorSites(params?: PageQuery) { return this.get<DistributorSite[]>(this.distributor, '/my/sites', params); }
+  getDistributorSite(id: number) { return this.get<DistributorSite>(this.distributor, `/my/sites/${id}`); }
+  updateDistributorSite(data: Partial<DistributorSite> & Pick<DistributorSite, 'id' | 'revision'>) { return this.put<DistributorSite>(this.distributor, `/my/sites/${data.id}`, { revision: data.revision, ...pickFields(data, distributorWritable) }); }
+  getDistributorSitePackages(site_id: number) { return this.get<SitePackagesPayload>(this.distributor, `/my/sites/${site_id}/packages`); }
+  updateDistributorSitePackages(site_id: number, revision: number, items: SitePackagePatch[]) { return this.put<SitePackagesPayload>(this.distributor, `/my/sites/${site_id}/packages`, { revision, items }); }
+  getDistributorSiteAudit(site_id: number, params?: PageQuery) { return this.get<SiteAuditLog[]>(this.distributor, `/my/sites/${site_id}/audit`, params); }
+  getDistributorOverview() { return this.get<DistributorOverview>(this.distributor, '/my/overview'); }
+  previewEarning(site_id: number, package_id: number, price: string) { return this.post<PackageEarning>(this.distributor, `/my/sites/${site_id}/preview`, { package_id, price }); }
+  getDistributorSiteStats() { return this.get<DistributorSiteStats>(this.distributor, '/distributor/site_stats'); }
+  orders(params?: PageQuery, distributor = false) { return this.get<SiteOrder[]>(distributor ? this.distributor : this.admin, distributor ? '/my/orders' : '/star/site_orders', params); }
+  ledger(params?: PageQuery, distributor = false) { return this.get<CommissionLedger[]>(distributor ? this.distributor : this.admin, distributor ? '/my/ledger' : '/star/commissions', params); }
+  summary(params?: PageQuery, distributor = false) { return this.get<CommissionSummary>(distributor ? this.distributor : this.admin, distributor ? '/my/summary' : '/star/commission_summary', params); }
   registerRefund(data: { order_id: number; refund_amount: string; request_key: string; remark: string }) { return this.post<CommissionLedger>(this.admin, '/star/commission_refunds', data); }
 }
 const siteApi = new SiteApiService();
