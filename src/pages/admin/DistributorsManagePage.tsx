@@ -1,19 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-    Accordion,
-    AccordionItem,
     Alert,
     Button,
     Card,
     CardBody,
-    CardFooter,
     CardHeader,
     Chip,
     Divider,
-    Dropdown,
-    DropdownItem,
-    DropdownMenu,
-    DropdownTrigger,
     Form,
     Input,
     Modal,
@@ -41,11 +34,8 @@ import {
     useDisclosure,
 } from '@heroui/react';
 import {
-    BookOpen,
+    ArrowLeft,
     CheckCircle2,
-    Edit,
-    Eye,
-    MoreVertical,
     Percent,
     Plus,
     RefreshCw,
@@ -53,15 +43,18 @@ import {
     ShieldCheck,
     Trash2,
     Users,
-    Wallet,
     XCircle,
 } from 'lucide-react';
 import dayjs from 'dayjs';
 import adminApiService from '../../services/adminApi';
+import siteApi from '../../services/siteApi';
+import type { DistributorSite } from '../../types/site';
 import { showToast } from '../../components/Toast';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
+import { DistributorLevelDiscountsEditor } from './DistributorLevelDiscountsEditor';
 
 type PermissionKey = 'can_login' | 'can_generate_cdk';
+type DetailTabKey = 'account' | 'discount' | 'wallet' | 'sites' | 'subs';
 
 interface DiscountConfig {
     overall?: number;
@@ -81,6 +74,7 @@ interface Distributor {
     can_login?: boolean;
     can_generate_cdk?: boolean;
     discount_config?: DiscountConfig;
+    parent_distributor_id?: number | null;
     created_at?: string;
     updated_at?: string;
 }
@@ -112,6 +106,7 @@ interface PackageOption {
     id: number;
     package_name: string;
     price?: string | number;
+    status?: number;
 }
 
 const DEFAULT_FORM: DistributorFormState = {
@@ -126,13 +121,34 @@ const DEFAULT_FORM: DistributorFormState = {
     can_login: true,
     can_generate_cdk: true,
 };
+
 const PERMISSIONS: Array<{ key: PermissionKey; label: string; description: string }> = [
     { key: 'can_login', label: '登录分销商后台', description: '关闭后立即终止所有设备会话，并阻止后续登录。' },
     { key: 'can_generate_cdk', label: '余额生成卡密', description: '允许按最终折后价扣减余额并生成当前账号名下的卡密。' },
 ];
 
+const SITE_KIND_LABEL: Record<string, string> = { self: '自营', agent: '代理站', generic_white: '通用白牌' };
+const SITE_STATUS_LABEL: Record<string, string> = { active: '正常经营', paused: '暂停新销售', pending_approval: '待审核' };
+const SITES_PAGE_SIZE = 10;
 
 const toOptionalRate = (value: number) => (Number.isNaN(value) ? undefined : value);
+const formatMoney = (value: number | string | undefined) => `¥${Number(value || 0).toFixed(2)}`;
+const formatDiscount = (rate: number) => (rate >= 1 ? '原价' : `${Number((rate * 10).toFixed(2))} 折`);
+const formatDateTime = (value?: string | null) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm') : '-');
+const formatDate = (value?: string | null) => (value ? dayjs(value).format('YYYY-MM-DD') : '永久有效');
+
+const formFromDistributor = (distributor: Distributor): DistributorFormState => ({
+    username: distributor.username,
+    password: '',
+    status: distributor.status,
+    resetPassword: false,
+    remarks: distributor.remarks || '',
+    level: distributor.level || 1,
+    defaultCdkExpireDays: distributor.default_cdk_expire_days ?? 90,
+    expiresAt: distributor.expires_at ? dayjs(distributor.expires_at).format('YYYY-MM-DD') : '',
+    can_login: distributor.can_login !== false,
+    can_generate_cdk: distributor.can_generate_cdk !== false,
+});
 
 const DistributorsManagePage: React.FC = () => {
     const { can } = useAdminAuth();
@@ -141,26 +157,35 @@ const DistributorsManagePage: React.FC = () => {
     const canDelete = can('distributor.delete');
     const canAdjustBalance = can('distributor.balance.adjust');
     const canUpdateDiscount = can('distributor.discount.update');
+
+    // 列表
     const [distributors, setDistributors] = useState<Distributor[]>([]);
     const [loading, setLoading] = useState(false);
     const [searchInput, setSearchInput] = useState('');
     const [query, setQuery] = useState('');
+    const [statusFilter, setStatusFilter] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const [total, setTotal] = useState(0);
-    const [selectedDistributor, setSelectedDistributor] = useState<Distributor | null>(null);
+    const [siteCounts, setSiteCounts] = useState<Record<number, number>>({});
+    const [siteCountsLoading, setSiteCountsLoading] = useState(false);
+
+    // 详情
+    const [detail, setDetail] = useState<Distributor | null>(null);
+    const [detailTab, setDetailTab] = useState<DetailTabKey>('account');
     const [formData, setFormData] = useState<DistributorFormState>(DEFAULT_FORM);
     const [formSubmitting, setFormSubmitting] = useState(false);
+
+    // 弹窗
+    const createModal = useDisclosure();
+    const deleteModal = useDisclosure();
+    const statusModal = useDisclosure();
+    const levelEditorModal = useDisclosure();
+    const [statusTarget, setStatusTarget] = useState<Distributor | null>(null);
+    const [deleteTarget, setDeleteTarget] = useState<Distributor | null>(null);
     const [statusSubmitting, setStatusSubmitting] = useState(false);
 
-    const createModal = useDisclosure();
-    const editModal = useDisclosure();
-    const viewModal = useDisclosure();
-    const deleteModal = useDisclosure();
-    const balanceModal = useDisclosure();
-    const discountModal = useDisclosure();
-    const statusModal = useDisclosure();
-
+    // 钱包
     const [balanceAction, setBalanceAction] = useState<'recharge' | 'deduct'>('recharge');
     const [balanceAmount, setBalanceAmount] = useState<number | undefined>(undefined);
     const [balanceRemarks, setBalanceRemarks] = useState('');
@@ -168,28 +193,68 @@ const DistributorsManagePage: React.FC = () => {
     const [balanceLoading, setBalanceLoading] = useState(false);
     const [balanceSubmitting, setBalanceSubmitting] = useState(false);
 
+    // 进货价
     const [packageOptions, setPackageOptions] = useState<PackageOption[]>([]);
     const [discountLoading, setDiscountLoading] = useState(false);
     const [discountSaving, setDiscountSaving] = useState(false);
     const [currentLevel, setCurrentLevel] = useState(1);
     const [levelMap, setLevelMap] = useState<Record<string, DiscountConfig>>({});
+    const [levelEditorValue, setLevelEditorValue] = useState('{}');
     const [distOverall, setDistOverall] = useState<number | undefined>(undefined);
     const [distPackageRates, setDistPackageRates] = useState<Record<string, number | undefined>>({});
-    const [levelOverall, setLevelOverall] = useState<number | undefined>(undefined);
-    const [levelPackageRates, setLevelPackageRates] = useState<Record<string, number | undefined>>({});
+
+    // 名下站点
+    const [detailSites, setDetailSites] = useState<DistributorSite[]>([]);
+    const [sitesTotal, setSitesTotal] = useState(0);
+    const [sitesPage, setSitesPage] = useState(1);
+    const [sitesLoading, setSitesLoading] = useState(false);
+
+    // 下级代理
+    const [subAccounts, setSubAccounts] = useState<Distributor[] | null>(null);
+    const [subsLoading, setSubsLoading] = useState(false);
+    const [subsTruncated, setSubsTruncated] = useState(false);
 
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
     const loginUrl = `${window.location.origin}/distributor/login`;
-    const currentPageBalance = distributors.reduce((sum, item) => sum + Number(item.balance || 0), 0);
+
+    const loadSiteCounts = useCallback(async (list: Distributor[]) => {
+        if (list.length === 0) {
+            setSiteCounts({});
+            return;
+        }
+        setSiteCountsLoading(true);
+        try {
+            // 站点接口没有批量按代理统计的能力，按页并发少量请求获取 total，避免一次打爆后端。
+            const next: Record<number, number> = {};
+            for (let start = 0; start < list.length; start += 5) {
+                const chunk = list.slice(start, start + 5);
+                const entries = await Promise.all(chunk.map(async (item) => {
+                    try {
+                        const response = await siteApi.listSites({ distributor_id: item.id, current_page: 1, page_size: 1 });
+                        return [item.id, response.code === 20000 ? Number(response.total || 0) : -1] as const;
+                    } catch {
+                        return [item.id, -1] as const;
+                    }
+                }));
+                entries.forEach(([id, count]) => { next[id] = count; });
+                setSiteCounts({ ...next });
+            }
+        } finally {
+            setSiteCountsLoading(false);
+        }
+    }, []);
 
     const fetchDistributors = useCallback(async () => {
         setLoading(true);
         try {
-            const response = await adminApiService.getDistributors({
+            // 后端 /star/distributors 支持 status 过滤；adminApi 的类型未暴露该字段，这里按现有调用方式透传。
+            const params = {
                 current_page: currentPage,
                 page_size: pageSize,
                 querystring: query || undefined,
-            });
+                ...(statusFilter ? { status: Number(statusFilter) } : {}),
+            } as Parameters<typeof adminApiService.getDistributors>[0];
+            const response = await adminApiService.getDistributors(params);
             if (response.code === 20000) {
                 const list = Array.isArray(response.data) ? response.data : [];
                 const totalNum = Number(response.total) || 0;
@@ -197,6 +262,7 @@ const DistributorsManagePage: React.FC = () => {
                 setDistributors(list);
                 setTotal(totalNum);
                 if (currentPage > nextTotalPages) setCurrentPage(nextTotalPages);
+                void loadSiteCounts(list);
             } else {
                 setDistributors([]);
                 setTotal(0);
@@ -209,7 +275,7 @@ const DistributorsManagePage: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    }, [currentPage, pageSize, query]);
+    }, [currentPage, pageSize, query, statusFilter, loadSiteCounts]);
 
     useEffect(() => {
         fetchDistributors();
@@ -220,39 +286,21 @@ const DistributorsManagePage: React.FC = () => {
         setQuery(searchInput.trim());
     };
 
-    const resetSearch = () => {
+    const resetFilters = () => {
         setSearchInput('');
         setQuery('');
+        setStatusFilter('');
         setCurrentPage(1);
     };
 
     const resetForm = () => {
         setFormData({ ...DEFAULT_FORM, expiresAt: dayjs().add(365, 'day').format('YYYY-MM-DD') });
-        setSelectedDistributor(null);
     };
 
     const openCreateModal = () => {
         resetForm();
         createModal.onOpen();
     };
-
-    const openEditModal = (distributor: Distributor) => {
-        setSelectedDistributor(distributor);
-        setFormData({
-            username: distributor.username,
-            password: '',
-            status: distributor.status,
-            resetPassword: false,
-            remarks: distributor.remarks || '',
-            level: distributor.level || 1,
-            defaultCdkExpireDays: distributor.default_cdk_expire_days ?? 90,
-            expiresAt: distributor.expires_at ? dayjs(distributor.expires_at).format('YYYY-MM-DD') : '',
-            can_login: distributor.can_login !== false,
-            can_generate_cdk: distributor.can_generate_cdk !== false,
-        });
-        editModal.onOpen();
-    };
-
 
     const validateForm = (isCreate: boolean): boolean => {
         if (!formData.username.trim()) {
@@ -283,9 +331,9 @@ const DistributorsManagePage: React.FC = () => {
     };
 
     const handleCreate = async () => {
+        if (!validateForm(true)) return;
         setFormSubmitting(true);
         try {
-            if (!validateForm(true)) return;
             const response = await adminApiService.createDistributor({
                 username: formData.username.trim(),
                 password: formData.password,
@@ -311,78 +359,6 @@ const DistributorsManagePage: React.FC = () => {
         }
     };
 
-    const handleUpdate = async () => {
-        if (!selectedDistributor) return;
-        setFormSubmitting(true);
-        try {
-            if (!validateForm(false)) return;
-            const response = await adminApiService.updateDistributor({
-                id: selectedDistributor.id,
-                password: formData.resetPassword ? formData.password : undefined,
-                status: formData.status,
-                remarks: formData.remarks.trim(),
-                level: formData.level,
-                default_cdk_expire_days: formData.defaultCdkExpireDays,
-                expires_at: formData.expiresAt || null,
-                can_login: formData.can_login,
-                can_generate_cdk: formData.can_generate_cdk,
-            });
-            if (response.code === 20000) {
-                editModal.onClose();
-                resetForm();
-                showToast('分销商配置已更新', 'success');
-                await fetchDistributors();
-            } else {
-                showToast(response.msg || '更新失败', 'error');
-            }
-        } catch (error: any) {
-            showToast(error.response?.data?.msg || error.message || '更新失败', 'error');
-        } finally {
-            setFormSubmitting(false);
-        }
-    };
-
-    const handleToggleStatus = async () => {
-        if (!selectedDistributor) return;
-        setStatusSubmitting(true);
-        try {
-            const distributor = selectedDistributor;
-            const nextStatus = distributor.status === 1 ? 0 : 1;
-            const response = await adminApiService.updateDistributor({ id: distributor.id, status: nextStatus });
-            if (response.code === 20000) {
-                statusModal.onClose();
-                showToast(nextStatus === 1 ? '账号已启用' : '账号已停用', 'success');
-                await fetchDistributors();
-            } else {
-                showToast(response.msg || '状态更新失败', 'error');
-            }
-        } catch (error: any) {
-            showToast(error.response?.data?.msg || error.message || '状态更新失败', 'error');
-        } finally {
-            setStatusSubmitting(false);
-        }
-    };
-
-    const handleDelete = async () => {
-        if (!selectedDistributor) return;
-        setFormSubmitting(true);
-        try {
-            const response = await adminApiService.deleteDistributor(selectedDistributor.id);
-            if (response.code === 20000) {
-                deleteModal.onClose();
-                showToast('分销商账号记录已删除', 'success');
-                setSelectedDistributor(null);
-                await fetchDistributors();
-            } else {
-                showToast(response.msg || '删除失败', 'error');
-            }
-        } catch (error: any) {
-            showToast(error.response?.data?.msg || error.message || '删除失败', 'error');
-        } finally {
-            setFormSubmitting(false);
-        }
-    };
-
     const loadBalanceLogs = async (distributor: Distributor) => {
         setBalanceLoading(true);
         try {
@@ -394,53 +370,9 @@ const DistributorsManagePage: React.FC = () => {
             if (response.code === 20000) setBalanceLogs(response.data?.logs || []);
             else showToast(response.msg || '余额流水加载失败', 'error');
         } catch (error: any) {
-            showToast(error.response?.data?.msg || '余额流水加载失败', 'error');
+            showToast(error.response?.data?.msg || error.message || '余额流水加载失败', 'error');
         } finally {
             setBalanceLoading(false);
-        }
-    };
-
-    const openBalanceModal = (distributor: Distributor) => {
-        setSelectedDistributor(distributor);
-        setBalanceAction('recharge');
-        setBalanceAmount(undefined);
-        setBalanceRemarks('');
-        setBalanceLogs([]);
-        balanceModal.onOpen();
-        loadBalanceLogs(distributor);
-    };
-
-    const handleBalanceChange = async () => {
-        if (!selectedDistributor || !balanceAmount || balanceAmount <= 0) {
-            showToast('请输入大于 0 的金额', 'warning');
-            return;
-        }
-        if (balanceAction === 'deduct' && balanceAmount > Number(selectedDistributor.balance || 0)) {
-            showToast('扣减金额不能超过当前余额', 'warning');
-            return;
-        }
-        setBalanceSubmitting(true);
-        try {
-            const signedAmount = balanceAction === 'recharge' ? balanceAmount : -balanceAmount;
-            const response = await adminApiService.rechargeDistributorBalance({
-                distributor_id: selectedDistributor.id,
-                amount: signedAmount,
-                remarks: balanceRemarks.trim(),
-            });
-            if (response.code === 20000) {
-                const updated = { ...selectedDistributor, balance: Number(response.data?.balance ?? Number(selectedDistributor.balance || 0) + signedAmount) };
-                setSelectedDistributor(updated);
-                setBalanceAmount(undefined);
-                setBalanceRemarks('');
-                showToast(balanceAction === 'recharge' ? '余额已充值' : '余额已扣减', 'success');
-                await Promise.all([loadBalanceLogs(updated), fetchDistributors()]);
-            } else {
-                showToast(response.msg || '余额操作失败', 'error');
-            }
-        } catch (error: any) {
-            showToast(error.response?.data?.msg || error.message || '余额操作失败', 'error');
-        } finally {
-            setBalanceSubmitting(false);
         }
     };
 
@@ -455,10 +387,14 @@ const DistributorsManagePage: React.FC = () => {
         try {
             const [discountResponse, packageResponse] = await Promise.all([
                 adminApiService.getDistributorDiscounts({ distributor_id: distributor.id }),
-                adminApiService.getPackages({ current_page: 1, page_size: 1000 }),
+                adminApiService.getPackages({ current_page: 1, page_size: 1000, status: 1 }),
             ]);
             if (packageResponse.code === 20000 && Array.isArray(packageResponse.data)) {
-                setPackageOptions(packageResponse.data.map((item: any) => ({ id: item.id, package_name: item.package_name, price: item.price })));
+                setPackageOptions(packageResponse.data
+                    .filter((item: any) => Number(item.status) === 1)
+                    .map((item: any) => ({ id: item.id, package_name: item.package_name, price: item.price, status: item.status })));
+            } else {
+                setPackageOptions([]);
             }
             if (discountResponse.code !== 20000) {
                 showToast(discountResponse.msg || '折扣配置加载失败', 'error');
@@ -468,30 +404,190 @@ const DistributorsManagePage: React.FC = () => {
             const distributorConfig = discountResponse.data?.distributor?.discount_config || {};
             const level = distributor.level || 1;
             const distInputs = hydrateDiscountInputs(distributorConfig);
-            const levelInputs = hydrateDiscountInputs(levels[String(level)] || {});
             setLevelMap(levels);
+            setCurrentLevel(level);
+            setLevelEditorValue(JSON.stringify(levels, null, 2));
             setDistOverall(distInputs.overall);
             setDistPackageRates(distInputs.rates);
-            setLevelOverall(levelInputs.overall);
-            setLevelPackageRates(levelInputs.rates);
         } catch (error: any) {
-            showToast(error.response?.data?.msg || '折扣配置加载失败', 'error');
+            showToast(error.response?.data?.msg || error.message || '折扣配置加载失败', 'error');
         } finally {
             setDiscountLoading(false);
         }
     };
 
-    const openDiscountModal = (distributor: Distributor) => {
-        setSelectedDistributor(distributor);
-        setCurrentLevel(distributor.level || 1);
-        setPackageOptions([]);
-        setLevelMap({});
+    const loadDetailSites = async (distributor: Distributor, page: number) => {
+        setSitesLoading(true);
+        try {
+            const response = await siteApi.listSites({ distributor_id: distributor.id, current_page: page, page_size: SITES_PAGE_SIZE });
+            if (response.code === 20000) {
+                setDetailSites(Array.isArray(response.data) ? response.data : []);
+                setSitesTotal(Number(response.total || 0));
+            } else {
+                setDetailSites([]);
+                setSitesTotal(0);
+                showToast(response.msg || '名下站点加载失败', 'error');
+            }
+        } catch (error: any) {
+            setDetailSites([]);
+            setSitesTotal(0);
+            showToast(error.response?.data?.msg || error.message || '名下站点加载失败', 'error');
+        } finally {
+            setSitesLoading(false);
+        }
+    };
+
+    const openDetail = (distributor: Distributor) => {
+        setDetail(distributor);
+        setDetailTab('account');
+        setFormData(formFromDistributor(distributor));
+        setBalanceAction('recharge');
+        setBalanceAmount(undefined);
+        setBalanceRemarks('');
+        setBalanceLogs([]);
         setDistOverall(undefined);
         setDistPackageRates({});
-        setLevelOverall(undefined);
-        setLevelPackageRates({});
-        discountModal.onOpen();
-        loadDiscounts(distributor);
+        setDetailSites([]);
+        setSitesTotal(0);
+        setSitesPage(1);
+        setSubAccounts(null);
+        setSubsTruncated(false);
+        void loadBalanceLogs(distributor);
+        void loadDiscounts(distributor);
+        void loadDetailSites(distributor, 1);
+    };
+
+    const backToList = () => {
+        setDetail(null);
+        void fetchDistributors();
+    };
+
+    const handleUpdate = async () => {
+        if (!detail) return;
+        if (!validateForm(false)) return;
+        setFormSubmitting(true);
+        try {
+            const response = await adminApiService.updateDistributor({
+                id: detail.id,
+                password: formData.resetPassword ? formData.password : undefined,
+                status: formData.status,
+                remarks: formData.remarks.trim(),
+                level: formData.level,
+                default_cdk_expire_days: formData.defaultCdkExpireDays,
+                expires_at: formData.expiresAt || null,
+                can_login: formData.can_login,
+                can_generate_cdk: formData.can_generate_cdk,
+            });
+            if (response.code === 20000) {
+                setDetail((current) => current ? {
+                    ...current,
+                    status: formData.status,
+                    remarks: formData.remarks.trim(),
+                    level: formData.level,
+                    default_cdk_expire_days: formData.defaultCdkExpireDays,
+                    expires_at: formData.expiresAt || null,
+                    can_login: formData.can_login,
+                    can_generate_cdk: formData.can_generate_cdk,
+                } : current);
+                setFormData((current) => ({ ...current, password: '', resetPassword: false }));
+                setCurrentLevel(formData.level);
+                showToast('账号与权限配置已更新', 'success');
+                await fetchDistributors();
+            } else {
+                showToast(response.msg || '更新失败', 'error');
+            }
+        } catch (error: any) {
+            showToast(error.response?.data?.msg || error.message || '更新失败', 'error');
+        } finally {
+            setFormSubmitting(false);
+        }
+    };
+
+    const openStatusModal = (distributor: Distributor) => {
+        setStatusTarget(distributor);
+        statusModal.onOpen();
+    };
+
+    const handleToggleStatus = async () => {
+        if (!statusTarget) return;
+        setStatusSubmitting(true);
+        try {
+            const nextStatus = statusTarget.status === 1 ? 0 : 1;
+            const response = await adminApiService.updateDistributor({ id: statusTarget.id, status: nextStatus });
+            if (response.code === 20000) {
+                statusModal.onClose();
+                setDetail((current) => current && current.id === statusTarget.id ? { ...current, status: nextStatus } : current);
+                showToast(nextStatus === 1 ? '账号已启用' : '账号已停用', 'success');
+                await fetchDistributors();
+            } else {
+                showToast(response.msg || '状态更新失败', 'error');
+            }
+        } catch (error: any) {
+            showToast(error.response?.data?.msg || error.message || '状态更新失败', 'error');
+        } finally {
+            setStatusSubmitting(false);
+        }
+    };
+
+    const openDeleteModal = (distributor: Distributor) => {
+        setDeleteTarget(distributor);
+        deleteModal.onOpen();
+    };
+
+    const handleDelete = async () => {
+        if (!deleteTarget) return;
+        setFormSubmitting(true);
+        try {
+            const response = await adminApiService.deleteDistributor(deleteTarget.id);
+            if (response.code === 20000) {
+                deleteModal.onClose();
+                showToast('分销商账号记录已删除', 'success');
+                if (detail?.id === deleteTarget.id) setDetail(null);
+                setDeleteTarget(null);
+                await fetchDistributors();
+            } else {
+                showToast(response.msg || '删除失败', 'error');
+            }
+        } catch (error: any) {
+            showToast(error.response?.data?.msg || error.message || '删除失败', 'error');
+        } finally {
+            setFormSubmitting(false);
+        }
+    };
+
+    const handleBalanceChange = async () => {
+        if (!detail || !balanceAmount || balanceAmount <= 0) {
+            showToast('请输入大于 0 的金额', 'warning');
+            return;
+        }
+        if (balanceAction === 'deduct' && balanceAmount > Number(detail.balance || 0)) {
+            showToast('扣减金额不能超过当前余额', 'warning');
+            return;
+        }
+        setBalanceSubmitting(true);
+        try {
+            const signedAmount = balanceAction === 'recharge' ? balanceAmount : -balanceAmount;
+            const response = await adminApiService.rechargeDistributorBalance({
+                distributor_id: detail.id,
+                amount: signedAmount,
+                remarks: balanceRemarks.trim(),
+            });
+            if (response.code === 20000) {
+                const nextBalance = Number(response.data?.balance ?? Number(detail.balance || 0) + signedAmount);
+                const updated = { ...detail, balance: nextBalance };
+                setDetail(updated);
+                setBalanceAmount(undefined);
+                setBalanceRemarks('');
+                showToast(balanceAction === 'recharge' ? '余额已充值' : '余额已扣减', 'success');
+                await Promise.all([loadBalanceLogs(updated), fetchDistributors()]);
+            } else {
+                showToast(response.msg || '余额操作失败', 'error');
+            }
+        } catch (error: any) {
+            showToast(error.response?.data?.msg || error.message || '余额操作失败', 'error');
+        } finally {
+            setBalanceSubmitting(false);
+        }
     };
 
     const buildDiscountConfig = (overall: number | undefined, packageRates: Record<string, number | undefined>) => {
@@ -509,7 +605,7 @@ const DistributorsManagePage: React.FC = () => {
     };
 
     const saveDistributorDiscount = async () => {
-        if (!selectedDistributor) return;
+        if (!detail) return;
         const config = buildDiscountConfig(distOverall, distPackageRates);
         if (!config) {
             showToast('折扣率必须在 (0, 1] 范围内，0.8 表示 8 折', 'warning');
@@ -517,35 +613,50 @@ const DistributorsManagePage: React.FC = () => {
         }
         setDiscountSaving(true);
         try {
-            const response = await adminApiService.saveDistributorDiscount({ distributor_id: selectedDistributor.id, discount_config: config });
+            const response = await adminApiService.saveDistributorDiscount({ distributor_id: detail.id, discount_config: config });
             if (response.code === 20000) {
-                showToast('分销商专属折扣已保存', 'success');
-                await loadDiscounts(selectedDistributor);
-            } else showToast(response.msg || '保存失败', 'error');
+                setDetail((current) => current ? { ...current, discount_config: config } : current);
+                showToast('分销商进货价已保存', 'success');
+                await loadDiscounts(detail);
+                await fetchDistributors();
+            } else {
+                showToast(response.msg || '保存失败', 'error');
+            }
         } catch (error: any) {
             showToast(error.response?.data?.msg || error.message || '保存失败', 'error');
         } finally {
             setDiscountSaving(false);
         }
+    };
+
+    const openLevelEditor = () => {
+        setLevelEditorValue(JSON.stringify(levelMap, null, 2));
+        levelEditorModal.onOpen();
     };
 
     const saveLevelDiscount = async () => {
-        const config = buildDiscountConfig(levelOverall, levelPackageRates);
-        if (!config) {
-            showToast('折扣率必须在 (0, 1] 范围内，0.8 表示 8 折', 'warning');
+        let parsed: Record<string, DiscountConfig>;
+        try {
+            parsed = JSON.parse(levelEditorValue || '{}');
+        } catch {
+            showToast('等级折扣不是合法 JSON，请检查后重试', 'error');
             return;
         }
-        const nextLevelMap = { ...levelMap };
-        if (Object.keys(config).length > 0) nextLevelMap[String(currentLevel)] = config;
-        else delete nextLevelMap[String(currentLevel)];
-
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            showToast('等级折扣格式错误', 'error');
+            return;
+        }
         setDiscountSaving(true);
         try {
-            const response = await adminApiService.saveLevelDiscounts(nextLevelMap);
+            const response = await adminApiService.saveLevelDiscounts(parsed);
             if (response.code === 20000) {
-                setLevelMap(nextLevelMap);
-                showToast(`等级 L${currentLevel} 默认折扣已保存`, 'success');
-            } else showToast(response.msg || '保存失败', 'error');
+                setLevelMap(parsed);
+                levelEditorModal.onClose();
+                showToast('等级默认折扣已保存', 'success');
+                if (detail) await loadDiscounts(detail);
+            } else {
+                showToast(response.msg || '保存失败', 'error');
+            }
         } catch (error: any) {
             showToast(error.response?.data?.msg || error.message || '保存失败', 'error');
         } finally {
@@ -553,75 +664,63 @@ const DistributorsManagePage: React.FC = () => {
         }
     };
 
-    const permissionsEnabled = (distributor: Distributor) => PERMISSIONS.filter(({ key }) => distributor[key] !== false).length;
+    const loadSubAccounts = async (distributor: Distributor) => {
+        if (distributor.parent_distributor_id) {
+            setSubAccounts([]);
+            setSubsTruncated(false);
+            return;
+        }
+        setSubsLoading(true);
+        try {
+            const response = await adminApiService.getDistributors({ current_page: 1, page_size: 1000 });
+            if (response.code === 20000 && Array.isArray(response.data)) {
+                const list = response.data as Distributor[];
+                setSubAccounts(list.filter((item) => item.parent_distributor_id === distributor.id));
+                setSubsTruncated(Number(response.total || 0) > list.length);
+            } else {
+                setSubAccounts([]);
+                showToast(response.msg || '下级代理加载失败', 'error');
+            }
+        } catch (error: any) {
+            setSubAccounts([]);
+            showToast(error.response?.data?.msg || error.message || '下级代理加载失败', 'error');
+        } finally {
+            setSubsLoading(false);
+        }
+    };
+
+    const handleDetailTabChange = (key: React.Key) => {
+        const next = String(key) as DetailTabKey;
+        setDetailTab(next);
+        if (next === 'subs' && detail && subAccounts === null) {
+            void loadSubAccounts(detail);
+        }
+    };
 
     const projectedBalance = useMemo(() => {
-        const current = Number(selectedDistributor?.balance || 0);
+        const current = Number(detail?.balance || 0);
         if (!balanceAmount) return current;
         return balanceAction === 'recharge' ? current + balanceAmount : current - balanceAmount;
-    }, [balanceAction, balanceAmount, selectedDistributor?.balance]);
+    }, [balanceAction, balanceAmount, detail?.balance]);
 
-    const renderDiscountEditor = (
-        overall: number | undefined,
-        setOverall: (value: number | undefined) => void,
-        packageRates: Record<string, number | undefined>,
-        setPackageRates: React.Dispatch<React.SetStateAction<Record<string, number | undefined>>>,
-        saveLabel: string,
-        onSave: () => void,
-        color: 'primary' | 'secondary',
-    ) => (
-        <div className="space-y-4">
-            <NumberInput
-                label="整体折扣率"
-                value={overall}
-                onValueChange={(value) => setOverall(toOptionalRate(value))}
-                minValue={0.0001}
-                maxValue={1}
-                step={0.01}
-                placeholder="留空表示不设置"
-                description="例如 0.8 表示按原价的 80% 结算。"
-                isDisabled={!canUpdateDiscount}
-            />
-            <Table aria-label={`${saveLabel}套餐折扣`} classNames={{ wrapper: 'max-h-80' }}>
-                <TableHeader>
-                    <TableColumn>套餐</TableColumn>
-                    <TableColumn>原价</TableColumn>
-                    <TableColumn>单独折扣率</TableColumn>
-                </TableHeader>
-                <TableBody emptyContent="暂无套餐，请先在套餐管理中创建并上架套餐">
-                    {packageOptions.map((item) => (
-                        <TableRow key={item.id}>
-                            <TableCell>{item.package_name}</TableCell>
-                            <TableCell>{item.price != null ? `¥${Number(item.price).toFixed(2)}` : '-'}</TableCell>
-                            <TableCell>
-                                <NumberInput
-                                    aria-label={`${item.package_name}折扣率`}
-                                    size="sm"
-                                    value={packageRates[String(item.id)]}
-                                    onValueChange={(value) => setPackageRates((current) => ({ ...current, [String(item.id)]: toOptionalRate(value) }))}
-                                    minValue={0.0001}
-                                    maxValue={1}
-                                    step={0.01}
-                                    placeholder="继承整体/上级"
-                                    isDisabled={!canUpdateDiscount}
-                                />
-                            </TableCell>
-                        </TableRow>
-                    ))}
-                </TableBody>
-            </Table>
-            {canUpdateDiscount && <Button color={color} onPress={onSave} isLoading={discountSaving}>{saveLabel}</Button>}
-        </div>
-    );
+    const discountSummary = (distributor: Distributor) => {
+        const config = distributor.discount_config || {};
+        const packageCount = Object.keys(config.packages || {}).length;
+        const overall = config.overall != null ? formatDiscount(Number(config.overall)) : '未设整体折扣';
+        return `等级 ${distributor.level || 1} · ${overall} / ${packageCount} 个套餐单独设置`;
+    };
 
-    const renderDistributorForm = (mode: 'create' | 'edit') => (
+    const levelRule = levelMap[String(currentLevel)] || {};
+    const levelPackageRates = levelRule.packages || {};
+
+    const renderAccountForm = (mode: 'create' | 'edit') => (
         <div className="space-y-5">
             <Alert
                 isVisible
                 color="default"
                 title={mode === 'create' ? '创建后默认启用' : '账号名创建后不可修改'}
                 description={mode === 'create'
-                    ? '建议先绑定域名、设置权限和默认有效期，再充值并配置折扣。'
+                    ? '创建后可继续配置进货价、充值余额并分配站点。'
                     : '保存普通配置不会修改密码；只有主动开启“重置登录密码”并填写新密码才会重置。'}
             />
             <div className="grid gap-4 sm:grid-cols-2">
@@ -648,6 +747,7 @@ const DistributorsManagePage: React.FC = () => {
                         <Switch
                             isSelected={formData.resetPassword}
                             onValueChange={(resetPassword) => setFormData((current) => ({ ...current, resetPassword, password: '' }))}
+                            isDisabled={!canUpdate}
                         >
                             重置登录密码
                         </Switch>
@@ -660,6 +760,7 @@ const DistributorsManagePage: React.FC = () => {
                                 description="至少 8 位；保存后所有设备需要用新密码重新登录"
                                 isRequired
                                 autoComplete="new-password"
+                                isDisabled={!canUpdate}
                             />
                         )}
                     </div>
@@ -669,6 +770,7 @@ const DistributorsManagePage: React.FC = () => {
                         label="账号状态"
                         selectedKeys={[String(formData.status)]}
                         onSelectionChange={(keys) => setFormData((current) => ({ ...current, status: Number(Array.from(keys)[0] || 1) }))}
+                        isDisabled={!canUpdate}
                     >
                         <SelectItem key="1">启用</SelectItem>
                         <SelectItem key="0">停用</SelectItem>
@@ -677,28 +779,31 @@ const DistributorsManagePage: React.FC = () => {
                 <NumberInput
                     label="分销商等级"
                     value={formData.level}
-                    onValueChange={(value) => setFormData((current) => ({ ...current, level: value }))}
+                    onValueChange={(value) => setFormData((current) => ({ ...current, level: Number.isNaN(value) ? 1 : value }))}
                     minValue={1}
                     step={1}
-                    description="用于匹配等级默认折扣。"
+                    description="用于匹配等级默认进货价。"
                     isRequired
+                    isDisabled={mode === 'edit' && !canUpdate}
                 />
                 <Input
                     type="date"
-                    label="分销商有效期"
+                    label="折扣有效期"
                     labelPlacement="outside"
                     value={formData.expiresAt}
                     onValueChange={(expiresAt) => setFormData((current) => ({ ...current, expiresAt }))}
-                    description="新建默认 365 天；到期后仍可登录和生成卡密，但卡密按套餐原价结算。留空表示折扣永久有效。"
+                    description="到期后仍可登录和生成卡密，但卡密按套餐原价结算。留空表示折扣永久有效。"
+                    isDisabled={mode === 'edit' && !canUpdate}
                 />
                 <NumberInput
                     label="默认卡密有效期（天）"
                     value={formData.defaultCdkExpireDays}
-                    onValueChange={(value) => setFormData((current) => ({ ...current, defaultCdkExpireDays: value }))}
+                    onValueChange={(value) => setFormData((current) => ({ ...current, defaultCdkExpireDays: Number.isNaN(value) ? 0 : value }))}
                     minValue={0}
                     step={1}
                     description="分销商生成时留空会使用此值；0 表示永不过期。"
                     isRequired
+                    isDisabled={mode === 'edit' && !canUpdate}
                 />
             </div>
             <Textarea
@@ -707,6 +812,7 @@ const DistributorsManagePage: React.FC = () => {
                 onValueChange={(value) => setFormData((current) => ({ ...current, remarks: value }))}
                 minRows={2}
                 placeholder="内部备注，不会展示给分销商客户"
+                isDisabled={mode === 'edit' && !canUpdate}
             />
             <Card shadow="none">
                 <CardHeader className="font-medium">权限开关</CardHeader>
@@ -716,6 +822,7 @@ const DistributorsManagePage: React.FC = () => {
                             <Switch
                                 isSelected={formData[key]}
                                 onValueChange={(checked) => setFormData((current) => ({ ...current, [key]: checked }))}
+                                isDisabled={mode === 'edit' && !canUpdate}
                             >
                                 {label}
                             </Switch>
@@ -727,6 +834,472 @@ const DistributorsManagePage: React.FC = () => {
         </div>
     );
 
+    const renderList = () => (
+        <>
+            <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_12rem_auto]">
+                <Input
+                    value={searchInput}
+                    onValueChange={setSearchInput}
+                    onKeyDown={(event) => event.key === 'Enter' && applySearch()}
+                    placeholder="搜索用户名 / 备注"
+                    startContent={<Search className="h-4 w-4 text-default-400" />}
+                    isClearable
+                    onClear={resetFilters}
+                />
+                <Select
+                    aria-label="状态筛选"
+                    placeholder="全部状态"
+                    selectedKeys={[statusFilter || 'all']}
+                    onSelectionChange={(keys) => {
+                        const value = String(Array.from(keys)[0] || 'all');
+                        setStatusFilter(value === 'all' ? '' : value);
+                        setCurrentPage(1);
+                    }}
+                >
+                    <SelectItem key="all">全部状态</SelectItem>
+                    <SelectItem key="1">启用</SelectItem>
+                    <SelectItem key="0">停用</SelectItem>
+                </Select>
+                <div className="flex gap-2">
+                    <Button color="primary" onPress={applySearch}>查询</Button>
+                    <Button variant="flat" onPress={resetFilters}>重置</Button>
+                    <Tooltip content="刷新列表">
+                        <Button isIconOnly variant="flat" aria-label="刷新列表" onPress={fetchDistributors}><RefreshCw className="h-4 w-4" /></Button>
+                    </Tooltip>
+                </div>
+            </div>
+
+            <Table aria-label="分销商列表" classNames={{ table: 'min-w-[1180px]' }}>
+                <TableHeader>
+                    <TableColumn>账号</TableColumn>
+                    <TableColumn>状态</TableColumn>
+                    <TableColumn>等级</TableColumn>
+                    <TableColumn>余额</TableColumn>
+                    <TableColumn>进货价摘要</TableColumn>
+                    <TableColumn>名下站点</TableColumn>
+                    <TableColumn>创建时间</TableColumn>
+                    <TableColumn>操作</TableColumn>
+                </TableHeader>
+                <TableBody isLoading={loading} loadingContent={<Spinner label="加载分销商中..." />} emptyContent="没有符合条件的分销商">
+                    {distributors.map((distributor) => (
+                        <TableRow key={distributor.id}>
+                            <TableCell>
+                                <div>
+                                    <p className="font-medium">{distributor.username}</p>
+                                    <p className="text-xs text-default-500">ID {distributor.id}</p>
+                                </div>
+                            </TableCell>
+                            <TableCell>
+                                <Chip
+                                    color={distributor.status === 1 ? 'success' : 'danger'}
+                                    variant="flat"
+                                    size="sm"
+                                    startContent={distributor.status === 1 ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
+                                >
+                                    {distributor.status === 1 ? '启用' : '停用'}
+                                </Chip>
+                            </TableCell>
+                            <TableCell><Chip size="sm" color="secondary" variant="flat">L{distributor.level || 1}</Chip></TableCell>
+                            <TableCell><span className="font-medium">{formatMoney(distributor.balance)}</span></TableCell>
+                            <TableCell>
+                                <div className="space-y-1">
+                                    <p className="text-sm">{discountSummary(distributor)}</p>
+                                    <Chip size="sm" variant="flat" color={distributor.discount_active === false ? 'warning' : 'success'}>
+                                        {distributor.discount_active === false ? '折扣已到期' : `折扣至 ${formatDate(distributor.expires_at)}`}
+                                    </Chip>
+                                </div>
+                            </TableCell>
+                            <TableCell>
+                                {siteCounts[distributor.id] === undefined ? (
+                                    siteCountsLoading ? (
+                                        <span className="inline-flex items-center gap-2 text-sm text-default-500"><Spinner size="sm" />统计中</span>
+                                    ) : (
+                                        <span className="text-sm text-default-500">-</span>
+                                    )
+                                ) : siteCounts[distributor.id] < 0 ? (
+                                    <span className="text-sm text-default-500">-</span>
+                                ) : (
+                                    <span className="text-sm">{siteCounts[distributor.id]} 个</span>
+                                )}
+                            </TableCell>
+                            <TableCell>{formatDateTime(distributor.created_at)}</TableCell>
+                            <TableCell>
+                                <div className="flex items-center gap-2">
+                                    <Button size="sm" color="primary" variant="flat" onPress={() => openDetail(distributor)}>管理</Button>
+                                    <Button
+                                        size="sm"
+                                        variant="flat"
+                                        color={distributor.status === 1 ? 'warning' : 'success'}
+                                        isDisabled={!canUpdate}
+                                        onPress={() => openStatusModal(distributor)}
+                                    >
+                                        {distributor.status === 1 ? '停用' : '启用'}
+                                    </Button>
+                                </div>
+                            </TableCell>
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-2 text-sm text-default-500">
+                    <span>每页</span>
+                    <Select
+                        aria-label="每页数量"
+                        selectedKeys={[String(pageSize)]}
+                        onSelectionChange={(keys) => { setPageSize(Number(Array.from(keys)[0] || 10)); setCurrentPage(1); }}
+                        className="w-24"
+                    >
+                        <SelectItem key="10">10</SelectItem>
+                        <SelectItem key="20">20</SelectItem>
+                        <SelectItem key="50">50</SelectItem>
+                    </Select>
+                    <span>条，共 {total} 条</span>
+                </div>
+                <Pagination total={totalPages} page={currentPage} onChange={setCurrentPage} showControls />
+            </div>
+        </>
+    );
+
+    const renderDiscountTab = () => (
+        <div className="space-y-4">
+            <Alert
+                isVisible
+                color="primary"
+                title="进货价生效优先级"
+                description="分销商套餐 > 分销商整体 > 等级套餐 > 等级整体 > 原价。代理专属折扣留空即继承等级默认规则；折扣率 0.8 表示 8 折。"
+            />
+            <div className="flex flex-col gap-3 rounded-lg border border-divider p-4 sm:flex-row sm:items-end sm:justify-between">
+                <div className="max-w-md">
+                    <p className="font-medium">等级默认折扣</p>
+                    <p className="text-sm text-default-500">
+                        当前等级 L{currentLevel}：
+                        {levelRule.overall != null ? `整体 ${formatDiscount(Number(levelRule.overall))}` : '未设整体折扣'}
+                        ，{Object.keys(levelPackageRates).length} 个套餐单独设置。
+                    </p>
+                </div>
+                {canUpdateDiscount && (
+                    <Button variant="flat" color="secondary" startContent={<Percent className="h-4 w-4" />} isDisabled={discountLoading} onPress={openLevelEditor}>
+                        编辑等级默认折扣
+                    </Button>
+                )}
+            </div>
+            {discountLoading ? (
+                <div className="flex min-h-60 items-center justify-center"><Spinner label="加载进货价配置中..." /></div>
+            ) : (
+                <>
+                    <NumberInput
+                        label="该代理整体折扣率"
+                        value={distOverall}
+                        onValueChange={(value) => setDistOverall(toOptionalRate(value))}
+                        minValue={0.0001}
+                        maxValue={1}
+                        step={0.01}
+                        placeholder="留空表示继承等级默认"
+                        description="例如 0.8 表示按原价的 80% 结算。"
+                        isDisabled={!canUpdateDiscount}
+                    />
+                    <Table aria-label="套餐进货价列表" classNames={{ wrapper: 'max-h-[32rem]' }}>
+                        <TableHeader>
+                            <TableColumn>套餐</TableColumn>
+                            <TableColumn>主站价</TableColumn>
+                            <TableColumn>等级默认折扣</TableColumn>
+                            <TableColumn>该代理专属折扣</TableColumn>
+                        </TableHeader>
+                        <TableBody emptyContent="暂无在售套餐，请先在套餐管理中上架套餐">
+                            {packageOptions.map((item) => {
+                                const levelPackageRate = levelPackageRates[String(item.id)];
+                                const levelRate = levelPackageRate != null
+                                    ? Number(levelPackageRate)
+                                    : levelRule.overall != null ? Number(levelRule.overall) : undefined;
+                                return (
+                                    <TableRow key={item.id}>
+                                        <TableCell>
+                                            <p className="font-medium">{item.package_name}</p>
+                                            <p className="text-xs text-default-500">ID {item.id}</p>
+                                        </TableCell>
+                                        <TableCell>{item.price != null ? formatMoney(item.price) : '-'}</TableCell>
+                                        <TableCell>
+                                            {levelRate != null ? (
+                                                <div className="space-y-1">
+                                                    <span className="text-sm">{formatDiscount(levelRate)}</span>
+                                                    <p className="text-xs text-default-500">
+                                                        {levelPackageRate != null ? '等级套餐折扣' : '等级整体折扣'}
+                                                    </p>
+                                                </div>
+                                            ) : (
+                                                <span className="text-sm text-default-500">原价</span>
+                                            )}
+                                        </TableCell>
+                                        <TableCell>
+                                            <NumberInput
+                                                aria-label={`${item.package_name}专属折扣率`}
+                                                size="sm"
+                                                value={distPackageRates[String(item.id)]}
+                                                onValueChange={(value) => setDistPackageRates((current) => ({ ...current, [String(item.id)]: toOptionalRate(value) }))}
+                                                minValue={0.0001}
+                                                maxValue={1}
+                                                step={0.01}
+                                                placeholder="继承等级默认"
+                                                isDisabled={!canUpdateDiscount}
+                                            />
+                                        </TableCell>
+                                    </TableRow>
+                                );
+                            })}
+                        </TableBody>
+                    </Table>
+                    {canUpdateDiscount && (
+                        <div className="flex justify-end">
+                            <Button color="primary" isLoading={discountSaving} onPress={saveDistributorDiscount}>保存该代理进货价</Button>
+                        </div>
+                    )}
+                </>
+            )}
+        </div>
+    );
+
+    const renderWalletTab = () => (
+        <div className="space-y-5">
+            <div className="grid gap-4 sm:grid-cols-2">
+                <Card shadow="none"><CardBody><p className="text-sm text-default-500">当前余额</p><p className="mt-1 text-3xl font-semibold">{formatMoney(detail?.balance)}</p></CardBody></Card>
+                <Card shadow="none">
+                    <CardBody>
+                        <p className="text-sm text-default-500">操作后余额</p>
+                        <p className={`mt-1 text-3xl font-semibold ${projectedBalance < 0 ? 'text-danger' : ''}`}>{formatMoney(projectedBalance)}</p>
+                    </CardBody>
+                </Card>
+            </div>
+            <Form className="grid gap-4 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); handleBalanceChange(); }}>
+                <Select
+                    label="余额操作"
+                    selectedKeys={[balanceAction]}
+                    onSelectionChange={(keys) => setBalanceAction(String(Array.from(keys)[0] || 'recharge') as 'recharge' | 'deduct')}
+                    isDisabled={!canAdjustBalance}
+                >
+                    <SelectItem key="recharge">充值（增加余额）</SelectItem>
+                    <SelectItem key="deduct">扣减（减少余额）</SelectItem>
+                </Select>
+                <NumberInput label="金额（元）" value={balanceAmount} onValueChange={(value) => setBalanceAmount(toOptionalRate(value))} minValue={0.01} step={0.01} isRequired isDisabled={!canAdjustBalance} />
+                <Input className="sm:col-span-2" label="操作备注" value={balanceRemarks} onValueChange={setBalanceRemarks} placeholder="例如：首次充值、季度返点、退款扣减" isDisabled={!canAdjustBalance} />
+                {canAdjustBalance && (
+                    <Button className="sm:col-span-2" type="submit" color={balanceAction === 'recharge' ? 'success' : 'danger'} isLoading={balanceSubmitting}>
+                        {balanceAction === 'recharge' ? '确认充值' : '确认扣减'}
+                    </Button>
+                )}
+            </Form>
+            <Divider />
+            <div>
+                <div className="mb-3 flex items-center justify-between">
+                    <p className="font-medium">最近余额流水</p>
+                    <Button size="sm" variant="flat" startContent={<RefreshCw className="h-4 w-4" />} onPress={() => detail && loadBalanceLogs(detail)}>刷新</Button>
+                </div>
+                <Table aria-label="分销商余额流水">
+                    <TableHeader>
+                        <TableColumn>变动</TableColumn>
+                        <TableColumn>操作后余额</TableColumn>
+                        <TableColumn>说明</TableColumn>
+                        <TableColumn>时间</TableColumn>
+                    </TableHeader>
+                    <TableBody isLoading={balanceLoading} loadingContent={<Spinner label="加载流水中..." />} emptyContent="暂无余额流水">
+                        {balanceLogs.map((log) => (
+                            <TableRow key={log.id}>
+                                <TableCell>
+                                    <strong className={log.change_amount >= 0 ? 'text-success' : 'text-danger'}>
+                                        {log.change_amount >= 0 ? '+' : ''}{Number(log.change_amount).toFixed(2)}
+                                    </strong>
+                                </TableCell>
+                                <TableCell>{formatMoney(log.balance_after)}</TableCell>
+                                <TableCell><span className="block max-w-72 truncate" title={log.remarks || log.type}>{log.remarks || log.type}</span></TableCell>
+                                <TableCell>{dayjs(log.created_at).format('YYYY-MM-DD HH:mm:ss')}</TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </div>
+        </div>
+    );
+
+    const renderSitesTab = () => {
+        const sitePages = Math.max(1, Math.ceil(sitesTotal / SITES_PAGE_SIZE));
+        return (
+            <div className="space-y-4">
+                <p className="text-sm text-default-500">共 {sitesTotal} 个名下站点；站点域名、品牌与销售配置请前往“代理站点”管理。</p>
+                <Table aria-label="名下站点列表">
+                    <TableHeader>
+                        <TableColumn>站点名称</TableColumn>
+                        <TableColumn>类型</TableColumn>
+                        <TableColumn>状态</TableColumn>
+                        <TableColumn>域名</TableColumn>
+                    </TableHeader>
+                    <TableBody isLoading={sitesLoading} loadingContent={<Spinner label="加载站点中..." />} emptyContent="该代理名下暂无站点">
+                        {detailSites.map((site) => (
+                            <TableRow key={site.id}>
+                                <TableCell>
+                                    <p className="font-medium">{site.name}</p>
+                                    <p className="text-xs text-default-500">ID {site.id}</p>
+                                </TableCell>
+                                <TableCell>{SITE_KIND_LABEL[site.kind || 'agent'] || '代理站'}</TableCell>
+                                <TableCell>
+                                    <Chip size="sm" variant="flat" color={site.status === 'active' ? 'success' : site.status === 'pending_approval' ? 'warning' : 'default'}>
+                                        {SITE_STATUS_LABEL[site.status] || site.status}
+                                    </Chip>
+                                </TableCell>
+                                <TableCell><span className="block max-w-80 break-all text-sm">{site.domains && site.domains.length > 0 ? site.domains.join('、') : '-'}</span></TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+                {sitePages > 1 && (
+                    <div className="flex justify-end">
+                        <Pagination total={sitePages} page={sitesPage} onChange={(page) => { setSitesPage(page); if (detail) void loadDetailSites(detail, page); }} showControls />
+                    </div>
+                )}
+            </div>
+        );
+    };
+
+    const renderSubsTab = () => {
+        const isFirstLevel = !detail?.parent_distributor_id;
+        if (!isFirstLevel) {
+            return <Alert isVisible color="default" title="该账号为二级代理" description="系统仅支持两级分销，二级代理不再拥有下级代理。" />;
+        }
+        return (
+            <div className="space-y-4">
+                <Alert
+                    isVisible
+                    color="default"
+                    title="直属二级账号"
+                    description="以下账号来自分销商列表并按上级代理筛选；管理端暂未提供独立的下级代理查询接口，数据最多展示 1000 条。"
+                />
+                {subsLoading ? (
+                    <div className="flex min-h-40 items-center justify-center"><Spinner label="加载下级代理中..." /></div>
+                ) : (
+                    <Table aria-label="直属二级代理列表">
+                        <TableHeader>
+                            <TableColumn>账号</TableColumn>
+                            <TableColumn>状态</TableColumn>
+                            <TableColumn>等级</TableColumn>
+                            <TableColumn>余额</TableColumn>
+                            <TableColumn>创建时间</TableColumn>
+                        </TableHeader>
+                        <TableBody emptyContent="该代理暂无直属二级账号">
+                            {(subAccounts || []).map((item) => (
+                                <TableRow key={item.id}>
+                                    <TableCell>
+                                        <p className="font-medium">{item.username}</p>
+                                        <p className="text-xs text-default-500">ID {item.id}</p>
+                                    </TableCell>
+                                    <TableCell><Chip size="sm" variant="flat" color={item.status === 1 ? 'success' : 'danger'}>{item.status === 1 ? '启用' : '停用'}</Chip></TableCell>
+                                    <TableCell>L{item.level || 1}</TableCell>
+                                    <TableCell>{formatMoney(item.balance)}</TableCell>
+                                    <TableCell>{formatDateTime(item.created_at)}</TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                )}
+                {subsTruncated && <p className="text-xs text-warning">分销商总数超过 1000 条，列表可能不完整。</p>}
+            </div>
+        );
+    };
+
+    const renderDetail = () => {
+        if (!detail) return null;
+        return (
+            <>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <Button variant="light" startContent={<ArrowLeft className="h-4 w-4" />} onPress={backToList}>返回列表</Button>
+                    <div className="flex gap-2">
+                        {canUpdate && (
+                            <Button
+                                variant="flat"
+                                color={detail.status === 1 ? 'warning' : 'success'}
+                                startContent={<ShieldCheck className="h-4 w-4" />}
+                                onPress={() => openStatusModal(detail)}
+                            >
+                                {detail.status === 1 ? '停用账号' : '启用账号'}
+                            </Button>
+                        )}
+                        {canDelete && (
+                            <Button variant="flat" color="danger" startContent={<Trash2 className="h-4 w-4" />} onPress={() => openDeleteModal(detail)}>
+                                删除账号
+                            </Button>
+                        )}
+                    </div>
+                </div>
+
+                <Card shadow="sm">
+                    <CardBody className="gap-4">
+                        <div className="flex flex-wrap items-center gap-3">
+                            <h2 className="text-2xl font-semibold text-foreground">{detail.username}</h2>
+                            <Chip color={detail.status === 1 ? 'success' : 'danger'} variant="flat" size="sm">
+                                {detail.status === 1 ? '启用' : '停用'}
+                            </Chip>
+                            <Chip color="secondary" variant="flat" size="sm">等级 L{detail.level || 1}</Chip>
+                            <span className="text-xs text-default-500">ID {detail.id}</span>
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                            <div className="rounded-lg bg-default-50 p-3">
+                                <p className="text-xs text-default-500">余额</p>
+                                <p className="mt-1 text-xl font-semibold">{formatMoney(detail.balance)}</p>
+                            </div>
+                            <div className="rounded-lg bg-default-50 p-3">
+                                <p className="text-xs text-default-500">账号状态</p>
+                                <p className="mt-1 text-xl font-semibold">{detail.status === 1 ? '启用' : '停用'}</p>
+                            </div>
+                            <div className="rounded-lg bg-default-50 p-3">
+                                <p className="text-xs text-default-500">等级</p>
+                                <p className="mt-1 text-xl font-semibold">L{detail.level || 1}</p>
+                            </div>
+                            <div className="rounded-lg bg-default-50 p-3">
+                                <p className="text-xs text-default-500">折扣有效期</p>
+                                <p className="mt-1 text-xl font-semibold">{formatDate(detail.expires_at)}</p>
+                                <Chip className="mt-2" size="sm" color={detail.discount_active === false ? 'warning' : 'success'} variant="flat">
+                                    {detail.discount_active === false ? '已到期，按原价结算' : '折扣有效'}
+                                </Chip>
+                            </div>
+                        </div>
+                    </CardBody>
+                </Card>
+
+                <Card shadow="sm">
+                    <CardBody>
+                        <Tabs aria-label="分销商详情分类" variant="underlined" selectedKey={detailTab} onSelectionChange={handleDetailTabChange}>
+                            <Tab key="account" title="账号与权限">
+                                <div className="space-y-5 py-3">
+                                    {renderAccountForm('edit')}
+                                    <div className="rounded-lg bg-default-50 p-4">
+                                        <p className="text-sm font-medium">分销商后台地址</p>
+                                        <Snippet hideSymbol className="mt-2" codeString={loginUrl} onCopy={() => showToast('登录地址已复制', 'success')}>{loginUrl}</Snippet>
+                                    </div>
+                                    {canUpdate && (
+                                        <div className="flex justify-end">
+                                            <Button color="primary" isLoading={formSubmitting} onPress={handleUpdate}>保存账号与权限</Button>
+                                        </div>
+                                    )}
+                                </div>
+                            </Tab>
+                            <Tab key="discount" title="进货价">
+                                <div className="py-3">{renderDiscountTab()}</div>
+                            </Tab>
+                            <Tab key="wallet" title="钱包流水">
+                                <div className="py-3">{renderWalletTab()}</div>
+                            </Tab>
+                            <Tab key="sites" title="名下站点">
+                                <div className="py-3">{renderSitesTab()}</div>
+                            </Tab>
+                            <Tab key="subs" title="下级代理">
+                                <div className="py-3">{renderSubsTab()}</div>
+                            </Tab>
+                        </Tabs>
+                    </CardBody>
+                </Card>
+            </>
+        );
+    };
+
     return (
         <div className="space-y-6">
             <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -735,162 +1308,107 @@ const DistributorsManagePage: React.FC = () => {
                         <Users className="h-6 w-6 text-primary" />
                         <h1 className="text-2xl font-semibold text-foreground">分销商管理</h1>
                     </div>
-                    <p className="mt-1 text-sm text-default-500">管理账号权限、余额、折扣和卡密生成规则；站点域名、公告与销售配置请在“代理站点”管理。</p>
+                    <p className="mt-1 text-sm text-default-500">
+                        {detail
+                            ? '集中管理该代理的账号权限、进货价、钱包流水、名下站点与下级代理。'
+                            : '管理账号权限、余额、进货价和卡密生成规则；站点域名、公告与销售配置请在“代理站点”管理。'}
+                    </p>
                 </div>
-                {canCreate && <Button color="primary" startContent={<Plus className="h-4 w-4" />} onPress={openCreateModal}>创建分销商</Button>}
+                {!detail && canCreate && (
+                    <Button color="primary" startContent={<Plus className="h-4 w-4" />} onPress={openCreateModal}>创建分销商</Button>
+                )}
             </header>
 
-            <Accordion variant="splitted" defaultExpandedKeys={['guide']}>
-                <AccordionItem key="guide" aria-label="分销商使用说明" startContent={<BookOpen className="h-5 w-5 text-primary" />} title="常用用法与规则" subtitle="账号、采购和站点职责分离">
-                    <div className="grid gap-4 pb-3 md:grid-cols-2">
-                        <Alert isVisible color="primary" title="1. 账号与站点分离" description="分销商账号用于登录、余额和卡密采购；域名、品牌、公告、价格与佣金请到“代理站点”单独配置。" />
-                        <Alert isVisible color="secondary" title="2. 余额与折扣" description="管理员先充值余额，再配置等级或专属折扣。实际单价优先级：分销商套餐 > 分销商整体 > 等级套餐 > 等级整体 > 原价。" />
-                        <Alert isVisible color="success" title="3. 卡密交付" description="分销商可用余额生成卡密，成功后自动扣款；已有卡密和历史流水不受站点上架变更影响。" />
-                        <Alert isVisible color="warning" title="4. 下线与删除" description="日常下线请停用账号；站点暂停仅停止新销售。删除不会自动回收已生成卡密或历史流水。" />
-                        <Card className="md:col-span-2" shadow="none"><CardBody className="gap-2"><p className="text-sm font-medium">分销商后台地址</p><Snippet hideSymbol codeString={loginUrl} onCopy={() => showToast('登录地址已复制', 'success')}>{loginUrl}</Snippet></CardBody></Card>
-                    </div>
-                </AccordionItem>
-            </Accordion>
-
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <Card shadow="sm"><CardBody><p className="text-sm text-default-500">搜索结果</p><p className="mt-1 text-2xl font-semibold">{total}</p></CardBody></Card>
-                <Card shadow="sm"><CardBody><p className="text-sm text-default-500">本页启用</p><p className="mt-1 text-2xl font-semibold text-success">{distributors.filter((item) => item.status === 1).length}</p></CardBody></Card>
-                <Card shadow="sm"><CardBody><p className="text-sm text-default-500">本页停用</p><p className="mt-1 text-2xl font-semibold text-danger">{distributors.filter((item) => item.status !== 1).length}</p></CardBody></Card>
-                <Card shadow="sm"><CardBody><p className="text-sm text-default-500">本页余额合计</p><p className="mt-1 text-2xl font-semibold">¥{currentPageBalance.toFixed(2)}</p></CardBody></Card>
-            </div>
-
-            <Card shadow="sm">
-                <CardBody className="gap-4">
-                    <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
-                        <Input
-                            value={searchInput}
-                            onValueChange={setSearchInput}
-                            onKeyDown={(event) => event.key === 'Enter' && applySearch()}
-                            placeholder="搜索账号、备注或 ID"
-                            startContent={<Search className="h-4 w-4 text-default-400" />}
-                            isClearable
-                            onClear={resetSearch}
-                        />
-                        <div className="flex gap-2">
-                            <Button color="primary" onPress={applySearch}>查询</Button>
-                            <Button variant="flat" onPress={resetSearch}>重置</Button>
-                            <Tooltip content="刷新列表">
-                                <Button isIconOnly variant="flat" aria-label="刷新列表" onPress={fetchDistributors}><RefreshCw className="h-4 w-4" /></Button>
-                            </Tooltip>
-                        </div>
-                    </div>
-                </CardBody>
-            </Card>
-
-            <Card shadow="sm">
-                <CardBody className="p-0">
-                    <Table aria-label="分销商列表" classNames={{ table: 'min-w-[1120px]' }}>
-                        <TableHeader>
-                            <TableColumn>账号</TableColumn>
-                            <TableColumn>账号状态</TableColumn>
-                            <TableColumn>等级与余额</TableColumn>
-                            <TableColumn>权限</TableColumn>
-                            <TableColumn>管理员备注</TableColumn>
-                            <TableColumn>更新时间</TableColumn>
-                            <TableColumn>操作</TableColumn>
-                        </TableHeader>
-                        <TableBody isLoading={loading} loadingContent={<Spinner label="加载分销商中..." />} emptyContent="没有符合条件的分销商">
-                            {distributors.map((distributor) => (
-                                <TableRow key={distributor.id}>
-                                    <TableCell><div><p className="font-medium">{distributor.username}</p><p className="text-xs text-default-500">ID {distributor.id}</p></div></TableCell>
-                                    <TableCell><Chip color={distributor.status === 1 ? 'success' : 'danger'} variant="flat" size="sm" startContent={distributor.status === 1 ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}>{distributor.status === 1 ? '启用' : '停用'}</Chip></TableCell>
-                                    <TableCell><div className="space-y-1"><Chip size="sm" color="secondary" variant="flat">L{distributor.level || 1}</Chip><p className="font-medium">¥{Number(distributor.balance || 0).toFixed(2)}</p><Chip size="sm" color={distributor.discount_active === false ? 'warning' : 'success'} variant="flat">{distributor.discount_active === false ? '折扣已到期' : `折扣至 ${distributor.expires_at ? dayjs(distributor.expires_at).format('YYYY-MM-DD') : '永久'}`}</Chip></div></TableCell>
-                                    <TableCell><Chip size="sm" variant="flat" color={permissionsEnabled(distributor) === 2 ? 'success' : 'warning'}>{permissionsEnabled(distributor)}/2 已开通</Chip></TableCell>
-                                    <TableCell><span className="block max-w-56 truncate text-sm text-default-500" title={distributor.remarks || ''}>{distributor.remarks || '-'}</span></TableCell>
-                                    <TableCell>{distributor.updated_at ? dayjs(distributor.updated_at).format('YYYY-MM-DD HH:mm') : '-'}</TableCell>
-                                    <TableCell><Dropdown placement="bottom-end"><DropdownTrigger><Button isIconOnly size="sm" variant="light" aria-label={`操作 ${distributor.username}`}><MoreVertical className="h-4 w-4" /></Button></DropdownTrigger><DropdownMenu aria-label="分销商操作" disabledKeys={[...(!canUpdate ? ['edit', 'status'] : []), ...(!canDelete ? ['delete'] : [])]}><DropdownItem key="view" startContent={<Eye className="h-4 w-4" />} onPress={() => { setSelectedDistributor(distributor); viewModal.onOpen(); }}>查看详情</DropdownItem><DropdownItem key="balance" startContent={<Wallet className="h-4 w-4" />} onPress={() => openBalanceModal(distributor)}>余额与流水</DropdownItem><DropdownItem key="discount" startContent={<Percent className="h-4 w-4" />} onPress={() => openDiscountModal(distributor)}>折扣设置</DropdownItem><DropdownItem key="edit" startContent={<Edit className="h-4 w-4" />} onPress={() => openEditModal(distributor)}>编辑配置</DropdownItem><DropdownItem key="status" color={distributor.status === 1 ? 'warning' : 'success'} startContent={<ShieldCheck className="h-4 w-4" />} onPress={() => { setSelectedDistributor(distributor); statusModal.onOpen(); }}>{distributor.status === 1 ? '停用账号' : '启用账号'}</DropdownItem><DropdownItem key="delete" color="danger" className="text-danger" startContent={<Trash2 className="h-4 w-4" />} onPress={() => { setSelectedDistributor(distributor); deleteModal.onOpen(); }}>删除账号记录</DropdownItem></DropdownMenu></Dropdown></TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                </CardBody>
-                <CardFooter className="flex flex-col gap-3 sm:flex-row sm:justify-between">
-                    <div className="flex items-center gap-2 text-sm text-default-500">
-                        <span>每页</span>
-                        <Select aria-label="每页数量" selectedKeys={[String(pageSize)]} onSelectionChange={(keys) => { setPageSize(Number(Array.from(keys)[0] || 10)); setCurrentPage(1); }} className="w-24">
-                            <SelectItem key="10">10</SelectItem><SelectItem key="30">30</SelectItem><SelectItem key="100">100</SelectItem>
-                        </Select>
-                        <span>条，共 {total} 条</span>
-                    </div>
-                    <Pagination total={totalPages} page={currentPage} onChange={setCurrentPage} showControls />
-                </CardFooter>
-            </Card>
+            {detail ? renderDetail() : <Card shadow="sm"><CardBody className="gap-4">{renderList()}</CardBody></Card>}
 
             <Modal isOpen={createModal.isOpen} onOpenChange={createModal.onOpenChange} size="3xl" scrollBehavior="inside">
-                <ModalContent>{(onClose) => <><ModalHeader>创建分销商</ModalHeader><ModalBody>{renderDistributorForm('create')}</ModalBody><ModalFooter><Button variant="light" onPress={onClose}>取消</Button><Button color="primary" isLoading={formSubmitting} onPress={handleCreate}>创建账号</Button></ModalFooter></>}</ModalContent>
-            </Modal>
-
-            <Modal isOpen={editModal.isOpen} onOpenChange={editModal.onOpenChange} size="3xl" scrollBehavior="inside">
-                <ModalContent>{(onClose) => <><ModalHeader>编辑分销商：{selectedDistributor?.username}</ModalHeader><ModalBody>{renderDistributorForm('edit')}</ModalBody><ModalFooter><Button variant="light" onPress={onClose}>取消</Button><Button color="primary" isLoading={formSubmitting} onPress={handleUpdate}>保存配置</Button></ModalFooter></>}</ModalContent>
-            </Modal>
-
-            <Modal isOpen={viewModal.isOpen} onOpenChange={viewModal.onOpenChange} size="3xl" scrollBehavior="inside">
-                <ModalContent>{(onClose) => <><ModalHeader>分销商详情</ModalHeader><ModalBody>
-                    {selectedDistributor && (
-                        <Tabs aria-label="分销商详情分类" variant="underlined">
-                            <Tab key="overview" title="概览"><div className="grid gap-4 py-3 sm:grid-cols-2">
-                                <Card shadow="none"><CardBody><p className="text-sm text-default-500">账号状态</p><div className="mt-2"><Chip color={selectedDistributor.status === 1 ? 'success' : 'danger'} variant="flat">{selectedDistributor.status === 1 ? '启用' : '停用'}</Chip></div></CardBody></Card>
-                                <Card shadow="none"><CardBody><p className="text-sm text-default-500">等级 / 余额</p><p className="mt-2 font-medium">L{selectedDistributor.level || 1} / ¥{Number(selectedDistributor.balance || 0).toFixed(2)}</p></CardBody></Card>
-                                <Card shadow="none"><CardBody><p className="text-sm text-default-500">创建时间</p><p className="mt-2">{selectedDistributor.created_at ? dayjs(selectedDistributor.created_at).format('YYYY-MM-DD HH:mm:ss') : '-'}</p></CardBody></Card>
-                                <Card shadow="none"><CardBody><p className="text-sm text-default-500">折扣有效期</p><p className="mt-2 font-medium">{selectedDistributor.expires_at ? dayjs(selectedDistributor.expires_at).format('YYYY-MM-DD HH:mm') : '永久有效'}</p><Chip className="mt-2" size="sm" color={selectedDistributor.discount_active === false ? 'warning' : 'success'} variant="flat">{selectedDistributor.discount_active === false ? '已到期，生成卡密按原价' : '折扣有效'}</Chip></CardBody></Card>
-                                <Card shadow="none"><CardBody><p className="text-sm text-default-500">更新时间</p><p className="mt-2">{selectedDistributor.updated_at ? dayjs(selectedDistributor.updated_at).format('YYYY-MM-DD HH:mm:ss') : '-'}</p></CardBody></Card>
-                            </div></Tab>
-                            <Tab key="permissions" title="权限"><div className="space-y-3 py-3">{PERMISSIONS.map(({ key, label, description }) => <Alert key={key} isVisible color={selectedDistributor[key] !== false ? 'success' : 'default'} title={`${label}：${selectedDistributor[key] !== false ? '已开通' : '未开通'}`} description={description} />)}</div></Tab>
-                            <Tab key="notes" title="备注"><Card className="my-3" shadow="none"><CardBody><p className="whitespace-pre-wrap">{selectedDistributor.remarks || '无管理员备注'}</p></CardBody></Card></Tab>
-                        </Tabs>
+                <ModalContent>
+                    {(onClose) => (
+                        <>
+                            <ModalHeader>创建分销商</ModalHeader>
+                            <ModalBody>{renderAccountForm('create')}</ModalBody>
+                            <ModalFooter>
+                                <Button variant="light" onPress={onClose}>取消</Button>
+                                <Button color="primary" isLoading={formSubmitting} onPress={handleCreate}>创建账号</Button>
+                            </ModalFooter>
+                        </>
                     )}
-                </ModalBody><ModalFooter><Button color="primary" onPress={onClose}>关闭</Button></ModalFooter></>}</ModalContent>
+                </ModalContent>
             </Modal>
 
-            <Modal isOpen={balanceModal.isOpen} onOpenChange={balanceModal.onOpenChange} size="3xl" scrollBehavior="inside">
-                <ModalContent>{(onClose) => <><ModalHeader>余额管理：{selectedDistributor?.username}</ModalHeader><ModalBody className="gap-5">
-                    <div className="grid gap-4 sm:grid-cols-2"><Card shadow="none"><CardBody><p className="text-sm text-default-500">当前余额</p><p className="mt-1 text-3xl font-semibold">¥{Number(selectedDistributor?.balance || 0).toFixed(2)}</p></CardBody></Card><Card shadow="none"><CardBody><p className="text-sm text-default-500">操作后余额</p><p className={`mt-1 text-3xl font-semibold ${projectedBalance < 0 ? 'text-danger' : ''}`}>¥{projectedBalance.toFixed(2)}</p></CardBody></Card></div>
-                    <Form className="grid gap-4 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); handleBalanceChange(); }}>
-                        <Select label="余额操作" selectedKeys={[balanceAction]} onSelectionChange={(keys) => setBalanceAction(String(Array.from(keys)[0] || 'recharge') as 'recharge' | 'deduct')} isDisabled={!canAdjustBalance}><SelectItem key="recharge">充值（增加余额）</SelectItem><SelectItem key="deduct">扣减（减少余额）</SelectItem></Select>
-                        <NumberInput label="金额（元）" value={balanceAmount} onValueChange={(value) => setBalanceAmount(toOptionalRate(value))} minValue={0.01} step={0.01} isRequired isDisabled={!canAdjustBalance} />
-                        <Input className="sm:col-span-2" label="操作备注" value={balanceRemarks} onValueChange={setBalanceRemarks} placeholder="例如：首次充值、季度返点、退款扣减" isDisabled={!canAdjustBalance} />
-                        {canAdjustBalance && <Button className="sm:col-span-2" type="submit" color={balanceAction === 'recharge' ? 'success' : 'danger'} isLoading={balanceSubmitting}>{balanceAction === 'recharge' ? '确认充值' : '确认扣减'}</Button>}
-                    </Form>
-                    <Divider />
-                    <div><div className="mb-3 flex items-center justify-between"><p className="font-medium">最近余额流水</p><Button size="sm" variant="flat" startContent={<RefreshCw className="h-4 w-4" />} onPress={() => selectedDistributor && loadBalanceLogs(selectedDistributor)}>刷新</Button></div>
-                        <Table aria-label="分销商余额流水"><TableHeader><TableColumn>变动</TableColumn><TableColumn>操作后余额</TableColumn><TableColumn>说明</TableColumn><TableColumn>时间</TableColumn></TableHeader><TableBody isLoading={balanceLoading} loadingContent={<Spinner label="加载流水中..." />} emptyContent="暂无余额流水">{balanceLogs.map((log) => <TableRow key={log.id}><TableCell><strong className={log.change_amount >= 0 ? 'text-success' : 'text-danger'}>{log.change_amount >= 0 ? '+' : ''}{Number(log.change_amount).toFixed(2)}</strong></TableCell><TableCell>¥{Number(log.balance_after).toFixed(2)}</TableCell><TableCell><span className="block max-w-72 truncate" title={log.remarks || log.type}>{log.remarks || log.type}</span></TableCell><TableCell>{dayjs(log.created_at).format('YYYY-MM-DD HH:mm:ss')}</TableCell></TableRow>)}</TableBody></Table>
-                    </div>
-                </ModalBody><ModalFooter><Button onPress={onClose}>关闭</Button></ModalFooter></>}</ModalContent>
-            </Modal>
-
-            <Modal isOpen={discountModal.isOpen} onOpenChange={discountModal.onOpenChange} size="4xl" scrollBehavior="inside">
-                <ModalContent>{(onClose) => <><ModalHeader>折扣设置：{selectedDistributor?.username}</ModalHeader><ModalBody>
-                    <Alert isVisible color="primary" title="折扣生效优先级" description="分销商×套餐 > 分销商整体 > 等级×套餐 > 等级整体 > 原价。留空表示继承下一级规则；折扣率 0.8 表示 8 折。" />
-                    {discountLoading ? <div className="flex min-h-80 items-center justify-center"><Spinner label="加载折扣配置中..." /></div> : (
-                        <Tabs aria-label="折扣配置分类" variant="underlined" className="mt-3">
-                            <Tab key="distributor" title="本分销商专属折扣">{renderDiscountEditor(distOverall, setDistOverall, distPackageRates, setDistPackageRates, '保存专属折扣', saveDistributorDiscount, 'primary')}</Tab>
-                            <Tab key="level" title={`等级 L${currentLevel} 默认折扣`}><Alert isVisible color="warning" variant="flat" title={`会影响所有等级 L${currentLevel} 的分销商`} description="已有专属折扣的分销商仍优先使用专属规则。" className="mb-4" />{renderDiscountEditor(levelOverall, setLevelOverall, levelPackageRates, setLevelPackageRates, `保存等级 L${currentLevel} 折扣`, saveLevelDiscount, 'secondary')}</Tab>
-                        </Tabs>
+            <Modal isOpen={levelEditorModal.isOpen} onOpenChange={levelEditorModal.onOpenChange} size="3xl" scrollBehavior="inside">
+                <ModalContent>
+                    {(onClose) => (
+                        <>
+                            <ModalHeader>等级默认折扣</ModalHeader>
+                            <ModalBody>
+                                <Alert
+                                    isVisible
+                                    color="warning"
+                                    variant="flat"
+                                    title="会作用于所有同等级代理"
+                                    description="代理专属折扣仍优先于等级默认规则；修改后请保存。"
+                                    className="mb-3"
+                                />
+                                <DistributorLevelDiscountsEditor
+                                    value={levelEditorValue}
+                                    onChange={setLevelEditorValue}
+                                    disabled={!canUpdateDiscount}
+                                    packages={packageOptions.map((item) => ({ id: item.id, package_name: item.package_name }))}
+                                />
+                            </ModalBody>
+                            <ModalFooter>
+                                <Button variant="light" onPress={onClose}>取消</Button>
+                                {canUpdateDiscount && <Button color="secondary" isLoading={discountSaving} onPress={saveLevelDiscount}>保存等级折扣</Button>}
+                            </ModalFooter>
+                        </>
                     )}
-                </ModalBody><ModalFooter><Button onPress={onClose}>关闭</Button></ModalFooter></>}</ModalContent>
+                </ModalContent>
             </Modal>
 
             <Modal isOpen={statusModal.isOpen} onOpenChange={statusModal.onOpenChange} placement="center">
-                <ModalContent>{(onClose) => <><ModalHeader>{selectedDistributor?.status === 1 ? '停用分销商账号' : '启用分销商账号'}</ModalHeader><ModalBody className="gap-3">
-                    <Alert
-                        isVisible
-                        color={selectedDistributor?.status === 1 ? 'warning' : 'success'}
-                        title={selectedDistributor?.username || '未选择账号'}
-                        description={selectedDistributor?.status === 1
-                            ? '停用会立即终止所有设备会话，并让域名映射和该分销商卡密的后续兑换失效；历史卡密与流水仍会保留。'
-                            : '启用后会恢复域名映射和名下有效卡密的兑换；能否重新登录还取决于“登录分销商后台”权限。'}
-                    />
-                    <p className="text-sm text-default-600">确认执行此状态变更吗？</p>
-                </ModalBody><ModalFooter><Button variant="light" onPress={onClose}>取消</Button><Button color={selectedDistributor?.status === 1 ? 'warning' : 'success'} isLoading={statusSubmitting} onPress={handleToggleStatus}>确认{selectedDistributor?.status === 1 ? '停用' : '启用'}</Button></ModalFooter></>}</ModalContent>
+                <ModalContent>
+                    {(onClose) => (
+                        <>
+                            <ModalHeader>{statusTarget?.status === 1 ? '停用分销商账号' : '启用分销商账号'}</ModalHeader>
+                            <ModalBody className="gap-3">
+                                <Alert
+                                    isVisible
+                                    color={statusTarget?.status === 1 ? 'warning' : 'success'}
+                                    title={statusTarget?.username || '未选择账号'}
+                                    description={statusTarget?.status === 1
+                                        ? '停用会立即终止所有设备会话，并让域名映射和该分销商卡密的后续兑换失效；历史卡密与流水仍会保留。'
+                                        : '启用后会恢复域名映射和名下有效卡密的兑换；能否重新登录还取决于“登录分销商后台”权限。'}
+                                />
+                                <p className="text-sm text-default-600">确认执行此状态变更吗？</p>
+                            </ModalBody>
+                            <ModalFooter>
+                                <Button variant="light" onPress={onClose}>取消</Button>
+                                <Button color={statusTarget?.status === 1 ? 'warning' : 'success'} isLoading={statusSubmitting} onPress={handleToggleStatus}>
+                                    确认{statusTarget?.status === 1 ? '停用' : '启用'}
+                                </Button>
+                            </ModalFooter>
+                        </>
+                    )}
+                </ModalContent>
             </Modal>
 
             <Modal isOpen={deleteModal.isOpen} onOpenChange={deleteModal.onOpenChange} placement="center">
-                <ModalContent>{(onClose) => <><ModalHeader className="text-danger">删除分销商账号记录</ModalHeader><ModalBody className="gap-3"><Alert isVisible color="danger" title="优先考虑停用账号" description="删除只移除分销商账号记录，不会自动回收此前生成的卡密，也不会清理历史余额流水。删除后无法在分销商后台登录。" /><p>确定删除 <strong>{selectedDistributor?.username}</strong> 吗？</p></ModalBody><ModalFooter><Button variant="light" onPress={onClose}>取消</Button><Button color="danger" isLoading={formSubmitting} onPress={handleDelete}>确认删除</Button></ModalFooter></>}</ModalContent>
+                <ModalContent>
+                    {(onClose) => (
+                        <>
+                            <ModalHeader className="text-danger">删除分销商账号记录</ModalHeader>
+                            <ModalBody className="gap-3">
+                                <Alert isVisible color="danger" title="优先考虑停用账号" description="删除只移除分销商账号记录，不会自动回收此前生成的卡密，也不会清理历史余额流水。删除后无法在分销商后台登录。" />
+                                <p>确定删除 <strong>{deleteTarget?.username}</strong> 吗？</p>
+                            </ModalBody>
+                            <ModalFooter>
+                                <Button variant="light" onPress={onClose}>取消</Button>
+                                <Button color="danger" isLoading={formSubmitting} onPress={handleDelete}>确认删除</Button>
+                            </ModalFooter>
+                        </>
+                    )}
+                </ModalContent>
             </Modal>
         </div>
     );
