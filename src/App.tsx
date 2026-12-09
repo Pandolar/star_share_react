@@ -49,6 +49,7 @@ const DistributorLayout = lazyWithRetry(() => import('./components/distributor/D
 const DistributorHomePage = lazyWithRetry(() => import('./pages/distributor/DistributorHomePage'), 'DistributorHomePage');
 const DistributorCardsPage = lazyWithRetry(() => import('./pages/distributor/DistributorCardsPage'), 'DistributorCardsPage');
 const DistributorSecurityPage = lazyWithRetry(() => import('./pages/distributor/DistributorSecurityPage'), 'DistributorSecurityPage');
+const DistributorGuidePage = lazyWithRetry(() => import('./pages/distributor/DistributorGuidePage'), 'DistributorGuidePage');
 const DistributorEarningsPage = lazyWithRetry(() => import('./pages/distributor/DistributorEarningsPage'), 'DistributorEarningsPage');
 const DistributorProtectedRoute = lazyWithRetry(() => import('./components/distributor/DistributorProtectedRoute'), 'DistributorProtectedRoute');
 const DistributorSitesPage = lazyWithRetry(() => import('./pages/distributor/DistributorSitesPage'), 'DistributorSitesPage');
@@ -148,6 +149,7 @@ const App: React.FC = () => {
                       <Route path="cards" element={<DistributorCardsPage />} />
                       <Route path="purchase" element={<Navigate to="/distributor/cards" replace />} />
                       <Route path="cdks" element={<Navigate to="/distributor/cards?tab=cdks" replace />} />
+                      <Route path="guide" element={<DistributorGuidePage />} />
                       <Route path="security" element={<DistributorSecurityPage />} />
                     </Route>
 

@@ -25,6 +25,7 @@ import {
     Store,
     ReceiptText,
     KeyRound,
+    BookOpen,
     LogOut,
     Home,
     Users,
@@ -71,6 +72,7 @@ const DistributorLayout: React.FC = () => {
         { key: 'earnings', label: '收益与对账', icon: <ReceiptText className="w-5 h-5" /> },
         ...(!isSubAccount ? [{ key: 'sub-accounts', label: '二级代理', icon: <Users className="w-5 h-5" /> }] : []),
         ...(canUseCdk ? [{ key: 'cards', label: '卡密进货', icon: <Ticket className="w-5 h-5" /> }] : []),
+        { key: 'guide', label: '使用说明', icon: <BookOpen className="w-5 h-5" /> },
         { key: 'security', label: '账号安全', icon: <KeyRound className="w-5 h-5" /> },
     ];
 

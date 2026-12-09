@@ -1088,7 +1088,7 @@ const DistributorsManagePage: React.FC = () => {
             <Alert
                 isVisible
                 color="primary"
-                title="先看这一条：下面的「该代理专属」优先，留空才用「等级默认」"
+                title="这里是卡密进货价（代理向你买入卡密的折扣），与站点分账比例无关"
                 description="结算顺序：该代理专属·指定套餐 → 该代理专属·整体 → 等级默认·指定套餐 → 等级默认·整体 → 原价。这里的数字是进货价折扣（0.8 = 8 折，即按主站价 80% 进货），不是分成比例。"
             />
             <Card shadow="none" className="border border-default-200">

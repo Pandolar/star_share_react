@@ -72,6 +72,7 @@ export default function SiteEditor({ site, distributor = false, canManage = true
       </CardBody></Card></Tab>
       {/* 代理端在售价表顶部说明收益方式，这里的管理员规则页不再展示 */}
       {distributor ? [] : [<Tab key="commission" title="分佣规则"><Card shadow="none"><CardBody className="gap-5 p-5">
+        <Alert color="primary" title="这里是站点分账（客户在本站在线付款后如何分账），与卡密进货价无关" description="比例模式：每单按实付的百分之几分给代理；成本价模式：平台每单只留固定成本价，售价高出部分全部归代理。" />
         <Switch isSelected={draft.commission_enabled} isDisabled={distributor || !canFinancial} onValueChange={(commission_enabled) => patch({ commission_enabled })}>在线销售计佣</Switch>
         {modeSupported ? <Select label="佣金方式" className="max-w-md" selectedKeys={[draft.commission_mode || 'rate']} isDisabled={distributor || !canFinancial} onChange={(event) => patch({ commission_mode: event.target.value as DistributorSite['commission_mode'] })} description="按站点二选一，仅管理员可改；写入新订单后固定，历史订单不重算。">
           <SelectItem key="rate">比例分成 · 按实付百分比计提</SelectItem>

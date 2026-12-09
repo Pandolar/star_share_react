@@ -148,7 +148,7 @@ const DistributorPurchasePage: React.FC = () => {
         <header className="flex flex-wrap items-center justify-between gap-4">
             <div>
                 <h1 className="text-2xl font-semibold">卡密进货</h1>
-                <p className="mt-1 text-sm text-default-500">用余额按进货价生成卡密，自己定价卖给客户，差价就是你的利润。</p>
+                <p className="mt-1 text-sm text-default-500">用余额按<strong>进货价</strong>生成卡密，自己定价卖给客户，差价就是你的利润。进货价是「买卡密的折扣」，与站点在线销售的分成比例无关。</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
                 <Chip color={distributor.status === 1 ? 'success' : 'danger'} variant="flat">账号{distributor.status === 1 ? '已启用' : '已停用'}</Chip>

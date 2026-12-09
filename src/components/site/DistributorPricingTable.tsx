@@ -103,7 +103,7 @@ export default function DistributorPricingTable({ site, items, busy, onSave }: P
         : `分成比例 ${ratePercent}（即每单实付的 ${ratePercent}）。`;
 
   return <div className="space-y-4">
-    <Alert color="primary" variant="flat" title={modeText} description={site.sales_mode === 'cdk' ? '本站为纯卡密模式，这里只控制套餐目录是否展示。' : '“我的收益”按买家不使用优惠码计算，与实际入账同一套公式；改价后会自动重新试算。'} />
+    <Alert color="primary" variant="flat" title={modeText} description={site.sales_mode === 'cdk' ? '本站为纯卡密模式，这里只控制套餐目录是否展示。' : '这里的收益是站点分账：客户在本站付款后按分成比例分给你，与卡密进货价无关。“我的收益”按买家不使用优惠码计算，改价后会自动重新试算。'} />
     <div className="flex flex-wrap items-end gap-3">
       <Input size="sm" className="max-w-xs" label="搜索套餐" value={search} onValueChange={setSearch} />
       {canPrice && <>
