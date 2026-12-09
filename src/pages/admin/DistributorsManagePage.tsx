@@ -967,12 +967,12 @@ const DistributorsManagePage: React.FC = () => {
             <Alert
                 isVisible
                 color="primary"
-                title="进货价生效优先级"
-                description="分销商套餐 > 分销商整体 > 等级套餐 > 等级整体 > 原价。代理专属折扣留空即继承等级默认规则；折扣率 0.8 表示 8 折。"
+                title="先看这一条：下面的「该代理专属」优先，留空才用「等级默认」"
+                description="结算顺序：该代理专属·指定套餐 → 该代理专属·整体 → 等级默认·指定套餐 → 等级默认·整体 → 原价。折扣率 0.8 表示按原价 80% 进货，1 表示原价。"
             />
             <div className="flex flex-col gap-3 rounded-lg border border-divider p-4 sm:flex-row sm:items-end sm:justify-between">
                 <div className="max-w-md">
-                    <p className="font-medium">等级默认折扣</p>
+                    <p className="font-medium">等级默认（仅作参考，专属留空时才生效）</p>
                     <p className="text-sm text-default-500">
                         当前等级 L{currentLevel}：
                         {levelRule.overall != null ? `整体 ${formatDiscount(Number(levelRule.overall))}` : '未设整体折扣'}
@@ -990,7 +990,7 @@ const DistributorsManagePage: React.FC = () => {
             ) : (
                 <>
                     <NumberInput
-                        label="该代理整体折扣率"
+                        label="该代理专属整体折扣（生效）"
                         value={distOverall}
                         onValueChange={(value) => setDistOverall(toOptionalRate(value))}
                         minValue={0.0001}
@@ -1125,7 +1125,11 @@ const DistributorsManagePage: React.FC = () => {
         const sitePages = Math.max(1, Math.ceil(sitesTotal / SITES_PAGE_SIZE));
         return (
             <div className="space-y-4">
-                <p className="text-sm text-default-500">共 {sitesTotal} 个名下站点；站点域名、品牌与销售配置请前往“代理站点”管理。</p>
+                <Alert isVisible color="primary" title="这个代理 → 他的站点 → 站点怎么分钱" description="下面是他名下的站点。域名、品牌、公告、功能开关和分账规则都在站点里设置；二级代理的站点需要一级代理审批后才生效。" />
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-sm text-default-500">共 {sitesTotal} 个名下站点</p>
+                    <Button size="sm" variant="flat" color="primary" onPress={() => { window.location.assign('/star-admin/sites'); }}>去站点管理设置域名与分账</Button>
+                </div>
                 <Table aria-label="名下站点列表">
                     <TableHeader>
                         <TableColumn>站点名称</TableColumn>
@@ -1287,7 +1291,7 @@ const DistributorsManagePage: React.FC = () => {
                             <Tab key="wallet" title="钱包流水">
                                 <div className="py-3">{renderWalletTab()}</div>
                             </Tab>
-                            <Tab key="sites" title="名下站点">
+                            <Tab key="sites" title="站点与分账">
                                 <div className="py-3">{renderSitesTab()}</div>
                             </Tab>
                             <Tab key="subs" title="下级代理">
