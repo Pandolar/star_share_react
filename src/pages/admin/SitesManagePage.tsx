@@ -6,7 +6,7 @@ import type { DistributorSite, SiteAuditLog, SitePackage, SitePackagePatch } fro
 import { showToast } from '../../components/Toast';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import SiteEditor from '../../components/site/SiteEditor';
-import SitePackageEditor from '../../components/site/SitePackageEditor';
+import AdminPricingTable from '../../components/site/AdminPricingTable';
 import AdminDistributorSelect from '../../components/site/AdminDistributorSelect';
 import CommissionWorkspace from '../../components/site/CommissionWorkspace';
 import { describeSiteAudit } from '../../utils/siteAuditText';
@@ -102,7 +102,7 @@ export default function SitesManagePage() {
     {error && <Alert color="danger" title="操作未完成" description={error} />}
     {detail ? <Card><CardBody className="gap-5 p-5"><div className="flex items-center gap-4"><Button variant="flat" size="sm" onPress={() => { setDetail(null); setError(''); }}>返回站点列表</Button><h2 className="text-xl font-semibold">{detail.name}</h2><span className="text-sm text-default-400">#{detail.id} · {detail.owner_name || '未分配代理'}</span></div><Tabs aria-label="站点经营详情" variant="underlined">
       <Tab key="settings" title="站点配置"><SiteEditor site={detail} canManage={can('site.manage')} canFinancial={can('site.financial.manage')} busy={busy} onSave={save} /></Tab>
-      <Tab key="packages" title="套餐与价格"><SitePackageEditor site={detail} items={packages} canManage={can('site.manage')} canFinancial={can('site.financial.manage')} busy={busy} onSave={savePackages} /></Tab>
+      <Tab key="packages" title="套餐与价格"><AdminPricingTable site={detail} items={packages} canManage={can('site.manage')} canFinancial={can('site.financial.manage')} busy={busy} onSave={savePackages} /></Tab>
       {can('commission.read') && <Tab key="finance" title="销售与佣金"><CommissionWorkspace fixedSiteId={detail.id} /></Tab>}
       <Tab key="audit" title="变更记录"><div className="space-y-3 py-3">{audit.map((entry) => { const { title, lines } = describeSiteAudit(entry); return <div key={entry.id} className="rounded-xl border border-default-200 p-4">
       <p className="text-sm"><span className="font-medium">{title}</span><span className="ml-2 text-xs text-default-400">{entry.created_at.replace('T', ' ').slice(0, 16)} · {entry.actor_type} #{entry.actor_id}</span></p>
