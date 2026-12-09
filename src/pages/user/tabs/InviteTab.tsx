@@ -261,6 +261,76 @@ export const InviteTab: React.FC = () => {
   const minHistoryPackageValue = overview?.min_history_package_value ?? 45;
   const rewardsEnabled = features.invite_rewards && overview?.rewards_enabled !== false;
 
+  const cashbackHistory = historicalCampaigns.length > 0 && (
+    <>
+      <div className="mt-4 space-y-3">
+        {visibleHistoricalCampaigns.map(campaign => (
+          <div key={campaign.id} className="rounded-lg bg-default-50 p-3 text-sm text-default-600">
+            <div className="font-medium text-default-900">{campaign.name}</div>
+            <div className="mt-1">活动期间：{new Date(campaign.starts_at).toLocaleDateString('zh-CN')} 至 {new Date(campaign.ends_at).toLocaleDateString('zh-CN')}</div>
+            <div className="mt-1">默认返利 {campaign.rule_summary.cashback_rate_percent}%{campaign.rule_summary.min_order_basis_amount > 0 ? `，订单满 ¥${campaign.rule_summary.min_order_basis_amount.toFixed(2)}` : ''}{campaign.rule_summary.max_reward_orders_per_invitee > 0 ? `，每位好友最多 ${campaign.rule_summary.max_reward_orders_per_invitee} 单` : '，不限奖励笔数'}。</div>
+            <div className="mt-1">{campaign.rule_summary.invitee_reward_enabled ? `新用户加赠套餐时长 ${campaign.rule_summary.invitee_duration_ratio_percent}%` : '本期未开启新用户时长奖励'}。{campaign.ended_message}</div>
+          </div>
+        ))}
+      </div>
+      {historicalCampaignPageCount > 1 && (
+        <div className="mt-3 flex items-center justify-end gap-2">
+          <Button size="sm" variant="flat" isDisabled={historyPage === 0} onPress={() => setHistoryPage(current => current - 1)}>上一页</Button>
+          <span className="text-xs text-default-500">{historyPage + 1} / {historicalCampaignPageCount}</span>
+          <Button size="sm" variant="flat" isDisabled={historyPage >= historicalCampaignPageCount - 1} onPress={() => setHistoryPage(current => current + 1)}>下一页</Button>
+        </div>
+      )}
+    </>
+  );
+
+  const cashbackCard = rewardsEnabled && cashbackOverview?.config_enabled ? (
+    <Card className={activeCashbackCampaign ? "border border-success/20" : "rounded-none shadow-none"}>
+      <CardBody className="p-6 space-y-5">
+        {activeCashbackCampaign ? <>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <div className="flex items-center gap-2 text-success font-semibold"><Wallet className="w-4 h-4" />邀请返现活动</div>
+              <h2 className="mt-2 text-xl font-bold text-default-900">{activeCashbackCampaign.copywriting.headline || '邀请返利账户'}</h2>
+            </div>
+          </div>
+          {cashbackActiveForUser ? (
+            <div className="rounded-xl bg-success/10 border border-success/20 p-4 text-sm text-success-700">您已{activeCashbackCampaign.auto_enroll_eligible ? '自动' : ''}参加本期活动，好友完成符合条件的个人现金订阅后，返现将自动计入可提现余额。仅活动期间且参与生效后的订单会返现；此前订单与不符合条件订单仍会在下方按实际结算结果展示。</div>
+          ) : cashbackOptedOut ? (
+            <div className="rounded-xl bg-primary/10 border border-primary/20 p-4 text-sm text-default-700">您已关闭本期返现活动。本期后续符合条件订单将按普通邀请规则返时长；已入账的返现不受影响。</div>
+          ) : (
+            <div className="rounded-xl bg-warning/10 border border-warning/20 p-4 text-sm text-default-700 space-y-3"><div className="font-medium text-default-900">{activeCashbackCampaign.auto_enroll_eligible ? '本期活动已自动开放，达到资格后立即生效' : '达到资格后可手动开启本期返现'}</div><div>账号注册：{cashbackEligibility?.account_age_days ?? 0} / {cashbackEligibility?.account_age_required ?? 0} 天</div><div>累计实付：¥{(cashbackEligibility?.cash_paid_amount ?? 0).toFixed(2)} / ¥{(cashbackEligibility?.cash_paid_required ?? 0).toFixed(2)}，或累计套餐：{cashbackEligibility?.package_duration_days ?? 0} / {cashbackEligibility?.package_duration_required ?? 0} 天</div>{cashbackEligibility?.eligible && !activeCashbackCampaign.auto_enroll_eligible && <Button color="success" isLoading={activatingCashback} onPress={activateCashback}>开启本期返现</Button>}</div>
+          )}
+          {cashbackReward && (
+            <div className="flex flex-col gap-2 rounded-xl border border-default-200 p-4 text-sm text-default-600 sm:flex-row sm:items-center sm:gap-8">
+              <div>邀请人返现比例：<span className="font-semibold text-default-900">{cashbackReward.cashback_rate_percent}%</span></div>
+              <div>新用户加赠时长：{cashbackReward.invitee_reward_enabled ? <>套餐时长的 <span className="font-semibold text-default-900">{cashbackReward.invitee_duration_ratio_percent}%</span></> : '本期未开启'}</div>
+              {cashbackReward.has_package_specific_rules && <div className="text-xs text-default-400">部分套餐另有专属返现比例，以实际订单结算为准。</div>}
+            </div>
+          )}
+          {cashbackActiveForUser && <div className="flex flex-wrap gap-2"><Button variant="flat" color="primary" startContent={<Copy className="w-4 h-4" />} onPress={() => copyText(cashbackOverview.share_copy, '活动分享文案已复制')}>复制活动分享文案</Button><Button variant="light" color="warning" onPress={() => setOptOutConfirmOpen(true)}>关闭本期返现，改为返时长</Button></div>}
+        </> : <div className="rounded-xl bg-default-100 p-4 text-sm text-default-600">当前暂无进行中的返现活动，已获得的返利保留在账户中。</div>}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+          <div className="rounded-xl bg-default-50 p-4"><div className="text-sm text-default-500">累计返利</div><div className="mt-1 text-xl font-bold">¥{((cashbackSummary?.available_amount ?? 0) + (cashbackSummary?.reserved_amount ?? 0) + (cashbackSummary?.purchase_consumed_amount ?? 0) + (cashbackSummary?.withdraw_done_amount ?? 0)).toFixed(2)}</div></div>
+          <div className="rounded-xl bg-default-50 p-4"><div className="text-sm text-default-500">可用返利</div><div className="mt-1 text-xl font-bold">¥{cashbackAvailable.toFixed(2)}</div><div className="mt-1 text-xs text-default-400">{cashbackOverview.purchase_credit?.enabled ? '可用于个人套餐抵扣' : cashbackWithdrawal?.enabled ? '可申请提现' : '余额保留，抵扣及提现暂未开放'}</div></div>
+          <div className="rounded-xl bg-default-50 p-4"><div className="text-sm text-default-500">冻结中</div><div className="mt-1 text-xl font-bold">¥{(cashbackSummary?.reserved_amount ?? 0).toFixed(2)}</div><div className="mt-1 text-xs text-default-400">提现处理中 ¥{(cashbackSummary?.withdraw_pending_amount ?? 0).toFixed(2)}</div></div>
+          <div className="rounded-xl bg-default-50 p-4"><div className="text-sm text-default-500">已使用</div><div className="mt-1 text-xl font-bold">¥{((cashbackSummary?.purchase_consumed_amount ?? 0) + (cashbackSummary?.withdraw_done_amount ?? 0)).toFixed(2)}</div></div>
+        </div>
+        <div className="flex flex-col gap-3 rounded-xl border border-default-200 p-4 sm:flex-row sm:items-center sm:justify-between"><div className="text-sm text-default-600"><div className="font-medium text-default-900">返现提现</div><div className="mt-1">{cashbackWithdrawal?.notice || '请先在个人中心填写支付宝收款信息。'} 最低提现 ¥{(cashbackWithdrawal?.min_amount ?? 0).toFixed(2)}。</div></div><div className="flex gap-2 shrink-0"><Button variant="flat" onPress={() => navigate('/user-center?tab=profile', { state: { openEdit: 'payment_info' } })}>设置收款信息</Button><Button color="success" isDisabled={!canWithdraw} onPress={withdrawCashback}>申请提现</Button></div></div>
+        {cashbackHistory && (activeCashbackCampaign ? (
+          <details className="rounded-xl border border-default-200 p-4">
+            <summary className="cursor-pointer font-medium text-default-900">历史活动（已结束 {historicalCampaigns.length} 场）</summary>
+            {cashbackHistory}
+          </details>
+        ) : (
+          <section className="rounded-xl border border-default-200 p-4">
+            <h2 className="font-medium text-default-900">历史活动（已结束 {historicalCampaigns.length} 场）</h2>
+            {cashbackHistory}
+          </section>
+        ))}
+      </CardBody>
+    </Card>
+  ) : null;
+
   return (
     <motion.div initial={false} animate={{ opacity: 1 }} className="space-y-6">
       <div className="flex items-center justify-between gap-4 flex-wrap">
@@ -284,64 +354,7 @@ export const InviteTab: React.FC = () => {
         </Button>
       </div>
 
-      {rewardsEnabled && cashbackOverview?.config_enabled && (
-        <Card className="border border-success/20">
-          <CardBody className="p-6 space-y-5">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <div className="flex items-center gap-2 text-success font-semibold"><Wallet className="w-4 h-4" />邀请返现活动</div>
-                <h2 className="mt-2 text-xl font-bold text-default-900">{activeCashbackCampaign?.copywriting.headline || '邀请返利账户'}</h2>
-              </div>
-            </div>
-            {activeCashbackCampaign ? <>
-              {cashbackActiveForUser ? (
-                <div className="rounded-xl bg-success/10 border border-success/20 p-4 text-sm text-success-700">您已{activeCashbackCampaign.auto_enroll_eligible ? '自动' : ''}参加本期活动，好友完成符合条件的个人现金订阅后，返现将自动计入可提现余额。仅活动期间且参与生效后的订单会返现；此前订单与不符合条件订单仍会在下方按实际结算结果展示。</div>
-              ) : cashbackOptedOut ? (
-                <div className="rounded-xl bg-primary/10 border border-primary/20 p-4 text-sm text-default-700">您已关闭本期返现活动。本期后续符合条件订单将按普通邀请规则返时长；已入账的返现不受影响。</div>
-              ) : (
-                <div className="rounded-xl bg-warning/10 border border-warning/20 p-4 text-sm text-default-700 space-y-3"><div className="font-medium text-default-900">{activeCashbackCampaign.auto_enroll_eligible ? '本期活动已自动开放，达到资格后立即生效' : '达到资格后可手动开启本期返现'}</div><div>账号注册：{cashbackEligibility?.account_age_days ?? 0} / {cashbackEligibility?.account_age_required ?? 0} 天</div><div>累计实付：¥{(cashbackEligibility?.cash_paid_amount ?? 0).toFixed(2)} / ¥{(cashbackEligibility?.cash_paid_required ?? 0).toFixed(2)}，或累计套餐：{cashbackEligibility?.package_duration_days ?? 0} / {cashbackEligibility?.package_duration_required ?? 0} 天</div>{cashbackEligibility?.eligible && !activeCashbackCampaign.auto_enroll_eligible && <Button color="success" isLoading={activatingCashback} onPress={activateCashback}>开启本期返现</Button>}</div>
-              )}
-              {cashbackReward && (
-                <div className="flex flex-col gap-2 rounded-xl border border-default-200 p-4 text-sm text-default-600 sm:flex-row sm:items-center sm:gap-8">
-                  <div>邀请人返现比例：<span className="font-semibold text-default-900">{cashbackReward.cashback_rate_percent}%</span></div>
-                  <div>新用户加赠时长：{cashbackReward.invitee_reward_enabled ? <>套餐时长的 <span className="font-semibold text-default-900">{cashbackReward.invitee_duration_ratio_percent}%</span></> : '本期未开启'}</div>
-                  {cashbackReward.has_package_specific_rules && <div className="text-xs text-default-400">部分套餐另有专属返现比例，以实际订单结算为准。</div>}
-                </div>
-              )}
-              {cashbackActiveForUser && <div className="flex flex-wrap gap-2"><Button variant="flat" color="primary" startContent={<Copy className="w-4 h-4" />} onPress={() => copyText(cashbackOverview.share_copy, '活动分享文案已复制')}>复制活动分享文案</Button><Button variant="light" color="warning" onPress={() => setOptOutConfirmOpen(true)}>关闭本期返现，改为返时长</Button></div>}
-            </> : <div className="rounded-xl bg-default-100 p-4 text-sm text-default-600">当前暂无进行中的返现活动，已获得的返利保留在账户中。</div>}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-              <div className="rounded-xl bg-default-50 p-4"><div className="text-sm text-default-500">累计返利</div><div className="mt-1 text-xl font-bold">¥{((cashbackSummary?.available_amount ?? 0) + (cashbackSummary?.reserved_amount ?? 0) + (cashbackSummary?.purchase_consumed_amount ?? 0) + (cashbackSummary?.withdraw_done_amount ?? 0)).toFixed(2)}</div></div>
-              <div className="rounded-xl bg-default-50 p-4"><div className="text-sm text-default-500">可用返利</div><div className="mt-1 text-xl font-bold">¥{cashbackAvailable.toFixed(2)}</div><div className="mt-1 text-xs text-default-400">{cashbackOverview.purchase_credit?.enabled ? '可用于个人套餐抵扣' : cashbackWithdrawal?.enabled ? '可申请提现' : '余额保留，抵扣及提现暂未开放'}</div></div>
-              <div className="rounded-xl bg-default-50 p-4"><div className="text-sm text-default-500">冻结中</div><div className="mt-1 text-xl font-bold">¥{(cashbackSummary?.reserved_amount ?? 0).toFixed(2)}</div><div className="mt-1 text-xs text-default-400">提现处理中 ¥{(cashbackSummary?.withdraw_pending_amount ?? 0).toFixed(2)}</div></div>
-              <div className="rounded-xl bg-default-50 p-4"><div className="text-sm text-default-500">已使用</div><div className="mt-1 text-xl font-bold">¥{((cashbackSummary?.purchase_consumed_amount ?? 0) + (cashbackSummary?.withdraw_done_amount ?? 0)).toFixed(2)}</div></div>
-            </div>
-            <div className="flex flex-col gap-3 rounded-xl border border-default-200 p-4 sm:flex-row sm:items-center sm:justify-between"><div className="text-sm text-default-600"><div className="font-medium text-default-900">返现提现</div><div className="mt-1">{cashbackWithdrawal?.notice || '请先在个人中心填写支付宝收款信息。'} 最低提现 ¥{(cashbackWithdrawal?.min_amount ?? 0).toFixed(2)}。</div></div><div className="flex gap-2 shrink-0"><Button variant="flat" onPress={() => navigate('/user-center?tab=profile', { state: { openEdit: 'payment_info' } })}>设置收款信息</Button><Button color="success" isDisabled={!canWithdraw} onPress={withdrawCashback}>申请提现</Button></div></div>
-            {historicalCampaigns.length > 0 && (
-              <details className="rounded-xl border border-default-200 p-4">
-                <summary className="cursor-pointer font-medium text-default-900">历史活动（已结束 {historicalCampaigns.length} 场）</summary>
-                <div className="mt-4 space-y-3">
-                  {visibleHistoricalCampaigns.map(campaign => (
-                    <div key={campaign.id} className="rounded-lg bg-default-50 p-3 text-sm text-default-600">
-                      <div className="font-medium text-default-900">{campaign.name}</div>
-                      <div className="mt-1">活动期间：{new Date(campaign.starts_at).toLocaleDateString('zh-CN')} 至 {new Date(campaign.ends_at).toLocaleDateString('zh-CN')}</div>
-                      <div className="mt-1">默认返利 {campaign.rule_summary.cashback_rate_percent}%{campaign.rule_summary.min_order_basis_amount > 0 ? `，订单满 ¥${campaign.rule_summary.min_order_basis_amount.toFixed(2)}` : ''}{campaign.rule_summary.max_reward_orders_per_invitee > 0 ? `，每位好友最多 ${campaign.rule_summary.max_reward_orders_per_invitee} 单` : '，不限奖励笔数'}。</div>
-                      <div className="mt-1">{campaign.rule_summary.invitee_reward_enabled ? `新用户加赠套餐时长 ${campaign.rule_summary.invitee_duration_ratio_percent}%` : '本期未开启新用户时长奖励'}。{campaign.ended_message}</div>
-                    </div>
-                  ))}
-                </div>
-                {historicalCampaignPageCount > 1 && (
-                  <div className="mt-3 flex items-center justify-end gap-2">
-                    <Button size="sm" variant="flat" isDisabled={historyPage === 0} onPress={() => setHistoryPage(current => current - 1)}>上一页</Button>
-                    <span className="text-xs text-default-500">{historyPage + 1} / {historicalCampaignPageCount}</span>
-                    <Button size="sm" variant="flat" isDisabled={historyPage >= historicalCampaignPageCount - 1} onPress={() => setHistoryPage(current => current + 1)}>下一页</Button>
-                  </div>
-                )}
-              </details>
-            )}
-          </CardBody>
-        </Card>
-      )}
+      {activeCashbackCampaign && cashbackCard}
 
       {!cashbackActiveForUser && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -425,6 +438,15 @@ export const InviteTab: React.FC = () => {
           </>}
         </CardBody>
       </Card>
+
+      {!activeCashbackCampaign && cashbackCard && (
+        <details className="overflow-hidden rounded-xl border border-default-200 bg-content1">
+          <summary className="cursor-pointer px-5 py-4 text-sm font-medium text-default-700">
+            {historicalCampaigns.length ? '邀请返现（已结束）' : '邀请返利账户'}
+          </summary>
+          {cashbackCard}
+        </details>
+      )}
 
       <FeedbackPanel />
       <Card>

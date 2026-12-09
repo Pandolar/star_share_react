@@ -4,6 +4,7 @@ import csKnowledgeApi, { KnowledgeBackfillReport, KnowledgeCluster, KnowledgeClu
 import csProductApi from '../../services/csProductApi';
 import adminApi from '../../services/adminApi';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
+import CsPolicyRevisionDialog from './CsPolicyRevisionDialog';
 
 type Props = { selectedConversationIds: number[]; selectedProductId?: number; initialMessageId?: number | null; onOpenConversation?: (id: number) => void };
 type Sources = { message_id: number; conversation_id: number; answer: string; citations: Array<{ document_id?: string; document_name?: string; content?: string }>; candidate_ids: number[] };
@@ -53,6 +54,7 @@ export const CsKnowledgeWorkspace: React.FC<Props> = ({ selectedConversationIds,
   const [job, setJob] = useState<Job | null>(null);
   const [backfill, setBackfill] = useState<KnowledgeBackfillReport | null>(null);
   const [backfillOpen, setBackfillOpen] = useState(false);
+  const [revisionProduct, setRevisionProduct] = useState<number | null>(null);
   const [editor, setEditor] = useState(false);
   const [draft, setDraft] = useState({ question: '', answer: '' });
   const [messageId, setMessageId] = useState(initialMessageId || 0);
@@ -97,6 +99,8 @@ export const CsKnowledgeWorkspace: React.FC<Props> = ({ selectedConversationIds,
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { void loadMetrics(); }, [loadMetrics, productId]);
+  const refreshWorkspace = useCallback(() => { void load(); void loadMetrics(); }, [load, loadMetrics]);
+  useEffect(() => { setRevisionProduct(null); }, [productId]);
   useEffect(() => { setSelected({}); setPage(1); setDetail(null); setBackfill(null); setBackfillOpen(false); }, [tab, source, minFrequency, query, productId]);
 
   useEffect(() => {
@@ -205,6 +209,7 @@ export const CsKnowledgeWorkspace: React.FC<Props> = ({ selectedConversationIds,
       </div>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" isDisabled={!canManage || busy} onPress={() => { setDraft({ question: '', answer: '' }); setEditor(true); }}>新增知识</Button>
+        <Button size="sm" variant="flat" isDisabled={!canManage || busy} onPress={() => setRevisionProduct(productId)}>修订口径</Button>
         <Button size="sm" variant="flat" isDisabled={!canManage || busy} onPress={() => void previewBackfill()}>清理重复待审</Button>
         <Button size="sm" variant="light" isDisabled={busy} onPress={() => void run(async () => { await csKnowledgeApi.mine({ conversation_ids: selectedConversationIds.length ? selectedConversationIds : undefined, product_id: productId, limit: 100 }); setMining(await adminApi.getCsMineProgress()); setNotice('已提交当前产品的学习任务，只生成待审核候选。'); })}>{selectedConversationIds.length ? '学习已选已结束会话' : '学习当前产品历史会话'}</Button>
         <Button size="sm" variant="light" onPress={() => void load()}>刷新</Button>
@@ -343,6 +348,10 @@ export const CsKnowledgeWorkspace: React.FC<Props> = ({ selectedConversationIds,
           <Alert color="warning" title="执行会改写现有行" description="合并后来源行保留为已并入记录（不再占用审核队列），并写入审计；预览令牌执行一次后失效。" />
         </>}</ModalBody>
         <ModalFooter><Button variant="light" isDisabled={busy} onPress={() => setBackfillOpen(false)}>关闭</Button><Button color="primary" isLoading={busy} isDisabled={!canManage || !backfill || !backfill.dry_run} onPress={() => void applyBackfill()}>确认执行</Button></ModalFooter></ModalContent></Modal>
+
+    {canManage && revisionProduct === productId && <CsPolicyRevisionDialog productId={productId}
+      productName={products.find((product) => product.id === productId)?.name || (productId ? `产品 #${productId}` : '默认产品')}
+      onClose={() => setRevisionProduct(null)} onChanged={refreshWorkspace} />}
 
     <Modal isOpen={editor} onClose={() => { if (!busy) setEditor(false); }} size="2xl" scrollBehavior="inside">
       <ModalContent><ModalHeader>{detail ? `编辑知识 #${detail.id}` : '新增待审知识'}</ModalHeader>

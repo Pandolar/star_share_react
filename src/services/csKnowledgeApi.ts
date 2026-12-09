@@ -38,6 +38,15 @@ export interface KnowledgeBackfillReport {
 export type KnowledgeTab = 'pending'|'conflict'|'needs_answer'|'published'|'blocked'|'rejected';
 export interface KnowledgeFilters { tab:KnowledgeTab; source?:string; min_frequency?:string; query?:string; product_id?:number }
 
+export type PolicyRevisionCandidate = Pick<KnowledgeCandidate, 'id' | 'question' | 'answer' | 'revision'>;
+export type PolicyRevisionEdit = KnowledgeBatchItem & { answer: string };
+export interface PolicyRevisionJob {
+  id: string;
+  done: boolean;
+  created_at?: string;
+  items: Array<{ id: number; question: string; status: 'retiring' | 'indexing' | 'synced' | 'error' | 'superseded'; error?: string | null; previous_answer?: string }>;
+}
+
 const unwrap = <T>(r:Response<T>): { data:T; total?:number } => { if (r.code !== 20000 || r.data === undefined) throw new Error(r.msg || '请求失败'); return { data:r.data, total:r.total }; };
 class CsKnowledgeApi {
   private client:AxiosInstance;
@@ -52,6 +61,15 @@ class CsKnowledgeApi {
     return unwrap((await this.client.post<Response<{ action:string; queued:boolean; job_id?:string; total?:number; results?:KnowledgeBatchResult[]; succeeded:number; failed:number }>>('/star/cs_kb_batch',data)).data);
   }
   async batchJob(id:string) { return unwrap((await this.client.get<Response<{ id:string; action:string; status:string; succeeded:number; failed:number; errors:Array<{ id:number; error:string }>; total:number }>>(`/star/cs_kb_batch_job/${id}`)).data); }
+  async policyRevisionCandidates(productId: number, query: string) {
+    return unwrap((await this.client.get<Response<{ items: PolicyRevisionCandidate[]; truncated: boolean }>>('/star/cs_kb_policy_revision', { params: { product_id: productId, query } })).data);
+  }
+  async publishPolicyRevision(productId: number, items: PolicyRevisionEdit[]) {
+    return unwrap((await this.client.post<Response<{ job: PolicyRevisionJob }>>('/star/cs_kb_policy_revision', { product_id: productId, items })).data);
+  }
+  async policyRevisionStatus(productId: number, jobId?: string) {
+    return unwrap((await this.client.get<Response<{ job: PolicyRevisionJob | null }>>('/star/cs_kb_policy_revision', { params: { product_id: productId, job_id: jobId } })).data);
+  }
   async backfill(data:{ dry_run:boolean; product_id:number; token?:string; archive_miss?:boolean; block_rejected?:boolean }) { return unwrap((await this.client.post<Response<KnowledgeBackfillReport>>('/star/cs_kb_backfill',data)).data); }
   async blocklist(params:Record<string,unknown>={}) { return unwrap((await this.client.get<Response<KnowledgeCluster[]>>('/star/cs_kb_blocklist',{params})).data); }
   async block(id:number, reason?:string) { return unwrap((await this.client.post<Response<KnowledgeCluster>>('/star/cs_kb_blocklist',{ id, reason })).data); }
