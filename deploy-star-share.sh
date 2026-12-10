@@ -310,4 +310,4 @@ PY
 SWITCHED=0
 PREVIOUS_RELEASE=
 log "发布完成：$short_commit"
-log '本次未刷新 EdgeOne，也未重载 Caddy。'
+log '本次未刷新 CDN 缓存，也未重载 Caddy。'
