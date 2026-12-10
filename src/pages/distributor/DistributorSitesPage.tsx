@@ -7,6 +7,7 @@ import distributorApiService, { DistributorInfo } from '../../services/distribut
 import type { DistributorSite, DistributorSiteStat, SiteAuditLog, SitePackage, SitePackagePatch } from '../../types/site';
 import { showToast } from '../../components/Toast';
 import SiteEditor from '../../components/site/SiteEditor';
+import DistributorDomainEditor from '../../components/site/DistributorDomainEditor';
 import DistributorPricingTable from '../../components/site/DistributorPricingTable';
 import { describeSiteAudit } from '../../utils/siteAuditText';
 
@@ -81,6 +82,17 @@ export default function DistributorSitesPage() {
     setBusy(true);
     try { const next = siteData(await siteApi.updateDistributorSite({ id: site.id, revision: site.revision, ...changes })); setSite(next); setSites((rows) => rows.map((row) => row.id === next.id ? next : row)); showToast('站点设置已发布', 'success'); return true; }
     catch (caught) { const message = caught instanceof Error ? caught.message : '发布失败'; showToast(message, 'error'); return false; }
+    finally { setBusy(false); }
+  };
+  const saveDomains = async (rules: NonNullable<DistributorSite['domain_rules']>): Promise<boolean> => {
+    if (!site) return false;
+    setBusy(true);
+    try {
+      const next = siteData(await siteApi.updateDistributorSite({ id: site.id, revision: site.revision, domain_rules: rules }));
+      setSite(next); setSites((rows) => rows.map((row) => row.id === next.id ? next : row));
+      showToast(next.pending_domain_rules ? '域名变更已提交，等待管理员审批' : '已撤回待审申请', 'success');
+      return true;
+    } catch (caught) { showToast(caught instanceof Error ? caught.message : '提交失败', 'error'); return false; }
     finally { setBusy(false); }
   };
   const savePackages = async (items: SitePackagePatch[]): Promise<boolean> => {
@@ -171,6 +183,9 @@ export default function DistributorSitesPage() {
           <Tabs aria-label="站点经营" variant="underlined">
             <Tab key="pricing" title="售价与上下架"><DistributorPricingTable site={site} items={packages} busy={busy} onSave={savePackages} /></Tab>
             <Tab key="config" title="公告与功能"><SiteEditor site={site} distributor busy={busy} onSave={save} /></Tab>
+            <Tab key="domains" title={<span>访问域名{site.pending_domain_rules?.length ? <Chip size="sm" variant="flat" color="warning" className="ml-1">待审</Chip> : null}</span>}>
+              <div className="py-2"><DistributorDomainEditor site={site} busy={busy} onSubmit={saveDomains} /></div>
+            </Tab>
             <Tab key="audit" title="修改记录"><div className="space-y-2 py-2">
               {audit.map((entry) => { const { title, lines } = describeSiteAudit(entry); return <div key={entry.id} className="rounded-xl border border-default-200 p-3">
                 <p className="text-sm"><span className="font-medium">{title}</span><span className="ml-2 text-xs text-default-400">{entry.created_at.replace('T', ' ').slice(0, 16)}</span></p>

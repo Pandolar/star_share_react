@@ -1,9 +1,15 @@
 export type SiteStatus = 'active' | 'paused' | 'pending_approval';
 export type SiteBranding = 'white_label' | 'branded';
 export type SiteSalesMode = 'cdk' | 'online' | 'hybrid';
-export type SiteEditPermission = 'edit_branding' | 'edit_notice' | 'edit_features' | 'edit_prices' | 'edit_packages';
+export type SiteEditPermission = 'edit_branding' | 'edit_notice' | 'edit_features' | 'edit_prices' | 'edit_packages' | 'edit_domains';
 export type SiteCommissionMode = 'rate' | 'margin';
 export interface SiteDomainRule { hostname: string; include_subdomains: boolean; }
+export interface DomainReviewPayload {
+  site_id: number;
+  domains: string[];
+  domain_rules: SiteDomainRule[];
+  pending_domain_rules: SiteDomainRule[] | null;
+}
 export type SitePermissions = Partial<Record<SiteEditPermission, boolean>>;
 export interface DistributorOption {
   id: number;
@@ -26,6 +32,8 @@ export interface DistributorSite {
   customer_service_url: string;
   domains: string[];
   domain_rules?: SiteDomainRule[];
+  /** 代理提交、等待管理员审批的域名；null 表示没有待审变更 */
+  pending_domain_rules?: SiteDomainRule[] | null;
   notice_mode: 'inherit' | 'custom' | 'hidden';
   notice: string;
   notice_id: string;
@@ -219,5 +227,5 @@ export const siteFeatureLabels: Record<string, string> = {
 };
 export const sitePermissionLabels: Record<SiteEditPermission, string> = {
   edit_branding: '品牌与客服', edit_notice: '公告', edit_features: '功能开关',
-  edit_prices: '套餐售价', edit_packages: '套餐上下架',
+  edit_prices: '套餐售价', edit_packages: '套餐上下架', edit_domains: '自定义域名',
 };

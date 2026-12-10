@@ -1,12 +1,12 @@
 import axios from 'axios';
 import type { AxiosInstance } from 'axios';
 import { storage } from '../config';
-import type { CommissionLedger, CommissionSummary, DistributorOption, DistributorOverview, PackageEarning, DistributorSite, DistributorSiteStats, PageQuery, SiteAuditLog, SiteOrder, SitePackagePatch, SitePackagesPayload } from '../types/site';
+import type { CommissionLedger, CommissionSummary, DistributorOption, DistributorOverview, PackageEarning, DistributorSite, DistributorSiteStats, PageQuery, SiteAuditLog, SiteOrder, SitePackagePatch, SitePackagesPayload, DomainReviewPayload } from '../types/site';
 
 export interface SiteApiResponse<T> { code: number; msg?: string; data?: T; total?: number; }
 export function siteData<T>(response: SiteApiResponse<T>): T { if (response.code !== 20000 || response.data === undefined) throw new Error(response.msg || '操作失败'); return response.data; }
 const adminWritable = ['name', 'status', 'distributor_id', 'branding', 'sales_mode', 'logo_url', 'customer_service_url', 'notice_mode', 'notice', 'remarks', 'features', 'feature_limits', 'permissions', 'commission_enabled', 'commission_mode', 'commission_rate', 'allow_reward_stacking', 'domains', 'domain_rules'];
-const distributorWritable = ['name', 'branding', 'logo_url', 'customer_service_url', 'notice_mode', 'notice', 'features'];
+const distributorWritable = ['name', 'branding', 'logo_url', 'customer_service_url', 'notice_mode', 'notice', 'features', 'domain_rules'];
 const pickFields = (source: Partial<DistributorSite>, fields: string[]) => Object.fromEntries(Object.entries(source).filter(([key, value]) => fields.includes(key) && value !== undefined));
 class SiteApiService {
   private admin: AxiosInstance; private distributor: AxiosInstance;
@@ -32,6 +32,8 @@ class SiteApiService {
   getDistributorSiteAudit(site_id: number, params?: PageQuery) { return this.get<SiteAuditLog[]>(this.distributor, `/my/sites/${site_id}/audit`, params); }
   getDistributorOverview() { return this.get<DistributorOverview>(this.distributor, '/my/overview'); }
   previewEarning(site_id: number, package_id: number, price: string) { return this.post<PackageEarning>(this.distributor, `/my/sites/${site_id}/preview`, { package_id, price }); }
+  getDomainReview(id: number) { return this.get<DomainReviewPayload>(this.admin, `/sites/${id}/domain_review`); }
+  decideDomainReview(id: number, action: 'approve' | 'reject') { return this.post<DomainReviewPayload>(this.admin, `/sites/${id}/domain_review`, { action }); }
   getDistributorSiteStats() { return this.get<DistributorSiteStats>(this.distributor, '/distributor/site_stats'); }
   orders(params?: PageQuery, distributor = false) { return this.get<SiteOrder[]>(distributor ? this.distributor : this.admin, distributor ? '/my/orders' : '/star/site_orders', params); }
   ledger(params?: PageQuery, distributor = false) { return this.get<CommissionLedger[]>(distributor ? this.distributor : this.admin, distributor ? '/my/ledger' : '/star/commissions', params); }

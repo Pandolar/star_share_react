@@ -1,0 +1,86 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Alert, Button, Chip, Spinner } from '@heroui/react';
+import { Check, X } from 'lucide-react';
+import siteApi from '../../services/siteApi';
+import { showToast } from '../../components/Toast';
+import type { SiteDomainRule } from '../../types/site';
+
+interface Props {
+  siteId: number;
+  canManage: boolean;
+  /** 审批完成后通知父组件重新加载站点 */
+  onChanged: () => void;
+}
+
+interface ReviewPayload {
+  site_id: number;
+  domains: string[];
+  domain_rules: SiteDomainRule[];
+  pending_domain_rules: SiteDomainRule[] | null;
+}
+
+const label = (rule: SiteDomainRule) => (rule.include_subdomains ? `*.${rule.hostname}` : rule.hostname);
+
+/** 管理员侧：审批代理提交的域名变更 */
+export default function AdminDomainReview({ siteId, canManage, onChanged }: Props) {
+  const [data, setData] = useState<ReviewPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<'' | 'approve' | 'reject'>('');
+  const [error, setError] = useState('');
+
+  const load = useCallback(() => {
+    setLoading(true);
+    siteApi.getDomainReview(siteId)
+      .then((response) => { setData(response.data ?? null); setError(''); })
+      .catch((caught) => setError(caught instanceof Error ? caught.message : '待审域名加载失败'))
+      .finally(() => setLoading(false));
+  }, [siteId]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const decide = async (action: 'approve' | 'reject') => {
+    setBusy(action);
+    setError('');
+    try {
+      const response = await siteApi.decideDomainReview(siteId, action);
+      if (response.code !== 20000) throw new Error(response.msg || '操作失败');
+      showToast(action === 'approve' ? '域名变更已生效' : '已驳回域名变更', 'success');
+      const payload = response.data;
+      if (payload) setData(payload);
+      onChanged();
+    } catch (caught) { setError(caught instanceof Error ? caught.message : '操作失败'); }
+    finally { setBusy(''); }
+  };
+
+  if (loading) return <Spinner label="正在加载域名…" />;
+  const pending = data?.pending_domain_rules || null;
+  const removed = (data?.domain_rules || []).filter((rule) => !(pending || []).some((next) => next.hostname === rule.hostname));
+  const added = (pending || []).filter((rule) => !(data?.domain_rules || []).some((live) => live.hostname === rule.hostname));
+
+  return <div className="space-y-3 py-2">
+    {error && <Alert color="danger" title={error} />}
+    <div>
+      <h3 className="font-semibold">当前生效域名</h3>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {(data?.domain_rules || []).map((rule) => <Chip key={rule.hostname} size="sm" variant="flat" color="success">{label(rule)}</Chip>)}
+        {!data?.domain_rules.length && <span className="text-sm text-default-400">尚未绑定域名</span>}
+      </div>
+    </div>
+
+    {pending ? <>
+      <div className="rounded-lg border border-warning-200 bg-warning-50 p-4">
+        <p className="text-sm font-medium text-warning-700">代理提交的域名变更，等待审批</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {pending.map((rule) => <Chip key={rule.hostname} size="sm" variant="flat" color="warning">{label(rule)}</Chip>)}
+        </div>
+        {added.length > 0 && <p className="mt-2 text-xs text-warning-700">新增：{added.map(label).join('、')}</p>}
+        {removed.length > 0 && <p className="mt-1 text-xs text-warning-700">移除：{removed.map(label).join('、')}</p>}
+        <p className="mt-2 text-xs text-warning-600">通过后域名立即生效。请先确认 DNS 解析与网关证书已经配置好，否则用户访问会失败。</p>
+      </div>
+      <div className="flex gap-2">
+        <Button color="success" size="sm" startContent={<Check size={14} />} isDisabled={!canManage || Boolean(busy)} isLoading={busy === 'approve'} onPress={() => void decide('approve')}>通过并生效</Button>
+        <Button color="danger" size="sm" variant="flat" startContent={<X size={14} />} isDisabled={!canManage || Boolean(busy)} isLoading={busy === 'reject'} onPress={() => void decide('reject')}>驳回</Button>
+      </div>
+    </> : <Alert color="default" title="没有待审批的域名变更" description="代理在自己后台提交域名后，会出现在这里等待审批。" />}
+  </div>;
+}
