@@ -127,6 +127,8 @@ export interface DistributorGenerateRequest {
     number: number;
     expires_days?: number | null;
     remarks?: string;
+    /** 幂等请求号，重试时沿用，服务端回放原批次 */
+    request_key: string;
 }
 
 /**
@@ -134,6 +136,7 @@ export interface DistributorGenerateRequest {
  */
 export interface DistributorGenerateResponse {
     batch_id: string;
+    replayed?: boolean;
     count: number;
     unit_price: number;
     total_cost: number;

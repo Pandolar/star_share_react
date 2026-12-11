@@ -48,7 +48,7 @@ import {
 import dayjs from 'dayjs';
 import adminApiService from '../../services/adminApi';
 import siteApi, { siteData } from '../../services/siteApi';
-import type { DistributorSite, SitePackage, SitePackagePatch } from '../../types/site';
+import type { CommissionTransferAvailability, DistributorSite, SitePackage, SitePackagePatch } from '../../types/site';
 import { showToast } from '../../components/Toast';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import SiteEditor from '../../components/site/SiteEditor';
@@ -159,6 +159,7 @@ const DistributorsManagePage: React.FC = () => {
     const canUpdate = can('distributor.update');
     const canDelete = can('distributor.delete');
     const canAdjustBalance = can('distributor.balance.adjust');
+    const canTransfer = can('distributor.commission.transfer');
     const canUpdateDiscount = can('distributor.discount.update');
     const canManageSite = can('site.manage');
     const canManageSiteFinance = can('site.financial.manage');
@@ -196,6 +197,13 @@ const DistributorsManagePage: React.FC = () => {
     const [balanceLogs, setBalanceLogs] = useState<BalanceLog[]>([]);
     const [balanceLoading, setBalanceLoading] = useState(false);
     const [balanceSubmitting, setBalanceSubmitting] = useState(false);
+    const [balanceRequestKey, setBalanceRequestKey] = useState('');
+    const [transferInfo, setTransferInfo] = useState<CommissionTransferAvailability | null>(null);
+    const [transferLoading, setTransferLoading] = useState(false);
+    const [transferAmount, setTransferAmount] = useState<number | undefined>(undefined);
+    const [transferRemarks, setTransferRemarks] = useState('');
+    const [transferRequestKey, setTransferRequestKey] = useState('');
+    const [transferSubmitting, setTransferSubmitting] = useState(false);
 
     // 进货价
     const [packageOptions, setPackageOptions] = useState<PackageOption[]>([]);
@@ -388,6 +396,18 @@ const DistributorsManagePage: React.FC = () => {
             showToast(error.response?.data?.msg || error.message || '余额流水加载失败', 'error');
         } finally {
             setBalanceLoading(false);
+        }
+    };
+
+    const loadTransferInfo = async (distributor: Distributor) => {
+        setTransferLoading(true);
+        try {
+            const response = await adminApiService.getDistributorCommissionTransfer(distributor.id);
+            setTransferInfo(response.code === 20000 && response.data ? response.data : null);
+        } catch {
+            setTransferInfo(null);
+        } finally {
+            setTransferLoading(false);
         }
     };
 
@@ -586,6 +606,11 @@ const DistributorsManagePage: React.FC = () => {
         setBalanceAmount(undefined);
         setBalanceRemarks('');
         setBalanceLogs([]);
+        setBalanceRequestKey('');
+        setTransferInfo(null);
+        setTransferAmount(undefined);
+        setTransferRemarks('');
+        setTransferRequestKey('');
         setDistOverall(undefined);
         setDistPackageRates({});
         setDetailSites([]);
@@ -597,6 +622,7 @@ const DistributorsManagePage: React.FC = () => {
         setBusinessPackages([]);
         setBusinessLoading(false);
         void loadBalanceLogs(distributor);
+        void loadTransferInfo(distributor);
         void loadDiscounts(distributor);
         void loadDetailSites(distributor, 1);
         void loadBusinessSite(distributor);
@@ -710,12 +736,15 @@ const DistributorsManagePage: React.FC = () => {
             return;
         }
         setBalanceSubmitting(true);
+        const requestKey = balanceRequestKey || crypto.randomUUID();
+        setBalanceRequestKey(requestKey);
         try {
             const signedAmount = balanceAction === 'recharge' ? balanceAmount : -balanceAmount;
             const response = await adminApiService.rechargeDistributorBalance({
                 distributor_id: detail.id,
                 amount: signedAmount,
                 remarks: balanceRemarks.trim(),
+                request_key: requestKey,
             });
             if (response.code === 20000) {
                 const nextBalance = Number(response.data?.balance ?? Number(detail.balance || 0) + signedAmount);
@@ -723,15 +752,65 @@ const DistributorsManagePage: React.FC = () => {
                 setDetail(updated);
                 setBalanceAmount(undefined);
                 setBalanceRemarks('');
-                showToast(balanceAction === 'recharge' ? '余额已充值' : '余额已扣减', 'success');
-                await Promise.all([loadBalanceLogs(updated), fetchDistributors()]);
+                setBalanceRequestKey('');
+                showToast(response.data?.replayed ? '该请求此前已入账，余额未重复变动' : (balanceAction === 'recharge' ? '余额已充值' : '余额已扣减'), 'success');
+                await Promise.all([loadBalanceLogs(updated), loadTransferInfo(updated), fetchDistributors()]);
             } else {
                 showToast(response.msg || '余额操作失败', 'error');
+                setBalanceRequestKey('');
             }
-        } catch (error: any) {
-            showToast(error.response?.data?.msg || error.message || '余额操作失败', 'error');
+        } catch (error: unknown) {
+            // axios 错误形状由拦截器统一，这里只读 msg/message；响应缺失时保留请求号，重试命中服务端幂等键。
+            const failure = error as { response?: { data?: { msg?: string } }; message?: string } | undefined;
+            if (failure?.response) setBalanceRequestKey('');
+            showToast(failure?.response?.data?.msg || failure?.message || '余额操作失败', 'error');
         } finally {
             setBalanceSubmitting(false);
+        }
+    };
+
+    const handleCommissionTransfer = async () => {
+        if (!detail || !transferAmount || transferAmount <= 0) {
+            showToast('请输入大于 0 的划转金额', 'warning');
+            return;
+        }
+        if (!transferInfo) {
+            showToast('可划转金额未加载，请稍后重试', 'warning');
+            return;
+        }
+        if (transferAmount > Number(transferInfo.available || 0)) {
+            showToast(`划转金额不能超过可划转净佣金 ${formatMoney(transferInfo.available)}`, 'warning');
+            return;
+        }
+        setTransferSubmitting(true);
+        const requestKey = transferRequestKey || crypto.randomUUID();
+        setTransferRequestKey(requestKey);
+        try {
+            const response = await adminApiService.transferDistributorCommission({
+                distributor_id: detail.id,
+                amount: transferAmount,
+                remarks: transferRemarks.trim(),
+                request_key: requestKey,
+            });
+            if (response.code === 20000) {
+                const nextBalance = Number(response.data?.balance ?? Number(detail.balance || 0) + transferAmount);
+                const updated = { ...detail, balance: nextBalance };
+                setDetail(updated);
+                setTransferAmount(undefined);
+                setTransferRemarks('');
+                setTransferRequestKey('');
+                showToast(response.data?.replayed ? '该请求此前已划转，未重复入账' : `已划转 ${formatMoney(transferAmount)} 到进货余额`, 'success');
+                await Promise.all([loadBalanceLogs(updated), loadTransferInfo(updated), fetchDistributors()]);
+            } else {
+                showToast(response.msg || '划转失败', 'error');
+                setTransferRequestKey('');
+            }
+        } catch (error: unknown) {
+            const failure = error as { response?: { data?: { msg?: string } }; message?: string } | undefined;
+            if (failure?.response) setTransferRequestKey('');
+            showToast(failure?.response?.data?.msg || failure?.message || '划转失败', 'error');
+        } finally {
+            setTransferSubmitting(false);
         }
     };
 
@@ -804,6 +883,10 @@ const DistributorsManagePage: React.FC = () => {
         setDetailTab(next);
         if (next === 'subs' && detail && subAccounts === null) {
             void loadSubAccounts(detail);
+        }
+        if (next === 'wallet' && detail) {
+            void loadBalanceLogs(detail);
+            void loadTransferInfo(detail);
         }
     };
 
@@ -1215,6 +1298,37 @@ const DistributorsManagePage: React.FC = () => {
                     </Button>
                 )}
             </Form>
+            <Divider />
+            <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                    <p className="font-medium">收益划转</p>
+                    <Button size="sm" variant="flat" isLoading={transferLoading} startContent={<RefreshCw className="h-4 w-4" />} onPress={() => detail && loadTransferInfo(detail)}>刷新可划转</Button>
+                </div>
+                <p className="text-xs text-default-500">把已累计的净佣金划入进货余额。划转不产生欠款：之后的退款只冲减可划转额，余额不会变成负数。平台只与一级代理结算。</p>
+                <div className="grid gap-4 sm:grid-cols-3">
+                    <Card shadow="none"><CardBody><p className="text-sm text-default-500">累计净佣金</p><p className="mt-1 text-2xl font-semibold">{formatMoney(transferInfo?.earned_net)}</p></CardBody></Card>
+                    <Card shadow="none"><CardBody><p className="text-sm text-default-500">累计已划转</p><p className="mt-1 text-2xl font-semibold">{formatMoney(transferInfo?.transferred)}</p></CardBody></Card>
+                    <Card shadow="none"><CardBody><p className="text-sm text-default-500">可划转净佣金</p><p className={`mt-1 text-2xl font-semibold ${Number(transferInfo?.available || 0) > 0 ? 'text-primary' : 'text-default-400'}`}>{formatMoney(transferInfo?.available)}</p></CardBody></Card>
+                </div>
+                {transferInfo && !transferInfo.is_first_level && (
+                    <Alert color="warning" title="二级代理不可划转" description="二级代理的收益由一级代理线下结算；平台只对一级代理划转。可在「收益与对账」查看其流水。" />
+                )}
+                <Form className="grid gap-4 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); void handleCommissionTransfer(); }}>
+                    <NumberInput label="划转金额（元）" value={transferAmount} onValueChange={(value) => setTransferAmount(toOptionalRate(value))} minValue={0.01} step={0.01} isDisabled={!canTransfer} />
+                    <Input label="备注（可选）" value={transferRemarks} onValueChange={setTransferRemarks} placeholder="例如：2026-12 收益结算" isDisabled={!canTransfer} />
+                    {canTransfer && (
+                        <Button
+                            className="sm:col-span-2"
+                            type="submit"
+                            color="primary"
+                            isLoading={transferSubmitting}
+                            isDisabled={!transferInfo?.is_first_level || Number(transferInfo?.available || 0) <= 0}
+                        >
+                            划转至进货余额
+                        </Button>
+                    )}
+                </Form>
+            </div>
             <Divider />
             <div>
                 <div className="mb-3 flex items-center justify-between">

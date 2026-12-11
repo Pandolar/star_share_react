@@ -1,7 +1,7 @@
 import axios from 'axios';
 import type { AxiosInstance } from 'axios';
 import { storage } from '../config';
-import type { CommissionLedger, CommissionSummary, DistributorOption, DistributorOverview, PackageEarning, DistributorSite, DistributorSiteStats, PageQuery, SiteAuditLog, SiteOrder, SitePackagePatch, SitePackagesPayload, DomainReviewPayload } from '../types/site';
+import type { CommissionLedger, CommissionSummary, CommissionTransferAvailability, CommissionTransferResult, DistributorOption, DistributorOverview, PackageEarning, DistributorSite, DistributorSiteStats, PageQuery, SiteAuditLog, SiteOrder, SitePackagePatch, SitePackagesPayload, DomainReviewPayload } from '../types/site';
 
 export interface SiteApiResponse<T> { code: number; msg?: string; data?: T; total?: number; }
 export function siteData<T>(response: SiteApiResponse<T>): T { if (response.code !== 20000 || response.data === undefined) throw new Error(response.msg || '操作失败'); return response.data; }
@@ -39,6 +39,8 @@ class SiteApiService {
   ledger(params?: PageQuery, distributor = false) { return this.get<CommissionLedger[]>(distributor ? this.distributor : this.admin, distributor ? '/my/ledger' : '/star/commissions', params); }
   summary(params?: PageQuery, distributor = false) { return this.get<CommissionSummary>(distributor ? this.distributor : this.admin, distributor ? '/my/summary' : '/star/commission_summary', params); }
   registerRefund(data: { order_id: number; refund_amount: string; request_key: string; remark: string }) { return this.post<CommissionLedger>(this.admin, '/star/commission_refunds', data); }
+  getCommissionTransfer(distributor_id: number) { return this.get<CommissionTransferAvailability>(this.admin, '/star/distributor/commission_transfer', { distributor_id }); }
+  transferCommission(data: { distributor_id: number; amount: string; request_key: string; remarks?: string }) { return this.post<CommissionTransferResult>(this.admin, '/star/distributor/commission_transfer', data); }
 }
 const siteApi = new SiteApiService();
 export default siteApi;

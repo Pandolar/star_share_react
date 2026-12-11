@@ -7,13 +7,13 @@ import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import { showToast } from '../Toast';
 import AdminDistributorSelect from './AdminDistributorSelect';
 
-const emptySummary: CommissionSummary = { timezone: 'Asia/Shanghai', period_start: '', period_end: '', as_of: '', distributor_id: null, distributor_name: null, site_id: null, sales_order_count: 0, sales_amount: '0.00', sales_scope: null, opening_net_commission: '0.00', period_commission: '0.00', period_refund_commission: '0.00', period_refund_amount: '0.00', period_net_commission: '0.00', closing_net_commission: '0.00', lifetime_net_commission: '0.00', reconciliation_text: '' };
+const emptySummary: CommissionSummary = { timezone: 'Asia/Shanghai', period_start: '', period_end: '', as_of: '', distributor_id: null, distributor_name: null, site_id: null, sales_order_count: 0, sales_amount: '0.00', sales_scope: null, opening_net_commission: '0.00', period_commission: '0.00', period_refund_commission: '0.00', period_refund_amount: '0.00', period_net_commission: '0.00', closing_net_commission: '0.00', lifetime_net_commission: '0.00', transferred_total: '0.00', available_to_transfer: '0.00', reconciliation_text: '' };
 /** 管理员端保留会计口径的全部指标 */
-const adminSummaryLabels: Record<string, string> = { sales_amount: '本期现金销售额', opening_net_commission: '期初累计净佣金', period_commission: '本期新增佣金', period_refund_commission: '本期佣金冲减', period_net_commission: '本期净佣金', closing_net_commission: '期末累计净佣金', lifetime_net_commission: '截至统计时间累计净佣金', period_refund_amount: '本期登记现金退款' };
+const adminSummaryLabels: Record<string, string> = { sales_amount: '本期现金销售额', transferred_total: '累计已划转至余额', available_to_transfer: '可划转净佣金', opening_net_commission: '期初累计净佣金', period_commission: '本期新增佣金', period_refund_commission: '本期佣金冲减', period_net_commission: '本期净佣金', closing_net_commission: '期末累计净佣金', lifetime_net_commission: '截至统计时间累计净佣金', period_refund_amount: '本期登记现金退款' };
 /** 代理端折叠区里的口径说明 */
-const distributorDetailLabels: Record<string, string> = { opening_net_commission: '期初累计净收益', closing_net_commission: '期末累计净收益', lifetime_net_commission: '截至现在累计净收益', period_refund_amount: '本期登记的现金退款' };
-const statuses: Record<string, string> = { pending: '待支付', paid: '已支付', failed: '失败', cancelled: '已取消', accrual: '收益入账', refund: '退款扣回', sub_accrual: '二级收益入账', sub_refund: '二级退款扣回' };
-const adminStatuses: Record<string, string> = { ...statuses, pending: '待处理', accrual: '计提', refund: '退款冲减', sub_accrual: '二级佣金计提', sub_refund: '二级佣金退款冲减' };
+const distributorDetailLabels: Record<string, string> = { opening_net_commission: '期初累计净收益', transferred_total: '累计已划转至余额', closing_net_commission: '期末累计净收益', lifetime_net_commission: '截至现在累计净收益', period_refund_amount: '本期登记的现金退款' };
+const statuses: Record<string, string> = { pending: '待支付', paid: '已支付', failed: '失败', cancelled: '已取消', accrual: '收益入账', refund: '退款扣回', sub_accrual: '二级收益入账', sub_refund: '二级退款扣回', transfer_out: '划转至进货余额' };
+const adminStatuses: Record<string, string> = { ...statuses, pending: '待处理', accrual: '计提', refund: '退款冲减', sub_accrual: '二级佣金计提', sub_refund: '二级佣金退款冲减', transfer_out: '划转至进货余额' };
 type Section = 'orders' | 'ledger';
 interface Props { distributor?: boolean; fixedSiteId?: number; initialSiteId?: number | null; }
 
@@ -167,7 +167,7 @@ export default function CommissionWorkspace({ distributor = false, fixedSiteId, 
       </div>
       <details className="rounded-xl border border-default-200 px-4 py-3 text-sm">
         <summary className="cursor-pointer text-default-600">对账口径说明（期初、期末、累计）</summary>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{Object.entries(distributorDetailLabels).map(([key, label]) => <div key={key}><p className="text-xs text-default-500">{label}</p><p className="font-semibold tabular-nums">¥{summary[key as keyof CommissionSummary] as string}</p></div>)}</div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{Object.entries(distributorDetailLabels).map(([key, label]) => <div key={key}><p className="text-xs text-default-500">{label}</p><p className="font-semibold tabular-nums">{summary[key as keyof CommissionSummary] == null ? '—' : `¥${summary[key as keyof CommissionSummary] as string}`}</p></div>)}</div>
         <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-default-500">
           <li>本期净收益 = 期末累计净收益 − 期初累计净收益；退款按实际登记的月份扣回。</li>
           <li>收益只统计你本人入账的部分{summary.sales_scope === 'self_and_direct_children' ? '；销售额与订单数包含直属二级代理' : ''}。</li>
@@ -178,7 +178,7 @@ export default function CommissionWorkspace({ distributor = false, fixedSiteId, 
     </> : <>
       <Alert color="warning" title="统计不代表已打款，线下转账不清零累计值" description={provisional ? '统计周期尚未截止，当前显示截至统计时间的临时读数。' : '本期净佣金 = 期末累计净佣金 − 期初累计净佣金；退款按实际登记月份冲减。'} />
       {summary.as_of && <p className="text-xs text-default-500">北京时间区间：{summary.period_start} 至 {summary.period_end}（不含终点）；统计时间：{summary.as_of}</p>}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{Object.entries(adminSummaryLabels).map(([key, label]) => <Card key={key} shadow="sm"><CardBody className="gap-2 p-4"><p className="text-xs text-default-500">{label}</p><p className="text-xl font-semibold tabular-nums">¥{summary[key as keyof CommissionSummary] as string}</p></CardBody></Card>)}<Card shadow="sm"><CardBody className="gap-2 p-4"><p className="text-xs text-default-500">销售订单数</p><p className="text-xl font-semibold tabular-nums">{summary.sales_order_count}</p></CardBody></Card></div>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{Object.entries(adminSummaryLabels).map(([key, label]) => <Card key={key} shadow="sm"><CardBody className="gap-2 p-4"><p className="text-xs text-default-500">{label}</p><p className="text-xl font-semibold tabular-nums">{summary[key as keyof CommissionSummary] == null ? '—' : `¥${summary[key as keyof CommissionSummary] as string}`}</p></CardBody></Card>)}<Card shadow="sm"><CardBody className="gap-2 p-4"><p className="text-xs text-default-500">销售订单数</p><p className="text-xl font-semibold tabular-nums">{summary.sales_order_count}</p></CardBody></Card></div>
     </>}
     <Card shadow="none" className="border border-default-200"><CardBody className="gap-4 p-4">{filters}{actions}<p className="text-xs text-default-500">汇总不受明细状态筛选影响；选择某个站点时，摘要只代表该站点。</p></CardBody></Card>
     {error && <Alert color="danger" title="数据未加载" description={error} />}

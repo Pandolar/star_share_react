@@ -55,6 +55,7 @@ const DistributorPurchasePage: React.FC = () => {
     const [genExpireDays, setGenExpireDays] = useState<number | undefined>(undefined);
     const [genRemarks, setGenRemarks] = useState('');
     const [generating, setGenerating] = useState(false);
+    const [generateRequestKey, setGenerateRequestKey] = useState('');
     const generateModal = useDisclosure();
 
     const canGenerate = distributor?.permissions?.can_generate_cdk === true;
@@ -115,22 +116,30 @@ const DistributorPurchasePage: React.FC = () => {
     const handleGenerateCdk = async () => {
         if (!selectedPackage) return;
         setGenerating(true);
+        // 请求号防重复扣款：网络失败重试沿用同一个号，服务端直接回放原批次。
+        const requestKey = generateRequestKey || crypto.randomUUID();
+        setGenerateRequestKey(requestKey);
         try {
             const response = await distributorApiService.generateCdk({
                 package_id: selectedPackage.package_id,
                 number: genCount,
                 expires_days: genExpireDays ?? null,
                 remarks: genRemarks.trim() || undefined,
+                request_key: requestKey,
             });
             if (response.code === 20000 && response.data) {
                 sessionStorage.setItem('distributorLastBatch', response.data.batch_id);
                 generateModal.onClose();
-                showToast(`已生成 ${response.data.count} 个卡密，扣款 ¥${response.data.total_cost.toFixed(2)}`, 'success');
+                setGenerateRequestKey('');
+                showToast(response.data.replayed ? '本次提交此前已处理，未重复扣款' : `已生成 ${response.data.count} 个卡密，扣款 ¥${response.data.total_cost.toFixed(2)}`, 'success');
                 navigate('/distributor/cards?tab=cdks');
             } else {
+                setGenerateRequestKey('');
                 showToast(response.msg || '生成失败', 'error');
             }
         } catch (error: unknown) {
+            // 没有响应时保留请求号，重试不会重复扣款。
+            if (error instanceof Error && (error as { response?: unknown }).response) setGenerateRequestKey('');
             showToast(error instanceof Error ? error.message : '生成失败', 'error');
         } finally {
             setGenerating(false);
@@ -226,7 +235,7 @@ const DistributorPurchasePage: React.FC = () => {
                     <Divider />
                     <CardBody className="gap-3">
                         {balanceLogs.length === 0 ? (
-                            <p className="text-sm text-default-500">暂无余额流水。余额由管理员维护，生成卡密会自动记录扣款。</p>
+                            <p className="text-sm text-default-500">暂无余额流水。余额来自管理员充值或收益划转，生成卡密会自动记录扣款。</p>
                         ) : (
                             <Listbox aria-label="最近余额流水" selectionMode="none" variant="flat">
                                 {balanceLogs.slice(0, 8).map((log, index) => (

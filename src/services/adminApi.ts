@@ -1154,10 +1154,23 @@ class AdminApiService {
     }
 
     /**
-     * 分销商余额：充值/扣减（amount 正=充值，负=扣减）
+     * 分销商余额：充值/扣减（amount 正=充值，负=扣减）；request_key 防重复入账
      */
-    async rechargeDistributorBalance(data: { distributor_id: number; amount: number; remarks?: string }): Promise<AdminApiResponse> {
+    async rechargeDistributorBalance(data: { distributor_id: number; amount: number; remarks?: string; request_key: string }): Promise<AdminApiResponse> {
         const response = await this.api.post('/star/distributor/balance', data);
+        return response.data;
+    }
+
+    /** 可划转收益（已赚、已划转、可划转） */
+    async getDistributorCommissionTransfer(distributor_id: number): Promise<AdminApiResponse<any>> {
+        const queryString = this.buildQueryString({ distributor_id });
+        const response = await this.api.get(`/star/distributor/commission_transfer?${queryString}`);
+        return response.data;
+    }
+
+    /** 收益划转到进货余额；request_key 防重复划转 */
+    async transferDistributorCommission(data: { distributor_id: number; amount: number; request_key: string; remarks?: string }): Promise<AdminApiResponse<any>> {
+        const response = await this.api.post('/star/distributor/commission_transfer', data);
         return response.data;
     }
 

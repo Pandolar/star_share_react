@@ -175,10 +175,11 @@ export interface SiteOrder {
 }
 export interface CommissionLedger {
   id: number;
-  order_id: number;
-  site_id: number;
+  /** 收益划转行没有订单和站点 */
+  order_id: number | null;
+  site_id: number | null;
   distributor_id: number;
-  kind: 'accrual' | 'refund' | 'sub_accrual' | 'sub_refund';
+  kind: 'accrual' | 'refund' | 'sub_accrual' | 'sub_refund' | 'transfer_out';
   amount: string;
   basis_amount: string;
   refund_amount: string;
@@ -203,6 +204,9 @@ export interface CommissionSummary {
   period_net_commission: string;
   closing_net_commission: string;
   lifetime_net_commission: string;
+  transferred_total: string;
+  /** 选择了站点时不计算（全局口径） */
+  available_to_transfer: string | null;
   reconciliation_text: string;
 }
 export interface DistributorSiteStat {
@@ -229,3 +233,23 @@ export const sitePermissionLabels: Record<SiteEditPermission, string> = {
   edit_branding: '品牌与客服', edit_notice: '公告', edit_features: '功能开关',
   edit_prices: '套餐售价', edit_packages: '套餐上下架', edit_domains: '自定义域名',
 };
+
+export interface CommissionTransferAvailability {
+  distributor_id: number;
+  /** 只有一级代理能被平台结算 */
+  is_first_level: boolean;
+  balance: string;
+  earned_net: string;
+  transferred: string;
+  available: string;
+}
+
+export interface CommissionTransferResult {
+  ledger_id: number;
+  amount: string;
+  balance: string;
+  replayed: boolean;
+  earned_net: string;
+  transferred: string;
+  available: string;
+}
