@@ -204,7 +204,8 @@ export interface CommissionSummary {
   period_net_commission: string;
   closing_net_commission: string;
   lifetime_net_commission: string;
-  transferred_total: string;
+  /** 选择站点时按站点口径不返回累计划转 */
+  transferred_total: string | null;
   /** 选择了站点时不计算（全局口径） */
   available_to_transfer: string | null;
   reconciliation_text: string;
