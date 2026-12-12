@@ -81,6 +81,10 @@ function checkCookiesAndRedirect() {
         })
         .then(data => {
             if (data.code === 20000) {
+                if (data.data?.email_bind_required || data.data?.chat_email_bind_required) {
+                    window.location.replace(`https://${mainDomain}/user-center?action=bind_email`);
+                    return;
+                }
                 // 验证成功，更新检查时间并执行重定向
                 setCookie("lastCheckTime", newCheckTime, 1);
                 // 本页面重定向到指定地址

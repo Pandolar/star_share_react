@@ -212,6 +212,7 @@ export const userInfoApi = {
         created_at: string;
         wechat_openid?: string;
         email_bind_required?: boolean;
+        chat_email_bind_required?: boolean;
     }>> => {
         return createUserRequest(getUserApiUrl('/u/get_user_info'), {
             method: 'GET',

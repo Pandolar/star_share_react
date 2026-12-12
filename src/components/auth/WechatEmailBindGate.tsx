@@ -4,28 +4,34 @@ import { getCookie, clearAuthCookies } from '../../utils/cookies';
 import { userInfoApi } from '../../services/userApi';
 import { WechatEmailBindModal } from './WechatEmailBindModal';
 
-/**
- * Global safety net for accounts that logged in with WeChat before binding a
- * real email. The backend also blocks protected APIs; this gate makes direct
- * navigation and background 20022 responses visible and actionable.
- */
+/** Global WeChat gate and the explicit bind-email link from a rejected chat. */
 export const WechatEmailBindGate: React.FC = () => {
   const location = useLocation();
   const [required, setRequired] = useState(false);
+  const [chatRequired, setChatRequired] = useState(false);
+  const chatLink = location.pathname === '/user-center' && new URLSearchParams(location.search).get('action') === 'bind_email';
 
   useEffect(() => {
-    if (location.pathname === '/login') return undefined;
-    if (!getCookie('xuserid') || !getCookie('xtoken')) return undefined;
+    if (location.pathname === '/login' || location.pathname === '/jumpns') return undefined;
+    const loginTarget = `/login?fromurl=${encodeURIComponent(location.pathname + location.search)}`;
+    if (!getCookie('xuserid') || !getCookie('xtoken')) {
+      if (chatLink) window.location.replace(loginTarget);
+      return undefined;
+    }
+    const onAuthFailure = () => window.location.replace(loginTarget);
+    if (chatLink) window.addEventListener('authFailure', onAuthFailure);
     let cancelled = false;
     void userInfoApi.getUserInfo().then((response) => {
-      if (!cancelled && response.code === 20000 && response.data?.email_bind_required) {
-        setRequired(true);
+      if (!cancelled && response.code === 20000) {
+        setRequired(Boolean(response.data?.email_bind_required));
+        setChatRequired(Boolean(chatLink && response.data?.chat_email_bind_required));
       }
     }).catch(() => undefined);
     return () => {
       cancelled = true;
+      if (chatLink) window.removeEventListener('authFailure', onAuthFailure);
     };
-  }, [location.pathname]);
+  }, [chatLink, location.pathname, location.search]);
 
   useEffect(() => {
     const handler = () => setRequired(true);
@@ -35,11 +41,21 @@ export const WechatEmailBindGate: React.FC = () => {
 
   return (
     <WechatEmailBindModal
-      isOpen={required}
+      isOpen={required || (chatLink && chatRequired)}
       onSuccess={() => {
         setRequired(false);
-        window.location.reload();
+        setChatRequired(false);
+        if (chatLink) {
+          const referrer = document.referrer ? new URL(document.referrer) : null;
+          const path = referrer?.origin === window.location.origin ? referrer.pathname : '';
+          window.location.replace(/^\/c\/[\w-]+\/?$/.test(path) ? path : '/jumpns');
+        } else {
+          window.location.reload();
+        }
       }}
+      onCancel={chatLink && !required ? () => {
+        window.location.replace('/user-center');
+      } : undefined}
       onUseEmailLogin={() => {
         clearAuthCookies();
         window.location.href = '/login';

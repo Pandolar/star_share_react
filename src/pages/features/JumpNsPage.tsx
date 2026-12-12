@@ -73,6 +73,10 @@ const JumpNsPage: React.FC = () => {
 
         // 6. 校验成功：code 为 20000
         if (data && data.code === 20000) {
+          if (data.data?.email_bind_required || data.data?.chat_email_bind_required) {
+            window.location.replace('/user-center?action=bind_email');
+            return;
+          }
           // 记录本次校验时间（有效期 1 天）
           setCookie('lastCheckTime', String(Date.now()), { days: 1 });
 

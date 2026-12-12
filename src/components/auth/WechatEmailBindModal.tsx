@@ -37,6 +37,7 @@ interface WechatEmailBindModalProps {
   isOpen: boolean;
   onSuccess: () => void;
   onUseEmailLogin?: () => void;
+  onCancel?: () => void;
 }
 
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
@@ -56,6 +57,7 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
   isOpen,
   onSuccess,
   onUseEmailLogin,
+  onCancel,
 }) => {
   const [email, setEmail] = useState('');
   const [emailCode, setEmailCode] = useState('');
@@ -209,7 +211,7 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
             <span>绑定安全邮箱</span>
           </div>
           <p className="text-sm font-normal text-default-500">
-            绑定后才能继续使用账号。邮箱将作为登录凭据，请填写可正常收信的地址。
+            {onCancel ? '绑定邮箱后才能继续提问。请填写可正常收信的地址。' : '绑定后才能继续使用账号。邮箱将作为登录凭据，请填写可正常收信的地址。'}
           </p>
         </ModalHeader>
         <ModalBody>
@@ -393,6 +395,7 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
           </div>
         </ModalBody>
         <ModalFooter className="flex-col items-stretch gap-2 sm:flex-row">
+          {onCancel && <Button variant="light" isDisabled={binding} onPress={onCancel}>暂不绑定</Button>}
           {blocked && onUseEmailLogin && (
             <Button variant="flat" color="primary" onPress={onUseEmailLogin}>
               改用邮箱账号登录
