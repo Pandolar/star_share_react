@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, Button, Divider, Input, NumberInput, Select, SelectItem, Textarea } from '@heroui/react';
 import { Plus, Trash2, Zap } from 'lucide-react';
+import { showToast } from '../../components/Toast';
 
 interface ModelGroup { name: string; models: string[] }
 interface LevelRule { group_limits: Record<string, string>; model_limits: Record<string, string>; default: string }
 interface LimitConfig { version: 2; model_costs: Record<string, number>; model_groups: Record<string, ModelGroup>; rules: Record<string, LevelRule>; messages: Record<string, string> }
-interface Props { value: string; onChange: (value: string) => void; disabled?: boolean; legacyType?: string; packageLevels?: string[] }
+interface Props { value: string; onChange: (value: string) => void; onDraftChange: (dirty: boolean) => void; disabled?: boolean; legacyType?: string; packageLevels?: string[] }
 interface LimitParts { count: number; duration: number; unit: string; mode: 'fixed' | 'sliding' }
 
 const FALLBACK: LimitConfig = { version: 2, model_costs: {}, model_groups: {}, rules: { default: { group_limits: {}, model_limits: {}, default: '0/1min|fixed' } }, messages: {} };
@@ -54,6 +55,40 @@ const normalizeConfig = (value: string, legacyType: string) => {
   } catch { return { config: FALLBACK, legacy: false, error: '现有计费限速规则不是合法JSON，请重新保存。' }; }
 };
 
+// Keep separators, blank lines and partial IDs intact while typing. Only rebuild
+// the rule tree once the field is committed, not on each keystroke.
+const ModelField: React.FC<{
+  value: string;
+  multiline?: boolean;
+  disabled?: boolean;
+  onCommit: (text: string) => void;
+  onDraftChange: (dirty: boolean) => void;
+  existingIds?: Record<string, number>;
+}> = ({ value, multiline, disabled, onCommit, onDraftChange, existingIds }) => {
+  const [draft, setDraft] = useState<string | null>(null);
+  const text = draft ?? value;
+  const id = text.trim();
+  const error = existingIds && (!id ? '模型 ID 不能为空' : id !== value && Object.prototype.hasOwnProperty.call(existingIds, id) ? '该模型 ID 已存在' : '');
+  const props = {
+    value: text,
+    isDisabled: disabled,
+    onValueChange: (next: string) => {
+      setDraft(next);
+      if ((text !== value) !== (next !== value)) onDraftChange(next !== value);
+    },
+    onBlur: () => {
+      if (draft === null) return;
+      setDraft(null);
+      onDraftChange(false);
+      if (error) showToast(`${error}，已保留原模型 ID`, 'warning');
+      else if (text !== value) onCommit(multiline ? text : id);
+    },
+  };
+  return multiline
+    ? <Textarea {...props} label="组内模型" minRows={3} />
+    : <Input {...props} label="模型ID" isInvalid={Boolean(error)} errorMessage={error} />;
+};
+
 const LimitValueEditor: React.FC<{ label: string; value: string; onChange: (value: string) => void; disabled?: boolean }> = ({ label, value, onChange, disabled }) => {
   const parts = parseLimit(value);
   const update = (patch: Partial<LimitParts>) => onChange(formatLimit({ ...parts, ...patch }));
@@ -65,7 +100,7 @@ const LimitValueEditor: React.FC<{ label: string; value: string; onChange: (valu
   </div>;
 };
 
-export const BillRuleConfigEditor: React.FC<Props> = ({ value, onChange, disabled, legacyType = 'fixed', packageLevels = [] }) => {
+export const BillRuleConfigEditor: React.FC<Props> = ({ value, onChange, onDraftChange, disabled, legacyType = 'fixed', packageLevels = [] }) => {
   const [newLevel, setNewLevel] = useState('');
   const parsed = useMemo(() => normalizeConfig(value, legacyType), [value, legacyType]);
   const config = parsed.config;
@@ -76,9 +111,9 @@ export const BillRuleConfigEditor: React.FC<Props> = ({ value, onChange, disable
     for (const char of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') if (!(char in config.model_groups)) return char;
     let index = 1; while (`group_${index}` in config.model_groups) index += 1; return `group_${index}`;
   };
-  const renameRecordKey = <T,>(record: Record<string, T>, oldKey: string, newKey: string): Record<string, T> => {
-    const normalized = newKey.trim(); if (!normalized || (normalized !== oldKey && normalized in record)) return record;
-    return Object.fromEntries(Object.entries(record).map(([key, item]) => [key === oldKey ? normalized : key, item]));
+  const renameModel = (model: string, next: string) => {
+    if (model === next) return;
+    emit({ model_costs: Object.fromEntries(Object.entries(config.model_costs).map(([key, cost]) => [key === model ? next : key, cost])) });
   };
   const addLevel = () => {
     const level = newLevel.trim(); if (!level || level in config.rules) return;
@@ -91,13 +126,40 @@ export const BillRuleConfigEditor: React.FC<Props> = ({ value, onChange, disable
     <Alert color="primary" variant="flat" title="规则优先级" description="单模型限额优先于模型分组限额；两者都未命中时使用套餐等级的默认限额。模型权重表示一次请求消耗多少次配额。修改配置后先保存，再点击刷新限速器使运行中的服务重新加载。" startContent={<Zap className="h-5 w-5" />} />
 
     <section className="space-y-3"><div className="flex items-center justify-between"><div><h4 className="font-medium">模型消耗权重</h4><p className="text-xs text-default-500">未单独列出的模型每次请求消耗1次</p></div><Button size="sm" variant="flat" startContent={<Plus className="h-4 w-4" />} onPress={() => { let key = 'new-model'; let i = 2; while (key in config.model_costs) key = `new-model-${i++}`; emit({ model_costs: { ...config.model_costs, [key]: 2 } }); }} isDisabled={disabled}>新增模型</Button></div>
-      {Object.entries(config.model_costs).map(([model, cost], index) => <div key={index} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_10rem_auto]"><Input label="模型ID" value={model} onValueChange={(next) => emit({ model_costs: renameRecordKey(config.model_costs, model, next) })} isDisabled={disabled} /><NumberInput label="每次消耗" value={Number(cost)} onValueChange={(nextCost) => emit({ model_costs: { ...config.model_costs, [model]: Math.max(1, Math.trunc(nextCost || 1)) } })} minValue={1} step={1} isDisabled={disabled} /><Button isIconOnly color="danger" variant="light" aria-label={`删除模型${model}的消耗权重`} onPress={() => { const next = { ...config.model_costs }; delete next[model]; emit({ model_costs: next }); }} isDisabled={disabled}><Trash2 className="h-4 w-4" /></Button></div>)}
+      {Object.entries(config.model_costs).map(([model, cost], index) => (
+        <div key={index} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_10rem_auto]">
+          <ModelField value={model} existingIds={config.model_costs} onDraftChange={onDraftChange} onCommit={(next) => renameModel(model, next)} disabled={disabled} />
+          <NumberInput label="每次消耗" value={Number(cost)} onValueChange={(nextCost) => emit({ model_costs: { ...config.model_costs, [model]: Math.max(1, Math.trunc(nextCost || 1)) } })} minValue={1} step={1} isDisabled={disabled} />
+          <Button isIconOnly color="danger" variant="light" aria-label={`删除模型${model}的消耗权重`} onPress={() => { const next = { ...config.model_costs }; delete next[model]; emit({ model_costs: next }); }} isDisabled={disabled}><Trash2 className="h-4 w-4" /></Button>
+        </div>
+      ))}
       {Object.keys(config.model_costs).length === 0 && <p className="rounded-lg border border-dashed border-divider p-3 text-center text-sm text-default-500">所有模型当前都按每次1次配额计算</p>}
     </section>
 
     <Divider />
-    <section className="space-y-3"><div className="flex items-center justify-between"><div><h4 className="font-medium">模型分组</h4><p className="text-xs text-default-500">组内模型共享同一个计数器；每行填写一个模型ID，__default__ 表示未归组模型</p></div><Button size="sm" variant="flat" startContent={<Plus className="h-4 w-4" />} onPress={() => { const key = nextGroupKey(); updateGroups({ ...config.model_groups, [key]: { name: `模型分组 ${key}`, models: [] } }); }} isDisabled={disabled}>新增分组</Button></div>
-      {Object.entries(config.model_groups).map(([key, group]) => <div key={key} className="space-y-3 rounded-lg border border-divider p-3"><div className="grid gap-2 sm:grid-cols-[8rem_minmax(0,1fr)_auto]"><Input label="分组标识" value={key} isReadOnly description="供套餐规则引用" /><Input label="显示名称" value={group.name} onValueChange={(name) => updateGroups({ ...config.model_groups, [key]: { ...group, name } })} isDisabled={disabled} /><Button isIconOnly color="danger" variant="light" aria-label={`删除模型分组${key}`} onPress={() => { const nextGroups = { ...config.model_groups }; delete nextGroups[key]; const nextRules = Object.fromEntries(Object.entries(config.rules).map(([level, rule]) => { const limits = { ...rule.group_limits }; delete limits[key]; return [level, { ...rule, group_limits: limits }]; })); emit({ model_groups: nextGroups, rules: nextRules }); }} isDisabled={disabled}><Trash2 className="h-4 w-4" /></Button></div><Textarea label="组内模型" value={(group.models || []).join('\n')} onValueChange={(text) => updateGroups({ ...config.model_groups, [key]: { ...group, models: text.split(/[\n,，]+/).map((item) => item.trim()).filter(Boolean) } })} minRows={3} isDisabled={disabled} /></div>)}
+    <section className="space-y-3"><div className="flex items-center justify-between"><div><h4 className="font-medium">模型分组</h4><p className="text-xs text-default-500">组内模型共享同一个计数器；模型 ID 可用换行或中英文逗号分隔，__default__ 表示未归组模型</p></div><Button size="sm" variant="flat" startContent={<Plus className="h-4 w-4" />} onPress={() => { const key = nextGroupKey(); updateGroups({ ...config.model_groups, [key]: { name: `模型分组 ${key}`, models: [] } }); }} isDisabled={disabled}>新增分组</Button></div>
+      {Object.entries(config.model_groups).map(([key, group]) => (
+        <div key={key} className="space-y-3 rounded-lg border border-divider p-3">
+          <div className="grid gap-2 sm:grid-cols-[8rem_minmax(0,1fr)_auto]">
+            <Input label="分组标识" value={key} isReadOnly description="供套餐规则引用" />
+            <Input label="显示名称" value={group.name} onValueChange={(name) => updateGroups({ ...config.model_groups, [key]: { ...group, name } })} isDisabled={disabled} />
+            <Button isIconOnly color="danger" variant="light" aria-label={`删除模型分组${key}`} onPress={() => {
+              const nextGroups = { ...config.model_groups };
+              delete nextGroups[key];
+              const nextRules = Object.fromEntries(Object.entries(config.rules).map(([level, rule]) => {
+                const limits = { ...rule.group_limits };
+                delete limits[key];
+                return [level, { ...rule, group_limits: limits }];
+              }));
+              emit({ model_groups: nextGroups, rules: nextRules });
+            }} isDisabled={disabled}><Trash2 className="h-4 w-4" /></Button>
+          </div>
+          <ModelField multiline value={(group.models || []).join('\n')} disabled={disabled} onDraftChange={onDraftChange} onCommit={(text) => {
+            const models = text.split(/[\n,，]+/).map(item => item.trim()).filter(Boolean);
+            updateGroups({ ...config.model_groups, [key]: { ...group, models } });
+          }} />
+        </div>
+      ))}
       {Object.keys(config.model_groups).length === 0 && <p className="rounded-lg border border-dashed border-divider p-3 text-center text-sm text-default-500">当前未配置共享计数器的模型分组</p>}
     </section>
 

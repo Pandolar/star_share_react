@@ -46,6 +46,7 @@ import {
     Gift,
 } from 'lucide-react';
 import dayjs from 'dayjs';
+import { useSearchParams } from 'react-router-dom';
 import adminApiService from '../../services/adminApi';
 import { User, CreateUserRequest, UpdateUserRequest, UserQueryParams, UserPackage, Order } from '../../types/admin';
 import { showToast } from '../../components/Toast';
@@ -71,8 +72,10 @@ const UsersManagePage: React.FC = () => {
     // 状态管理
     const [users, setUsers] = useState<User[]>([]);
     const [loading, setLoading] = useState(false);
-    const [searchInput, setSearchInput] = useState('');
-    const [searchQuery, setSearchQuery] = useState('');
+    const [urlParams, setUrlParams] = useSearchParams();
+    const email = urlParams.get('email')?.trim() || '';
+    const [searchInput, setSearchInput] = useState(email);
+    const [searchQuery, setSearchQuery] = useState(email);
     const [statusFilter, setStatusFilter] = useState<string>('all');
     const [exactDraft, setExactDraft] = useState<Record<string, string>>({});
     const [exactFilters, setExactFilters] = useState<Record<string, string>>({});
@@ -127,7 +130,9 @@ const UsersManagePage: React.FC = () => {
                 page_size: pageSize,
             };
 
-            if (searchQuery.trim()) {
+            if (email && searchQuery === email) {
+                params.email = email;
+            } else if (searchQuery.trim()) {
                 params.querystring = searchQuery.trim();
             }
 
@@ -163,7 +168,7 @@ const UsersManagePage: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    }, [currentPage, exactFilters, searchQuery, statusFilter, pageSize]);
+    }, [currentPage, exactFilters, email, searchQuery, statusFilter, pageSize]);
 
     // 初始化和依赖更新
     useEffect(() => {
@@ -242,12 +247,14 @@ const UsersManagePage: React.FC = () => {
             fetchUsers();
             return;
         }
+        if (email && nextQuery !== email) setUrlParams({}, { replace: true });
         setCurrentPage(1);
         setSearchQuery(nextQuery);
     };
 
     // 处理重置
     const handleReset = () => {
+        if (email) setUrlParams({}, { replace: true });
         setSearchInput('');
         setSearchQuery('');
         setStatusFilter('all');
@@ -632,7 +639,11 @@ const UsersManagePage: React.FC = () => {
                             ]}
                             values={exactDraft}
                             onChange={(key, value) => setExactDraft((current) => ({ ...current, [key]: value }))}
-                            onApply={() => { setExactFilters({ ...exactDraft }); setCurrentPage(1); }}
+                            onApply={() => {
+                                if (email) { setUrlParams({}, { replace: true }); setSearchInput(''); setSearchQuery(''); }
+                                setExactFilters({ ...exactDraft });
+                                setCurrentPage(1);
+                            }}
                             onClear={() => { setExactDraft({}); setExactFilters({}); setCurrentPage(1); }}
                         />
                         <div className="flex gap-2">

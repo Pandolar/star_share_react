@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, Card, CardBody, Chip, Divider, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Spinner } from '@heroui/react';
+import { Button, Card, CardBody, Chip, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Spinner } from '@heroui/react';
 import { motion } from 'framer-motion';
 import {
   Copy,
@@ -252,10 +252,16 @@ export const InviteTab: React.FC = () => {
 
   const inviteLink = overview?.invite_link || '';
   const inviterCode = overview?.inviter_code || '';
-  const rewardModeText = overview?.reward_policy_summary?.reward_mode === 'cash' ? '返现' : '返时长';
-  const rewardRatioPercent = overview?.reward_policy_summary?.reward_ratio_percent ?? 0;
-  const inviteeRewardRatioPercent = overview?.reward_policy_summary?.invitee_reward_ratio_percent ?? 5;
-  const hasPackageSpecificRules = Boolean(overview?.reward_policy_summary?.has_package_specific_rules);
+  const policy = overview?.reward_policy_summary;
+  const campaign = cashbackActiveForUser ? cashbackReward : null;
+  const cashReward = cashbackActiveForUser || policy?.reward_mode === 'cash';
+  const inviterPercent = cashbackActiveForUser ? campaign?.cashback_rate_percent : policy?.reward_ratio_percent;
+  const friendPercent = cashbackActiveForUser
+    ? (campaign?.invitee_reward_enabled ? campaign.invitee_duration_ratio_percent : 0)
+    : policy?.invitee_reward_ratio_percent;
+  const packageOverrides = (campaign ?? policy)?.has_package_specific_rules;
+  const cashbackUsed = (cashbackSummary?.purchase_consumed_amount ?? 0) + (cashbackSummary?.withdraw_done_amount ?? 0);
+  const cashbackTotal = cashbackAvailable + (cashbackSummary?.reserved_amount ?? 0) + cashbackUsed;
   const inviteEligible = Boolean(overview?.invite_eligible);
   const historyPackageValue = overview?.history_package_value ?? 0;
   const minHistoryPackageValue = overview?.min_history_package_value ?? 45;
@@ -284,8 +290,8 @@ export const InviteTab: React.FC = () => {
   );
 
   const cashbackCard = rewardsEnabled && cashbackOverview?.config_enabled ? (
-    <Card className={activeCashbackCampaign ? "border border-success/20" : "rounded-none shadow-none"}>
-      <CardBody className="p-6 space-y-5">
+    <Card className="rounded-none shadow-none">
+      <CardBody className="space-y-4 p-4 sm:p-6">
         {activeCashbackCampaign ? <>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
@@ -300,7 +306,7 @@ export const InviteTab: React.FC = () => {
           ) : (
             <div className="rounded-xl bg-warning/10 border border-warning/20 p-4 text-sm text-default-700 space-y-3"><div className="font-medium text-default-900">{activeCashbackCampaign.auto_enroll_eligible ? '本期活动已自动开放，达到资格后立即生效' : '达到资格后可手动开启本期返现'}</div><div>账号注册：{cashbackEligibility?.account_age_days ?? 0} / {cashbackEligibility?.account_age_required ?? 0} 天</div><div>累计实付：¥{(cashbackEligibility?.cash_paid_amount ?? 0).toFixed(2)} / ¥{(cashbackEligibility?.cash_paid_required ?? 0).toFixed(2)}，或累计套餐：{cashbackEligibility?.package_duration_days ?? 0} / {cashbackEligibility?.package_duration_required ?? 0} 天</div>{cashbackEligibility?.eligible && !activeCashbackCampaign.auto_enroll_eligible && <Button color="success" isLoading={activatingCashback} onPress={activateCashback}>开启本期返现</Button>}</div>
           )}
-          {cashbackReward && (
+          {!cashbackActiveForUser && !cashbackOptedOut && cashbackReward && (
             <div className="flex flex-col gap-2 rounded-xl border border-default-200 p-4 text-sm text-default-600 sm:flex-row sm:items-center sm:gap-8">
               <div>邀请人返现比例：<span className="font-semibold text-default-900">{cashbackReward.cashback_rate_percent}%</span></div>
               <div>新用户加赠时长：{cashbackReward.invitee_reward_enabled ? <>套餐时长的 <span className="font-semibold text-default-900">{cashbackReward.invitee_duration_ratio_percent}%</span></> : '本期未开启'}</div>
@@ -309,11 +315,10 @@ export const InviteTab: React.FC = () => {
           )}
           {cashbackActiveForUser && <div className="flex flex-wrap gap-2"><Button variant="flat" color="primary" startContent={<Copy className="w-4 h-4" />} onPress={() => copyText(cashbackOverview.share_copy, '活动分享文案已复制')}>复制活动分享文案</Button><Button variant="light" color="warning" onPress={() => setOptOutConfirmOpen(true)}>关闭本期返现，改为返时长</Button></div>}
         </> : <div className="rounded-xl bg-default-100 p-4 text-sm text-default-600">当前暂无进行中的返现活动，已获得的返利保留在账户中。</div>}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-          <div className="rounded-xl bg-default-50 p-4"><div className="text-sm text-default-500">累计返利</div><div className="mt-1 text-xl font-bold">¥{((cashbackSummary?.available_amount ?? 0) + (cashbackSummary?.reserved_amount ?? 0) + (cashbackSummary?.purchase_consumed_amount ?? 0) + (cashbackSummary?.withdraw_done_amount ?? 0)).toFixed(2)}</div></div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="rounded-xl bg-default-50 p-4"><div className="text-sm text-default-500">可用返利</div><div className="mt-1 text-xl font-bold">¥{cashbackAvailable.toFixed(2)}</div><div className="mt-1 text-xs text-default-400">{cashbackOverview.purchase_credit?.enabled ? '可用于个人套餐抵扣' : cashbackWithdrawal?.enabled ? '可申请提现' : '余额保留，抵扣及提现暂未开放'}</div></div>
           <div className="rounded-xl bg-default-50 p-4"><div className="text-sm text-default-500">冻结中</div><div className="mt-1 text-xl font-bold">¥{(cashbackSummary?.reserved_amount ?? 0).toFixed(2)}</div><div className="mt-1 text-xs text-default-400">提现处理中 ¥{(cashbackSummary?.withdraw_pending_amount ?? 0).toFixed(2)}</div></div>
-          <div className="rounded-xl bg-default-50 p-4"><div className="text-sm text-default-500">已使用</div><div className="mt-1 text-xl font-bold">¥{((cashbackSummary?.purchase_consumed_amount ?? 0) + (cashbackSummary?.withdraw_done_amount ?? 0)).toFixed(2)}</div></div>
+          <div className="rounded-xl bg-default-50 p-4"><div className="text-sm text-default-500">已使用</div><div className="mt-1 text-xl font-bold">¥{cashbackUsed.toFixed(2)}</div></div>
         </div>
         <div className="flex flex-col gap-3 rounded-xl border border-default-200 p-4 sm:flex-row sm:items-center sm:justify-between"><div className="text-sm text-default-600"><div className="font-medium text-default-900">返现提现</div><div className="mt-1">{cashbackWithdrawal?.notice || '请先在个人中心填写支付宝收款信息。'} 最低提现 ¥{(cashbackWithdrawal?.min_amount ?? 0).toFixed(2)}。</div></div><div className="flex gap-2 shrink-0"><Button variant="flat" onPress={() => navigate('/user-center?tab=profile', { state: { openEdit: 'payment_info' } })}>设置收款信息</Button><Button color="success" isDisabled={!canWithdraw} onPress={withdrawCashback}>申请提现</Button></div></div>
         {cashbackHistory && (activeCashbackCampaign ? (
@@ -340,7 +345,7 @@ export const InviteTab: React.FC = () => {
           </div>
           <div>
             <h1 className="text-2xl font-bold text-default-900">邀请好友</h1>
-            <p className="text-sm text-default-500 mt-1">{rewardsEnabled ? '复制本站邀请链接，符合条件的订单将按已公布规则产生奖励。' : '可分享本站邀请链接；本站当前不发放邀请奖励。'}</p>
+            <p className="mt-1 text-sm text-default-500">分享专属链接，好友注册时会自动带上您的邀请码。</p>
           </div>
         </div>
         <Button
@@ -354,18 +359,44 @@ export const InviteTab: React.FC = () => {
         </Button>
       </div>
 
-      {activeCashbackCampaign && cashbackCard}
-
-      {!cashbackActiveForUser && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Card><CardBody className="p-5"><div className="flex items-center gap-3"><Users className="w-5 h-5 text-primary" /><div><div className="text-sm text-default-500">邀请人数</div><div className="text-2xl font-bold text-default-900">{overview?.invitees_count ?? 0}</div></div></div></CardBody></Card>
-          <Card><CardBody className="p-5"><div className="flex items-center gap-3"><Sparkles className="w-5 h-5 text-success" /><div><div className="text-sm text-default-500">奖励订单数</div><div className="text-2xl font-bold text-default-900">{overview?.granted_orders_count ?? 0}</div></div></div></CardBody></Card>
-          <Card><CardBody className="p-5"><div className="flex items-center gap-3"><Calendar className="w-5 h-5 text-warning" /><div><div className="text-sm text-default-500">累计返时长</div><div className="text-2xl font-bold text-default-900">{overview?.total_duration_days ?? 0} 天</div></div></div></CardBody></Card>
-        </div>
-      )}
+      <Card>
+        <CardBody className="gap-4 p-4 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 font-semibold text-default-900"><Info className="h-4 w-4 text-primary" />邀请说明</h2>
+            {rewardsEnabled && <Chip size="sm" variant="flat" color={cashbackActiveForUser ? 'success' : 'primary'}>
+              {cashbackActiveForUser ? '本期返现已生效' : '普通邀请奖励'}
+            </Chip>}
+          </div>
+          <div className="space-y-1 text-sm leading-6 text-default-600">
+            <p>{rewardsEnabled ? '好友通过您的邀请注册并购买符合条件的套餐后，系统会自动结算奖励。' : '本站当前不发放邀请奖励，您仍可邀请好友注册。'}</p>
+            <p className="font-medium text-warning-700">新用户的邀请码仅能在注册时填写，无法后补。</p>
+          </div>
+          {rewardsEnabled && <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:p-5">
+                <h3 className="flex items-center gap-2 text-sm font-medium text-default-800"><Gift className="h-4 w-4 text-primary" />我可以获得</h3>
+                <p className="my-2 text-xl font-semibold text-primary">
+                  {inviterPercent ? <><strong className="text-3xl tabular-nums">{inviterPercent}%</strong> {cashReward ? '返现' : '返时长'}</> : packageOverrides ? '按套餐规则奖励' : '暂无邀请奖励'}
+                </p>
+                <p className="text-sm leading-6 text-default-600">{!inviterPercent && !packageOverrides ? '当前规则不向邀请人发放奖励。' : cashReward ? '按好友符合条件的订单金额计算，返现计入您的返利账户。' : '按好友购买的套餐时长计算，奖励等级不超过您和好友双方可享受的等级。'}</p>
+              </div>
+              <div className="rounded-2xl border border-success/20 bg-success/5 p-4 sm:p-5">
+                <h3 className="flex items-center gap-2 text-sm font-medium text-default-800"><Sparkles className="h-4 w-4 text-success" />好友可以获得</h3>
+                <p className="my-2 text-xl font-semibold text-success-700">
+                  {friendPercent ? <><strong className="text-3xl tabular-nums">{friendPercent}%</strong> 额外时长</> : '暂无额外时长'}
+                </p>
+                <p className="text-sm leading-6 text-default-600">{friendPercent ? '按所购套餐的时长加赠，好友无需手动领取。' : '好友可正常使用所购套餐，本期不额外加赠时长。'}</p>
+              </div>
+            </div>
+            <p className="text-xs leading-5 text-default-500">
+              {packageOverrides && '部分套餐有专属奖励比例。'}奖励以订单所属站点和下单时的规则为准，代理站 CDK 兑换不产生现金佣金。
+            </p>
+          </>}
+        </CardBody>
+      </Card>
 
       <Card>
-        <CardBody className="p-6 space-y-5">
+        <CardBody className="gap-4 p-4 sm:p-6">
           <div className="flex items-center gap-2 text-default-800 font-semibold">
             <LinkIcon className="w-4 h-4 text-primary" />
             分享给好友
@@ -378,77 +409,48 @@ export const InviteTab: React.FC = () => {
               <div>当前历史套餐价值：<span className="font-medium text-default-900">{historyPackageValue}</span> 元 / <span className="font-medium text-default-900">{minHistoryPackageValue}</span> 元</div>
             </div>
           ) : (
-            <>
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-                <div className="flex-1">
-                  <Input
-                    label="邀请链接"
-                    value={inviteLink}
-                    isReadOnly
-                    description="推荐直接分享注册链接，好友打开后会自动带上您的邀请码。"
-                  />
-                </div>
-                <div className="flex items-center h-14 shrink-0">
-                  <Button
-                    color="primary"
-                    variant="solid"
-                    className="h-10 min-w-[112px]"
-                    onPress={() => copyText(inviteLink, '邀请链接已复制')}
-                    startContent={<Copy className="w-4 h-4" />}
-                  >
-                    复制链接
+            <div className="grid gap-3">
+              {[
+                { label: '邀请链接', value: inviteLink, action: '复制链接' },
+                { label: '邀请码', value: inviterCode, action: '复制邀请码' },
+              ].map(({ label, value, action }) => (
+                <div key={label} className="flex items-center gap-2 sm:gap-4">
+                  <Input className="min-w-0 flex-1" label={label} value={value} isReadOnly />
+                  <Button color="primary" variant={value === inviteLink ? 'solid' : 'flat'} className="w-28 shrink-0" onPress={() => copyText(value, `${label}已复制`)} startContent={<Copy className="h-4 w-4" />}>
+                    {action}
                   </Button>
                 </div>
-              </div>
-
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-                <div className="flex-1">
-                  <Input
-                    label="邀请码"
-                    value={inviterCode}
-                    isReadOnly
-                    description="也可以单独复制邀请码，好友注册时展开邀请码输入框填写即可。"
-                  />
-                </div>
-                <div className="flex items-center h-14 shrink-0">
-                  <Button
-                    color="primary"
-                    variant="solid"
-                    className="h-10 min-w-[112px]"
-                    onPress={() => copyText(inviterCode, '邀请码已复制')}
-                    startContent={<Copy className="w-4 h-4" />}
-                  >
-                    复制邀请码
-                  </Button>
-                </div>
-              </div>
-            </>
-          )}
-
-          {rewardsEnabled && !cashbackActiveForUser && <>
-            <Divider />
-            <div className="rounded-xl bg-primary/5 border border-primary/10 p-4 text-sm text-default-700 leading-7 space-y-2">
-              <div className="flex items-center gap-2 font-semibold text-default-900 mb-2"><Info className="w-4 h-4 text-primary" />邀请说明</div>
-              <div>1. 历史套餐价值满 <span className="font-medium text-default-900">{minHistoryPackageValue} 元</span> 后，可通过专属链接或邀请码邀请好友。</div>
-              <div>2. 当前默认邀请奖励类型：<span className="font-medium text-default-900">{rewardModeText}</span>，邀请人奖励比例约为 <span className="font-medium text-default-900">{rewardRatioPercent}%</span>，被邀请人默认加赠 <span className="font-medium text-default-900">{inviteeRewardRatioPercent}%</span> 时长。</div>
-              <div>3. 返时长奖励按您当前可享受的最高套餐等级计算，且不会超过被邀请人本次实际订阅等级。</div>
-              <div>4. 好友支付后，系统按订单所属站点及下单时冻结的规则结算；代理站 CDK 兑换不产生现金佣金。</div>
-              {hasPackageSpecificRules && <div className="text-xs text-primary-700 bg-primary/8 rounded-lg px-3 py-2">您当前存在套餐级单独邀请规则，不同套餐的实际奖励比例可能不同。</div>}
+              ))}
             </div>
-          </>}
+          )}
         </CardBody>
       </Card>
 
-      {!activeCashbackCampaign && cashbackCard && (
-        <details className="overflow-hidden rounded-xl border border-default-200 bg-content1">
+      {rewardsEnabled && cashbackOverview && (
+        <details key={activeCashbackCampaign?.id || 'history'} open={Boolean(activeCashbackCampaign) && !cashbackOptedOut} className="overflow-hidden rounded-xl border border-default-200 bg-content1">
           <summary className="cursor-pointer px-5 py-4 text-sm font-medium text-default-700">
-            {historicalCampaigns.length ? '邀请返现（已结束）' : '邀请返利账户'}
+            邀请返现活动 · {activeCashbackCampaign ? cashbackOptedOut ? '已退出本期' : cashbackActiveForUser ? '已参加' : '进行中' : historicalCampaigns.length ? `已结束 ${historicalCampaigns.length} 场` : '暂无活动'}
+            <span className="ml-3 inline-block text-xs text-default-500">可用返利 ¥{cashbackAvailable.toFixed(2)}</span>
           </summary>
-          {cashbackCard}
+          {cashbackCard || <p className="px-5 pb-4 text-sm text-default-500">当前暂无进行中的返现活动。</p>}
         </details>
       )}
 
-      <FeedbackPanel />
+      <div className={`grid grid-cols-2 gap-3 ${cashbackSummary ? 'lg:grid-cols-4' : 'sm:grid-cols-3'}`}>
+        {[
+          { label: '邀请人数', value: overview?.invitees_count ?? 0, icon: Users, color: 'text-primary' },
+          { label: '奖励订单数', value: overview?.granted_orders_count ?? 0, icon: Sparkles, color: 'text-success' },
+          { label: '累计返时长', value: `${overview?.total_duration_days ?? 0} 天`, icon: Calendar, color: 'text-warning' },
+          ...(cashbackSummary ? [{ label: '累计返现', value: `¥${cashbackTotal.toFixed(2)}`, icon: Wallet, color: 'text-success' }] : []),
+        ].map(({ label, value, icon: Icon, color }) => (
+          <Card key={label}>
+            <CardBody className="gap-2 p-4 sm:p-5">
+              <div className="flex items-center gap-2 text-sm text-default-500"><Icon className={`h-4 w-4 ${color}`} />{label}</div>
+              <div className="text-xl font-bold tabular-nums text-default-900 sm:text-2xl">{value}</div>
+            </CardBody>
+          </Card>
+        ))}
+      </div>
       <Card>
         <CardBody className="p-6 space-y-4">
           <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -465,7 +467,7 @@ export const InviteTab: React.FC = () => {
           </div>
 
           {filteredInvitees.length === 0 ? (
-            <div className="py-12 text-center text-default-500 text-sm">暂无邀请记录，快去复制邀请链接分享给好友吧。</div>
+            <div className="py-12 text-center text-default-500 text-sm">{searchTerm.trim() ? '没有匹配的好友或套餐。' : inviteEligible ? '暂无邀请记录，快去复制邀请链接分享给好友吧。' : '暂无邀请记录。'}</div>
           ) : (
             <div className="space-y-4">
               {filteredInvitees.map((invitee) => {
@@ -520,6 +522,7 @@ export const InviteTab: React.FC = () => {
           )}
         </CardBody>
       </Card>
+      <FeedbackPanel />
       <Modal isOpen={optOutConfirmOpen} onClose={() => setOptOutConfirmOpen(false)} placement="center">
         <ModalContent>
           <ModalHeader>关闭本期返现活动？</ModalHeader>

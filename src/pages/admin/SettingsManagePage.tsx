@@ -88,6 +88,7 @@ const SettingsManagePage: React.FC = () => {
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [configValues, setConfigValues] = useState<Record<string, string>>({});
+    const [billRuleDraft, setBillRuleDraft] = useState(false);
     const [rawJsonConfigKeys, setRawJsonConfigKeys] = useState<Set<string>>(() => new Set());
     const [reloadingLimit, setReloadingLimit] = useState(false);
     const [selectedGroup, setSelectedGroup] = useState<string>('');
@@ -306,7 +307,7 @@ const SettingsManagePage: React.FC = () => {
     // 渲染配置输入组件
     const renderConfigInput = (config: SystemConfig) => {
         const value = configValues[config.key] || '';
-        const isChanged = value !== config.value;
+        const isChanged = value !== config.value || (config.key === 'BILL_RULE' && billRuleDraft);
         const isJson = config.type === 'json';
         const supportsModeSwitch = isJson && Boolean(VISUAL_CONFIG_KEYS[config.key]);
         const showRawJson = supportsModeSwitch && rawJsonConfigKeys.has(config.key);
@@ -460,7 +461,7 @@ const SettingsManagePage: React.FC = () => {
                 ) : config.key === 'PAYMENT_METHODS_CONFIG' ? (
                     <PaymentMethodsConfigEditor value={value} onChange={(json) => updateConfigValue(config.key, json)} disabled={!canEditConfig(config)} />
                 ) : config.key === 'BILL_RULE' ? (
-                    <BillRuleConfigEditor value={value} onChange={(json) => updateConfigValue(config.key, json)} disabled={!canEditConfig(config)} legacyType={configValues.BILL_RULE_TYPE || 'fixed'} packageLevels={Array.from(new Set(packageLevels.map((item) => item.level)))} />
+                    <BillRuleConfigEditor value={value} onChange={(json) => updateConfigValue(config.key, json)} onDraftChange={setBillRuleDraft} disabled={!canEditConfig(config)} legacyType={configValues.BILL_RULE_TYPE || 'fixed'} packageLevels={Array.from(new Set(packageLevels.map((item) => item.level)))} />
                 ) : config.key === 'BILL_RULE_TYPE' ? (
                     <Select
                         label="旧版规则模式"
@@ -519,8 +520,8 @@ const SettingsManagePage: React.FC = () => {
     const hasChanges = useMemo(() => {
         if (!selectedGroup) return false;
         const currentGroup = groupedConfigs[selectedGroup] || [];
-        return currentGroup.some(config => configValues[config.key] !== config.value && canEditConfig(config));
-    }, [canEditConfig, groupedConfigs, selectedGroup, configValues]);
+        return currentGroup.some(config => canEditConfig(config) && (configValues[config.key] !== config.value || (config.key === 'BILL_RULE' && billRuleDraft)));
+    }, [billRuleDraft, canEditConfig, groupedConfigs, selectedGroup, configValues]);
 
     if (loading) {
         return (
