@@ -152,25 +152,11 @@ const UserCenter: React.FC = () => {
   }).map((tab) => tab.key === 'activity' ? { ...tab, label: activityTitle } : tab), [aboutVisible, activityTitle, activityVisible, customerServiceConfig, features, teamTabVisible]);
 
   // 使用认证检查Hook
-  const { isAuthenticated, isChecking, countdown, handleAuthFailure } = useAuthCheck({
+  const { isAuthenticated, isChecking, countdown } = useAuthCheck({
     checkOnMount: true,
     showCountdown: true,
     countdownSeconds: 3
   });
-
-  // 监听全局认证失败事件
-  useEffect(() => {
-    const handleGlobalAuthFailure = (event: CustomEvent) => {
-      const { message } = event.detail;
-      handleAuthFailure(message);
-    };
-
-    window.addEventListener('authFailure', handleGlobalAuthFailure as EventListener);
-
-    return () => {
-      window.removeEventListener('authFailure', handleGlobalAuthFailure as EventListener);
-    };
-  }, [handleAuthFailure]);
 
   // 检测占位邮箱用户，显示常驻横幅
   useEffect(() => {

@@ -94,13 +94,12 @@ async function createUserRequest<T = unknown>(
 
         // 处理HTTP错误
         if (!response.ok) {
-            if (response.status === 401 || response.status === 403) {
-                // 触发全局认证失败处理（HTTP层鉴权失败）
-                const event = new CustomEvent('authFailure', {
-                    detail: { message: '登录状态已过期' }
-                });
-                window.dispatchEvent(event);
+            if (response.status === 401) {
+                const message = '登录状态已失效，请重新登录';
+                window.dispatchEvent(new CustomEvent('authFailure', { detail: { message, binding: url.startsWith('/u/wechat_bind_email/') } }));
+                throw new Error(message);
             }
+            if (response.status === 403) throw new Error('当前账号无权执行此操作');
             throw new Error(`HTTP Error: ${response.status}`);
         }
 
@@ -118,9 +117,10 @@ async function createUserRequest<T = unknown>(
             if (Number(data.code) === 20009) {
                 const event = new CustomEvent('authFailure', {
                     detail: {
+                        binding: url.startsWith('/u/wechat_bind_email/'),
                         message: data.msg || '登录状态已过期，请重新登录',
-                        code: data.code
-                    }
+                        code: data.code,
+                    },
                 });
                 window.dispatchEvent(event);
                 throw new Error(data.msg || '请求失败');

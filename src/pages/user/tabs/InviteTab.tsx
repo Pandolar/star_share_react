@@ -388,9 +388,7 @@ export const InviteTab: React.FC = () => {
                 <p className="text-sm leading-6 text-default-600">{friendPercent ? '按所购套餐的时长加赠，好友无需手动领取。' : '好友可正常使用所购套餐，本期不额外加赠时长。'}</p>
               </div>
             </div>
-            <p className="text-xs leading-5 text-default-500">
-              {packageOverrides && '部分套餐有专属奖励比例。'}奖励以订单所属站点和下单时的规则为准，代理站 CDK 兑换不产生现金佣金。
-            </p>
+            {packageOverrides && <p className="text-xs leading-5 text-default-500">部分套餐有专属奖励比例。</p>}
           </>}
         </CardBody>
       </Card>

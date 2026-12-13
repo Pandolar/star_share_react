@@ -13,6 +13,7 @@ import {
 import { AlertCircle, Eye, EyeOff, Mail, Shield } from 'lucide-react';
 import { toast } from '../../utils/toast';
 import { userInfoApi } from '../../services/userApi';
+import { getCookie } from '../../utils/cookies';
 
 interface PrecheckBlocker {
   code: string;
@@ -120,6 +121,10 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
   };
 
   const sendCode = async () => {
+    if (!getCookie('xuserid') || !getCookie('xtoken')) {
+      window.dispatchEvent(new CustomEvent('authFailure', { detail: { binding: true, message: '登录状态已失效，请重新登录' } }));
+      return;
+    }
     if (!validateEmail() || sendingCode || countdown > 0) return;
     setSendingCode(true);
     setError('');

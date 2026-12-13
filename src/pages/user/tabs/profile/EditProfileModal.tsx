@@ -408,7 +408,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                     <label className="block text-sm font-medium text-default-700 mb-2">新邮箱地址 <span className="text-danger">*</span></label>
                     <div className="flex gap-2">
                       <Input value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="请输入新邮箱地址" variant="bordered" isInvalid={!!editError && !newEmail.trim()} className="flex-1" type="email" />
-                      <Button color="primary" size="sm" isLoading={emailCodeSending} isDisabled={sendCodeDisabled} onPress={() => void sendEmailCodeAction}>{countdown > 0 ? `${countdown}s` : '发送验证码'}</Button>
+                      <Button color="primary" size="sm" isLoading={emailCodeSending} isDisabled={sendCodeDisabled} onPress={sendEmailCodeAction}>{countdown > 0 ? `${countdown}s` : '发送验证码'}</Button>
                     </div>
                     {emailCodeSent && <p className="text-xs text-success mt-1">验证码已发送至您的邮箱，请查收</p>}
                   </div>
@@ -433,7 +433,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 {!useEmailReset && <Input label="当前密码" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} type={showCurrentPassword ? 'text' : 'password'} endContent={<button className="focus:outline-none" type="button" onClick={() => setShowCurrentPassword(!showCurrentPassword)}>{showCurrentPassword ? <EyeOff size={16} className="text-default-400" /> : <Eye size={16} className="text-default-400" />}</button>} />}
                 {useEmailReset && <>
                   {userInfo?.email?.endsWith('@default.com') && <Alert color="warning" title="请先绑定真实邮箱" description="请先从账号与安全中的“绑定邮箱”入口绑定真实邮箱，再使用邮箱验证。" />}
-                  <div className="flex gap-2"><Input label="邮箱验证码" value={pwdEmailCode} onValueChange={setPwdEmailCode} placeholder="请输入数字验证码" /><Button color="primary" variant="flat" isLoading={pwdCodeSending} isDisabled={sendPwdCodeDisabled} onPress={() => void sendPwdResetCode}>{pwdCountdown > 0 ? `${pwdCountdown}s` : '发送验证码'}</Button></div>
+                  <div className="flex gap-2"><Input label="邮箱验证码" value={pwdEmailCode} onValueChange={setPwdEmailCode} placeholder="请输入数字验证码" /><Button color="primary" variant="flat" isLoading={pwdCodeSending} isDisabled={sendPwdCodeDisabled} onPress={sendPwdResetCode}>{pwdCountdown > 0 ? `${pwdCountdown}s` : '发送验证码'}</Button></div>
                   {pwdCodeSent && <p className="text-xs text-success">验证码已发送至当前绑定邮箱</p>}
                 </>}
                 <Input label="新密码" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="至少8位" type={showNewPassword ? 'text' : 'password'} endContent={<button className="focus:outline-none" type="button" onClick={() => setShowNewPassword(!showNewPassword)}>{showNewPassword ? <EyeOff size={16} className="text-default-400" /> : <Eye size={16} className="text-default-400" />}</button>} />

@@ -12,32 +12,56 @@ export const WechatEmailBindGate: React.FC = () => {
   const chatLink = location.pathname === '/user-center' && new URLSearchParams(location.search).get('action') === 'bind_email';
 
   useEffect(() => {
-    if (location.pathname === '/login' || location.pathname === '/jumpns') return undefined;
+    const userCenter = location.pathname === '/user-center';
+    const loginPage = location.pathname === '/login';
     const loginTarget = `/login?fromurl=${encodeURIComponent(location.pathname + location.search)}`;
-    if (!getCookie('xuserid') || !getCookie('xtoken')) {
-      if (chatLink) window.location.replace(loginTarget);
-      return undefined;
-    }
-    const onAuthFailure = () => window.location.replace(loginTarget);
-    if (chatLink) window.addEventListener('authFailure', onAuthFailure);
     let cancelled = false;
-    void userInfoApi.getUserInfo().then((response) => {
-      if (!cancelled && response.code === 20000) {
-        setRequired(Boolean(response.data?.email_bind_required));
-        setChatRequired(Boolean(chatLink && response.data?.chat_email_bind_required));
+    let checking = false;
+    setRequired(false);
+    setChatRequired(false);
+
+    const onAuthFailure = (event: Event) => {
+      const binding = Boolean((event as CustomEvent).detail?.binding);
+      if (cancelled || (!binding && (loginPage || location.pathname === '/jumpns'))) return;
+      cancelled = true;
+      setRequired(false);
+      setChatRequired(false);
+      if (binding || userCenter) {
+        window.location.replace(loginPage ? location.pathname + location.search : loginTarget);
       }
-    }).catch(() => undefined);
+    };
+
+    // Public endpoints can return 20022 even with stale cookies. Only the
+    // authenticated profile can authorize showing the binding form.
+    const checkBinding = async () => {
+      if (cancelled || checking || loginPage || location.pathname === '/jumpns') return;
+      if (!getCookie('xuserid') || !getCookie('xtoken')) {
+        if (chatLink) window.location.replace(loginTarget);
+        return;
+      }
+      checking = true;
+      try {
+        const response = await userInfoApi.getUserInfo();
+        if (!cancelled && response.code === 20000) {
+          setRequired(Boolean(response.data?.email_bind_required));
+          setChatRequired(Boolean(chatLink && response.data?.chat_email_bind_required));
+        }
+      } catch {
+        // Session failures are handled by onAuthFailure. Network errors are
+        // not evidence that the user needs to bind an email.
+      } finally {
+        checking = false;
+      }
+    };
+    window.addEventListener('authFailure', onAuthFailure);
+    window.addEventListener('wechatEmailBindRequired', checkBinding);
+    void checkBinding();
     return () => {
       cancelled = true;
-      if (chatLink) window.removeEventListener('authFailure', onAuthFailure);
+      window.removeEventListener('authFailure', onAuthFailure);
+      window.removeEventListener('wechatEmailBindRequired', checkBinding);
     };
   }, [chatLink, location.pathname, location.search]);
-
-  useEffect(() => {
-    const handler = () => setRequired(true);
-    window.addEventListener('wechatEmailBindRequired', handler);
-    return () => window.removeEventListener('wechatEmailBindRequired', handler);
-  }, []);
 
   return (
     <WechatEmailBindModal
