@@ -13,6 +13,7 @@ import { useWhiteLabel } from '../../../contexts/WhiteLabelContext';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { PaymentModal } from './subscription/PaymentModal';
+import { PENDING_REDEEM_CODE_KEY } from '../../../services/redeemApi';
 import { CdkRedeemModal } from './subscription/CdkRedeemModal';
 import { useUserAgreementRequirement } from '../../../components/UserAgreementConsent';
 import ExpiredPackageNotice from '../../../components/user/ExpiredPackageNotice';
@@ -58,7 +59,7 @@ export const SubscriptionTab: React.FC = () => {
 
 
   const isMobileDevice = useIsMobile();
-  const { loading: siteLoading, subscription_notice: subscriptionNotice, features, payment_methods: paymentMethods } = useWhiteLabel();
+  const { loading: siteLoading, subscription_notice: subscriptionNotice, features, payment_methods: paymentMethods, isAgentStorefront } = useWhiteLabel();
   const canPurchaseOnline = features.online_purchase;
   const canExchangeCdk = features.cdk_exchange;
   const canUseTeam = features.team;
@@ -68,6 +69,15 @@ export const SubscriptionTab: React.FC = () => {
   const { data: limitUsage } = useLimitUsage();
 
   const [cdkCode, setCdkCode] = useState('');
+  const openCdkRedeem = (initialCode = '') => {
+    if (isAgentStorefront) {
+      if (initialCode.trim()) sessionStorage.setItem(PENDING_REDEEM_CODE_KEY, initialCode.trim());
+      navigate('/redeem');
+      return;
+    }
+    setCdkCode(initialCode);
+    setRedeemModalOpen(true);
+  };
 
   const subscriptionCategories: SubscriptionCategory[] = useMemo(
     () => [
@@ -447,7 +457,7 @@ export const SubscriptionTab: React.FC = () => {
             )}
             <div className="package-description" style={{ margin: '12px 0 20px 0' }}><div className="description-box" style={{ minHeight: '60px', padding: '12px' }}><p className="description-text" style={{ fontSize: '13px' }}>{pkg.introduce || '暂无详细描述'}</p></div></div>
             <div className="subscribe-button">
-              {canPurchaseOnline ? subscriptionButton(pkg, 'primary', { height: '40px', fontSize: '14px' }) : canExchangeCdk ? <button className="hero-button primary" disabled={pkg.status !== 1} onClick={() => setRedeemModalOpen(true)} style={{ height: '40px', fontSize: '14px' }}>{pkg.status === 1 ? '兑换激活码' : '暂不可用'}</button> : null}
+              {canPurchaseOnline ? subscriptionButton(pkg, 'primary', { height: '40px', fontSize: '14px' }) : canExchangeCdk ? <button className="hero-button primary" disabled={pkg.status !== 1} onClick={() => openCdkRedeem()} style={{ height: '40px', fontSize: '14px' }}>{pkg.status === 1 ? '兑换激活码' : '暂不可用'}</button> : null}
             </div>
           </div>
         </div>
@@ -642,7 +652,7 @@ export const SubscriptionTab: React.FC = () => {
         </div>
         {canExchangeCdk && (
           <div className="flex items-center gap-3">
-            <Button color="primary" variant="flat" onPress={() => setRedeemModalOpen(true)}>
+            <Button color="primary" variant="flat" onPress={() => openCdkRedeem()}>
               兑换激活码
             </Button>
           </div>
@@ -663,7 +673,7 @@ export const SubscriptionTab: React.FC = () => {
             </div>
             <div className="flex gap-3 items-start">
               <Input value={cdkCode} onChange={(e) => setCdkCode(e.target.value.toUpperCase())} placeholder="请输入激活码（如：ABCD-1234-EFGH）" className="flex-1" />
-              <Button color="primary" isDisabled={!cdkCode.trim()} onPress={() => setRedeemModalOpen(true)} className="px-6">兑换</Button>
+              <Button color="primary" isDisabled={!cdkCode.trim()} onPress={() => openCdkRedeem(cdkCode)} className="px-6">兑换</Button>
             </div>
           </CardBody>
         </Card>
@@ -816,7 +826,7 @@ export const SubscriptionTab: React.FC = () => {
                       )}
                       <div className="package-description"><div className="description-box"><p className="description-text">{pkg.introduce || '暂无详细描述'}</p></div></div>
                       <div className="subscribe-button">
-                        {canPurchaseOnline ? subscriptionButton(pkg, isPopular ? 'primary' : 'secondary') : canExchangeCdk ? <button className={`hero-button ${isPopular ? 'primary' : 'secondary'}`} disabled={pkg.status !== 1} onClick={() => setRedeemModalOpen(true)}>{pkg.status === 1 ? '使用兑换码激活' : '暂不可用'}</button> : null}
+                        {canPurchaseOnline ? subscriptionButton(pkg, isPopular ? 'primary' : 'secondary') : canExchangeCdk ? <button className={`hero-button ${isPopular ? 'primary' : 'secondary'}`} disabled={pkg.status !== 1} onClick={() => openCdkRedeem()}>{pkg.status === 1 ? '使用兑换码激活' : '暂不可用'}</button> : null}
                       </div>
                     </div>
                   </div>

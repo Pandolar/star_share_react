@@ -54,12 +54,27 @@ const DistributorEarningsPage = lazyWithRetry(() => import('./pages/distributor/
 const DistributorProtectedRoute = lazyWithRetry(() => import('./components/distributor/DistributorProtectedRoute'), 'DistributorProtectedRoute');
 const DistributorSitesPage = lazyWithRetry(() => import('./pages/distributor/DistributorSitesPage'), 'DistributorSitesPage');
 const DistributorSubAccountsPage = lazyWithRetry(() => import('./pages/distributor/DistributorSubAccountsPage'), 'DistributorSubAccountsPage');
+const DistributorProductsPage = lazyWithRetry(() => import('./pages/distributor/DistributorProductsPage'), 'DistributorProductsPage');
+const DistributorCustomersPage = lazyWithRetry(() => import('./pages/distributor/DistributorCustomersPage'), 'DistributorCustomersPage');
+const DistributorOrdersPage = lazyWithRetry(() => import('./pages/distributor/DistributorOrdersPage'), 'DistributorOrdersPage');
+const SitesManagePage = lazyWithRetry(() => import('./pages/admin/SitesManagePage'), 'SitesManagePage');
+const CommissionsManagePage = lazyWithRetry(() => import('./pages/admin/CommissionsManagePage'), 'CommissionsManagePage');
+const RedeemPage = lazyWithRetry(() => import('./pages/storefront/RedeemPage'), 'RedeemPage');
+
+const WithdrawalsManagePage = lazyWithRetry(() => import('./pages/admin/WithdrawalsManagePage'), 'WithdrawalsManagePage');
 
 const RouteLoadingFallback: React.FC = () => (
   <div className="flex min-h-screen items-center justify-center bg-white px-4 text-sm text-default-500">
     页面加载中...
   </div>
 );
+
+const NonAgentRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { loading, error, isAgentStorefront } = useWhiteLabel();
+  if (loading) return <RouteLoadingFallback />;
+  if (error || isAgentStorefront) return <Navigate to="/" replace />;
+  return <>{children}</>;
+};
 
 const SiteFeatureRoute: React.FC<{ feature: SiteFeatureName; children: React.ReactNode }> = ({ feature, children }) => {
   const { features, loading, error } = useWhiteLabel();
@@ -81,7 +96,8 @@ const AdminIndexRedirect: React.FC = () => {
     ['dashboard.read', 'overview'], ['user.read', 'users'], ['package.read', 'packages'],
     ['order.read', 'orders'], ['customer_service.conversation.read', 'customer-service'],
     ['administrator.account.read', 'administrators'], ['config.read', 'settings'],
-    ['site.read', 'sites'], ['commission.read', 'commissions'],
+    ['distributor.read', 'distributors'], ['site.read', 'sites'], ['commission.read', 'commissions'],
+    ['distributor.withdrawal.manage', 'withdrawals'],
   ].find(([permission]) => can(permission));
   return <Navigate to={`/star-admin/${first?.[1] || 'security'}`} replace />;
 };
@@ -122,6 +138,7 @@ const App: React.FC = () => {
 
                     {/* 认证路由 */}
                     <Route path="/login" element={<LoginPage />} />
+                    <Route path="/redeem" element={<RedeemPage />} />
                     <Route path="/register" element={<RegisterPage />} />
                     <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
@@ -131,8 +148,8 @@ const App: React.FC = () => {
                     {/* 其他功能路由 */}
                     <Route path="/handle_callback" element={<RedirectPage />} />
                     <Route path="/sharespeedtest" element={<SiteFeatureRoute feature="speedtest"><ShareSpeedTestPage /></SiteFeatureRoute>} />
-                    <Route path="/jumpns" element={<JumpNsPage />} />
-                    <Route path="/ios" element={<IOSInstallPage />} />
+                    <Route path="/jumpns" element={<NonAgentRoute><JumpNsPage /></NonAgentRoute>} />
+                    <Route path="/ios" element={<NonAgentRoute><IOSInstallPage /></NonAgentRoute>} />
                     <Route path="/customer-service" element={<SiteFeatureRoute feature="customer_service"><CustomerServicePage /></SiteFeatureRoute>} />
 
                     {/* 分销商路由（结构对齐 /star-admin/：登录页独立，其余在 /distributor 受保护壳下） */}
@@ -143,6 +160,9 @@ const App: React.FC = () => {
                       <Route path="dashboard" element={<Navigate to="/distributor/home" replace />} />
                       <Route path="home" element={<DistributorHomePage />} />
                       <Route path="sites" element={<DistributorSitesPage />} />
+                      <Route path="products" element={<DistributorProductsPage />} />
+                      <Route path="customers" element={<DistributorCustomersPage />} />
+                      <Route path="orders" element={<DistributorOrdersPage />} />
                       <Route path="earnings" element={<DistributorEarningsPage />} />
                       <Route path="commissions" element={<Navigate to="/distributor/earnings" replace />} />
                       <Route path="sub-accounts" element={<DistributorSubAccountsPage />} />
@@ -179,8 +199,11 @@ const App: React.FC = () => {
                       <Route path="cdk" element={<RequireAdminPermission permission="cdk.read"><CDKManagePage /></RequireAdminPermission>} />
                       <Route path="products" element={<RequireAdminPermission permission="customer_service.knowledge.manage"><ProductsManagePage /></RequireAdminPermission>} />
                       <Route path="distributors" element={<RequireAdminPermission permission="distributor.read"><DistributorsManagePage /></RequireAdminPermission>} />
-                      <Route path="sites" element={<RequireAdminPermission permission="site.read"><Navigate to="/star-admin/distributors" replace /></RequireAdminPermission>} />
-                      <Route path="commissions" element={<RequireAdminPermission permission="commission.read"><Navigate to="/star-admin/distributors" replace /></RequireAdminPermission>} />
+                      <Route path="distributor-customers" element={<RequireAdminPermission permission="distributor.read"><DistributorCustomersPage admin /></RequireAdminPermission>} />
+                      <Route path="distributor-orders" element={<RequireAdminPermission permission="commission.read"><DistributorOrdersPage admin /></RequireAdminPermission>} />
+                      <Route path="sites" element={<RequireAdminPermission permission="site.read"><SitesManagePage /></RequireAdminPermission>} />
+                      <Route path="commissions" element={<RequireAdminPermission permission="commission.read"><CommissionsManagePage /></RequireAdminPermission>} />
+                      <Route path="withdrawals" element={<RequireAdminPermission permission="distributor.withdrawal.manage"><WithdrawalsManagePage /></RequireAdminPermission>} />
                       <Route path="audit-logs" element={<RequireAdminPermission permission="audit.read"><AuditLogsPage /></RequireAdminPermission>} />
                       <Route path="runtime-logs" element={<RequireAdminPermission permission="runtime_log.read"><RuntimeLogsPage /></RequireAdminPermission>} />
                       <Route path="articles" element={<RequireAdminPermission permission="article.read"><ArticlesManagePage /></RequireAdminPermission>} />

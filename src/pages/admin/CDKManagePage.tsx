@@ -159,8 +159,8 @@ const CDKManagePage: React.FC = () => {
     // 表单
     const [formData, setFormData] = useState<Partial<CreateCDKRequest & UpdateCDKRequest>>({});
     // 生成CDK使用独立表单：数量/有效期按字符串保存，提交时再严格解析，避免受控数值组件丢值。
-    const [createForm, setCreateForm] = useState<{ number: string; expires_days: string; package_id?: number; distributor_id: number | null; remarks: string }>({
-        number: '', expires_days: '', package_id: undefined, distributor_id: null, remarks: '',
+    const [createForm, setCreateForm] = useState<{ number: string; expires_days: string; package_id?: number; distributor_id: number | null; redeem_scope: 'platform' | 'public_white' | 'distributor' | ''; remarks: string }>({
+        number: '', expires_days: '', package_id: undefined, distributor_id: null, redeem_scope: 'platform', remarks: '',
     });
 
     // Modal控制
@@ -458,7 +458,7 @@ const CDKManagePage: React.FC = () => {
 
     // 批量生成CDK
     const openCreate = () => {
-        setCreateForm({ number: '', expires_days: '', package_id: undefined, distributor_id: null, remarks: '' });
+        setCreateForm({ number: '', expires_days: '', package_id: undefined, distributor_id: null, redeem_scope: 'platform', remarks: '' });
         onCreateOpen();
         void fetchPackages();
     };
@@ -476,13 +476,14 @@ const CDKManagePage: React.FC = () => {
             if (!Number.isInteger(expiresDays) || expiresDays < 0) { showToast('有效期必须是大于等于 0 的整数', 'warning'); return; }
             if (!createForm.package_id) { showToast('请选择关联套餐', 'warning'); return; }
             if (!packages.length) { showToast(packagesError || '套餐列表为空，请先刷新套餐', 'warning'); return; }
-            const createData: CreateCDKRequest = {
+            const createData = {
                 number: count,
                 package_id: createForm.package_id,
                 expires_days: expiresDays,
                 distributor_id: createForm.distributor_id,
+                redeem_scope: createForm.redeem_scope || undefined,
                 remarks: createForm.remarks.trim() || undefined,
-            };
+            } as CreateCDKRequest & { redeem_scope?: string };
 
             const response = await adminApiService.createCDKs(createData);
             if (response.code === 20000) {
@@ -491,7 +492,7 @@ const CDKManagePage: React.FC = () => {
                 showToast(`成功生成 ${createdCount} 个CDK${batchId ? `（批次：${batchId}）` : ''}`, 'success');
                 onCreateClose();
                 refreshAll();
-                setCreateForm({ number: '', expires_days: '', package_id: undefined, distributor_id: null, remarks: '' });
+                setCreateForm({ number: '', expires_days: '', package_id: undefined, distributor_id: null, redeem_scope: 'platform', remarks: '' });
             } else {
                 showToast(response.msg || '生成CDK失败', 'error');
             }
@@ -1086,6 +1087,16 @@ const CDKManagePage: React.FC = () => {
                                 />
                             </div>
                             <Select
+                                label="使用范围"
+                                selectedKeys={[createForm.redeem_scope || 'platform']}
+                                onSelectionChange={(keys) => setCreateForm((current) => ({ ...current, redeem_scope: String(Array.from(keys)[0] || 'platform') as typeof current.redeem_scope, distributor_id: String(Array.from(keys)[0] || 'platform') === 'distributor' ? current.distributor_id : null }))}
+                                variant="bordered"
+                            >
+                                <SelectItem key="platform">平台自营</SelectItem>
+                                <SelectItem key="public_white">通用白牌</SelectItem>
+                                <SelectItem key="distributor">分销商官方站</SelectItem>
+                            </Select>
+                            <Select
                                 label="关联套餐"
                                 placeholder={packagesLoading ? '正在加载套餐…' : packages.length ? '选择关联套餐' : '暂无可用套餐'}
                                 selectedKeys={createForm.package_id ? [String(createForm.package_id)] : []}
@@ -1103,23 +1114,16 @@ const CDKManagePage: React.FC = () => {
                                     </SelectItem>
                                 ))}
                             </Select>
-                            <Select
-                                label="归属"
-                                placeholder="选择归属"
-                                selectedKeys={[createForm.distributor_id ? String(createForm.distributor_id) : 'self']}
-                                onSelectionChange={(keys) => {
-                                    const val = String(Array.from(keys)[0] || 'self');
-                                    setCreateForm((current) => ({ ...current, distributor_id: val === 'self' ? null : Number(val) }));
-                                }}
+                            {createForm.redeem_scope === 'distributor' && <Select
+                                label="归属分销商"
+                                placeholder="选择归属分销商"
+                                selectedKeys={createForm.distributor_id ? [String(createForm.distributor_id)] : []}
+                                onSelectionChange={(keys) => setCreateForm((current) => ({ ...current, distributor_id: Array.from(keys)[0] ? Number(Array.from(keys)[0]) : null }))}
                                 variant="bordered"
+                                isRequired
                             >
-                                {[
-                                    <SelectItem key="self">自营</SelectItem>,
-                                    ...distributors.map((d) => (
-                                        <SelectItem key={String(d.id)}>{d.username}</SelectItem>
-                                    )),
-                                ]}
-                            </Select>
+                                {distributors.map((d) => <SelectItem key={String(d.id)}>{d.username}</SelectItem>)}
+                            </Select>}
                             <Textarea
                                 label="备注"
                                 placeholder="请输入备注信息（可选）"

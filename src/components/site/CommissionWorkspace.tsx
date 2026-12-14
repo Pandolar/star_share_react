@@ -1,19 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Card, CardBody, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Pagination, Select, SelectItem, Tab, Tabs, Textarea } from '@heroui/react';
+import { Alert, Button, Card, CardBody, Input, Pagination, Select, SelectItem, Tab, Tabs } from '@heroui/react';
 import { ChevronLeft, ChevronRight, Clipboard, Download, RefreshCw } from 'lucide-react';
 import siteApi, { siteData } from '../../services/siteApi';
 import type { CommissionLedger, CommissionSummary, DistributorSite, PageQuery, SiteOrder } from '../../types/site';
-import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import { showToast } from '../Toast';
 import AdminDistributorSelect from './AdminDistributorSelect';
 
 const emptySummary: CommissionSummary = { timezone: 'Asia/Shanghai', period_start: '', period_end: '', as_of: '', distributor_id: null, distributor_name: null, site_id: null, sales_order_count: 0, sales_amount: '0.00', sales_scope: null, opening_net_commission: '0.00', period_commission: '0.00', period_refund_commission: '0.00', period_refund_amount: '0.00', period_net_commission: '0.00', closing_net_commission: '0.00', lifetime_net_commission: '0.00', transferred_total: '0.00', available_to_transfer: '0.00', reconciliation_text: '' };
 /** 管理员端保留会计口径的全部指标 */
-const adminSummaryLabels: Record<string, string> = { sales_amount: '本期现金销售额', transferred_total: '累计已划转至余额', available_to_transfer: '可划转净佣金', opening_net_commission: '期初累计净佣金', period_commission: '本期新增佣金', period_refund_commission: '本期佣金冲减', period_net_commission: '本期净佣金', closing_net_commission: '期末累计净佣金', lifetime_net_commission: '截至统计时间累计净佣金', period_refund_amount: '本期登记现金退款' };
+const adminSummaryLabels: Record<string, string> = { sales_amount: '本期现金销售额', transferred_total: '累计已划转至余额', available_to_transfer: '可划转净佣金', opening_net_commission: '期初累计净佣金', period_commission: '本期新增佣金', period_net_commission: '本期净佣金', closing_net_commission: '期末累计净佣金', lifetime_net_commission: '截至统计时间累计净佣金' };
 /** 代理端折叠区里的口径说明 */
-const distributorDetailLabels: Record<string, string> = { opening_net_commission: '期初累计净收益', transferred_total: '累计已划转至余额', closing_net_commission: '期末累计净收益', lifetime_net_commission: '截至现在累计净收益', period_refund_amount: '本期登记的现金退款' };
-const statuses: Record<string, string> = { pending: '待支付', paid: '已支付', failed: '失败', cancelled: '已取消', accrual: '收益入账', refund: '退款扣回', sub_accrual: '二级收益入账', sub_refund: '二级退款扣回', transfer_out: '划转至进货余额' };
-const adminStatuses: Record<string, string> = { ...statuses, pending: '待处理', accrual: '计提', refund: '退款冲减', sub_accrual: '二级佣金计提', sub_refund: '二级佣金退款冲减', transfer_out: '划转至进货余额' };
+const distributorDetailLabels: Record<string, string> = { opening_net_commission: '期初累计净收益', transferred_total: '累计已划转至余额', closing_net_commission: '期末累计净收益', lifetime_net_commission: '截至现在累计净收益' };
+const statuses: Record<string, string> = { pending: '待支付', paid: '已支付', failed: '失败', cancelled: '已取消', accrual: '收益入账', sub_accrual: '二级收益入账', transfer_out: '划转至进货余额', withdrawal_paid: '提现已打款' };
+const adminStatuses: Record<string, string> = { ...statuses, pending: '待处理', accrual: '计提', sub_accrual: '二级佣金计提', transfer_out: '划转至进货余额' };
 type Section = 'orders' | 'ledger';
 interface Props { distributor?: boolean; fixedSiteId?: number; initialSiteId?: number | null; }
 
@@ -24,7 +23,7 @@ const shortTime = (value?: string | null) => (value ? value.replace('T', ' ').sl
 
 /** CSV 中文列名；未列出的字段按原字段名导出 */
 const orderColumns: Array<[string, string]> = [['order_id', '订单号'], ['id', '记录ID'], ['site_id', '站点ID'], ['seller_distributor_username', '销售代理'], ['seller_is_sub_distributor', '是否二级代理'], ['source_domain', '成交域名'], ['status', '状态'], ['paid_amount', '实付金额'], ['commission_amount', '总收益'], ['sub_commission_amount', '二级收益'], ['my_commission', '我的收益'], ['commission_mode', '分成方式'], ['commission_rate', '分成比例'], ['created_at', '下单时间'], ['paid_at', '支付时间']];
-const ledgerColumns: Array<[string, string]> = [['id', '流水ID'], ['order_id', '订单记录ID'], ['site_id', '站点ID'], ['distributor_id', '代理ID'], ['kind', '类型'], ['amount', '收益变动'], ['refund_amount', '现金退款'], ['basis_amount', '计算基数'], ['created_at', '时间'], ['remark', '备注']];
+const ledgerColumns: Array<[string, string]> = [['id', '流水ID'], ['order_id', '订单记录ID'], ['site_id', '站点ID'], ['distributor_id', '代理ID'], ['kind', '类型'], ['amount', '收益变动'], ['basis_amount', '计算基数'], ['created_at', '时间'], ['remark', '备注']];
 const csvCell = (value: unknown) => {
   let text = typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value ?? '');
   if (/^[=+@\-\t\r]/.test(text)) text = `'${text}`;
@@ -46,14 +45,12 @@ function downloadCsv(rows: Array<Record<string, unknown>>, filename: string, col
 }
 
 export default function CommissionWorkspace({ distributor = false, fixedSiteId, initialSiteId = null }: Props) {
-  const { can } = useAdminAuth();
   const [tab, setTab] = useState<Section>('orders'); const [page, setPage] = useState(1); const [total, setTotal] = useState(0);
   const [owner, setOwner] = useState<number | null>(null); const [siteId, setSiteId] = useState(initialSiteId ? String(initialSiteId) : ''); const [status, setStatus] = useState('');
   const [month, setMonth] = useState(shanghaiMonth); const [customRange, setCustomRange] = useState(false); const [fromDate, setFromDate] = useState(''); const [toDate, setToDate] = useState('');
   const [summary, setSummary] = useState<CommissionSummary>(emptySummary); const [orders, setOrders] = useState<SiteOrder[]>([]); const [ledger, setLedger] = useState<CommissionLedger[]>([]);
   const [sites, setSites] = useState<DistributorSite[]>([]);
   const [loading, setLoading] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
-  const [refundOpen, setRefundOpen] = useState(false); const [orderId, setOrderId] = useState(''); const [amount, setAmount] = useState(''); const [remark, setRemark] = useState(''); const [requestKey, setRequestKey] = useState('');
   const requestSequence = useRef(0);
   const [loadedScope, setLoadedScope] = useState('');
   const names = distributor ? statuses : adminStatuses;
@@ -117,13 +114,12 @@ export default function CommissionWorkspace({ distributor = false, fixedSiteId, 
     } catch (caught) { showToast(caught instanceof Error ? caught.message : '导出失败', 'error'); }
     finally { setBusy(false); }
   };
-  const submitRefund = async () => { setBusy(true); try { siteData(await siteApi.registerRefund({ order_id: Number(orderId), refund_amount: amount, request_key: requestKey, remark })); setRefundOpen(false); showToast('退款冲减已登记', 'success'); await load(); } catch (caught) { showToast(caught instanceof Error ? caught.message : '退款登记失败', 'error'); } finally { setBusy(false); } };
   const copySummary = async () => {
     if (loading || error || loadedScope !== scope || !summary.reconciliation_text) return;
     try { await navigator.clipboard.writeText(summary.reconciliation_text); showToast('对账摘要已复制', 'success'); }
     catch { showToast('无法访问剪贴板，请在安全浏览器环境重试', 'error'); }
   };
-  const statusOptions = tab === 'orders' ? ['pending', 'paid', 'failed'] : ['accrual', 'refund'];
+  const statusOptions = tab === 'orders' ? ['pending', 'paid', 'failed'] : ['accrual'];
   const ready = !loading && !error && loadedScope === scope;
   const provisional = summary.period_end && Date.parse(summary.period_end) > Date.parse(summary.as_of);
   const resetPage = () => setPage(1);
@@ -154,29 +150,27 @@ export default function CommissionWorkspace({ distributor = false, fixedSiteId, 
     <Button size="sm" variant="flat" startContent={<Clipboard size={16} />} isDisabled={!ready || !summary.reconciliation_text} onPress={() => void copySummary()}>复制对账摘要</Button>
     <Button size="sm" variant="flat" startContent={<Download size={16} />} isDisabled={busy || !ready} onPress={() => void exportData(false)}>导出表格</Button>
     <Button size="sm" variant="light" isDisabled={busy || !ready} onPress={() => void exportData(true)}>导出原始字段</Button>
-    {!distributor && can('commission.refund') && <Button size="sm" variant="flat" color="warning" isDisabled={busy} onPress={() => { setRequestKey(crypto.randomUUID()); setOrderId(''); setAmount(''); setRemark(''); setRefundOpen(true); }}>登记已完成退款</Button>}
   </div>;
 
   return <div className="space-y-5">
     {periodPicker}
     {distributor ? <>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card shadow="sm"><CardBody className="gap-1 p-5"><p className="text-sm text-default-500">本期收益</p><p className="text-2xl font-semibold tabular-nums">¥{summary.period_commission}</p><p className="text-xs text-default-400">已支付订单入账</p></CardBody></Card>
-        <Card shadow="sm"><CardBody className="gap-1 p-5"><p className="text-sm text-default-500">本期扣回</p><p className={`text-2xl font-semibold tabular-nums ${Number(summary.period_refund_commission) > 0 ? 'text-warning-600' : ''}`}>¥{summary.period_refund_commission}</p><p className="text-xs text-default-400">退款冲减，按登记月份计</p></CardBody></Card>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Card shadow="sm"><CardBody className="gap-1 p-5"><p className="text-sm text-default-500">本期在线实付</p><p className="text-2xl font-semibold tabular-nums">¥{summary.sales_amount}</p><p className="text-xs text-default-400">共 {summary.sales_order_count} 笔在线订单</p></CardBody></Card>
         <Card shadow="sm" className="border border-primary-200"><CardBody className="gap-1 p-5"><p className="text-sm text-default-500">本期净收益</p><p className="text-2xl font-semibold tabular-nums text-primary">¥{summary.period_net_commission}</p><p className="text-xs text-default-400">{summary.sales_order_count} 笔订单 · 销售额 ¥{summary.sales_amount}{summary.sales_scope === 'self_and_direct_children' ? '（含直属二级）' : ''}</p></CardBody></Card>
       </div>
       <details className="rounded-xl border border-default-200 px-4 py-3 text-sm">
         <summary className="cursor-pointer text-default-600">对账口径说明（期初、期末、累计）</summary>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{Object.entries(distributorDetailLabels).map(([key, label]) => <div key={key}><p className="text-xs text-default-500">{label}</p><p className="font-semibold tabular-nums">{summary[key as keyof CommissionSummary] == null ? '—' : `¥${summary[key as keyof CommissionSummary] as string}`}</p></div>)}</div>
         <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-default-500">
-          <li>本期净收益 = 期末累计净收益 − 期初累计净收益；退款按实际登记的月份扣回。</li>
+          <li>本期净收益 = 期末累计净收益 − 期初累计净收益。</li>
           <li>收益只统计你本人入账的部分{summary.sales_scope === 'self_and_direct_children' ? '；销售额与订单数包含直属二级代理' : ''}。</li>
           <li>统计不代表已打款，线下打款不会清零累计值。{provisional ? '本期尚未结束，当前为截至现在的临时数据。' : ''}</li>
           {summary.as_of && <li>统计区间：{shortTime(summary.period_start)} 至 {shortTime(summary.period_end)}（北京时间，不含终点）；统计时间 {shortTime(summary.as_of)}。</li>}
         </ul>
       </details>
     </> : <>
-      <Alert color="warning" title="统计不代表已打款，线下转账不清零累计值" description={provisional ? '统计周期尚未截止，当前显示截至统计时间的临时读数。' : '本期净佣金 = 期末累计净佣金 − 期初累计净佣金；退款按实际登记月份冲减。'} />
+      <Alert color="default" title="累计佣金不因打款或转入进货余额而清零" />
       {summary.as_of && <p className="text-xs text-default-500">北京时间区间：{summary.period_start} 至 {summary.period_end}（不含终点）；统计时间：{summary.as_of}</p>}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{Object.entries(adminSummaryLabels).map(([key, label]) => <Card key={key} shadow="sm"><CardBody className="gap-2 p-4"><p className="text-xs text-default-500">{label}</p><p className="text-xl font-semibold tabular-nums">{summary[key as keyof CommissionSummary] == null ? '—' : `¥${summary[key as keyof CommissionSummary] as string}`}</p></CardBody></Card>)}<Card shadow="sm"><CardBody className="gap-2 p-4"><p className="text-xs text-default-500">销售订单数</p><p className="text-xl font-semibold tabular-nums">{summary.sales_order_count}</p></CardBody></Card></div>
     </>}
@@ -198,11 +192,10 @@ export default function CommissionWorkspace({ distributor = false, fixedSiteId, 
           <td className="p-3">{names[order.status] || order.status}</td><td className="p-3 text-default-500">{shortTime(order.paid_at)}</td>
         </tr>)}</tbody>
       </> : <>
-        <thead className="bg-default-50"><tr><th className="p-3">流水 / 订单</th><th className="p-3">类型</th><th className="p-3">{distributor ? '收益变动' : '佣金变动'}</th><th className="p-3">现金退款</th><th className="p-3">时间 / 备注</th></tr></thead>
-        <tbody>{ledger.map((entry) => <tr key={entry.id} className="border-t border-default-100"><td className="p-3">#{entry.id} / 订单记录 #{entry.order_id}</td><td className="p-3">{names[entry.kind]}</td><td className={`p-3 tabular-nums ${Number(entry.amount) < 0 ? 'text-warning-600' : ''}`}>¥{entry.amount}</td><td className="p-3 tabular-nums">¥{entry.refund_amount}</td><td className="p-3">{shortTime(entry.created_at)}<p className="text-xs text-default-500">{entry.remark}</p></td></tr>)}</tbody>
+        <thead className="bg-default-50"><tr><th className="p-3">流水 / 订单</th><th className="p-3">类型</th><th className="p-3">{distributor ? '收益变动' : '佣金变动'}</th><th className="p-3">时间 / 备注</th></tr></thead>
+        <tbody>{ledger.map((entry) => <tr key={entry.id} className="border-t border-default-100"><td className="p-3">#{entry.id}{entry.order_id ? ` / 订单记录 #${entry.order_id}` : ''}</td><td className="p-3">{names[entry.kind] || '历史调整'}</td><td className={`p-3 tabular-nums ${Number(entry.amount) < 0 ? 'text-warning-600' : ''}`}>¥{entry.amount}</td><td className="p-3">{shortTime(entry.created_at)}<p className="text-xs text-default-500">{entry.remark}</p></td></tr>)}</tbody>
       </>}
     </table></div>
     {!total && !loading && <p className="py-5 text-center text-default-500">当前筛选暂无记录</p>}<Pagination page={page} total={Math.max(1, Math.ceil(total / 20))} onChange={setPage} />
-    <Modal isOpen={refundOpen} onClose={() => !busy && setRefundOpen(false)} isDismissable={!busy}><ModalContent><ModalHeader>登记已完成退款</ModalHeader><ModalBody><Alert color="warning" title="此操作不会向支付渠道退款" description="仅登记已完成的现金退款并冲减佣金；请求幂等键不可重复用于其他金额或订单。" /><Input label="订单记录 ID" type="number" value={orderId} onValueChange={setOrderId} /><Input label="本次现金退款金额" type="number" min="0.01" step="0.01" value={amount} onValueChange={setAmount} /><Textarea label="完成退款的原因 / 凭证（必填）" value={remark} onValueChange={setRemark} maxLength={500} /></ModalBody><ModalFooter><Button variant="flat" isDisabled={busy} onPress={() => setRefundOpen(false)}>返回</Button><Button color="primary" isLoading={busy} isDisabled={!orderId || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || !remark.trim()} onPress={() => void submitRefund()}>确认保存</Button></ModalFooter></ModalContent></Modal>
   </div>;
 }

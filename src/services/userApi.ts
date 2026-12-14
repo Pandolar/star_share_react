@@ -7,10 +7,13 @@ export type SiteFeatureName = 'register' | 'wechat_login' | 'invite' | 'invite_r
 
 export interface SiteModePayload {
     mode: 'normal' | 'agent' | 'whitelabel';
+    kind?: 'self' | 'generic_white' | 'agent';
+    is_agent_site?: boolean;
     is_white_label: boolean;
     site_id: number | null;
     distributor_id: number | null;
     site_name: string;
+    display_name?: string;
     branding: 'white_label' | 'branded' | 'self';
     sales_mode: 'cdk' | 'online' | 'hybrid';
     status: 'active' | 'paused';

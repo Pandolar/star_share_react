@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
     Alert,
     Button,
@@ -43,8 +43,10 @@ const formatDateTime = (value?: string | null) => (
 
 const DistributorPurchasePage: React.FC = () => {
     const navigate = useNavigate();
-    const [distributor, setDistributor] = useState<DistributorInfo | null>(null);
+    const [searchParams] = useSearchParams();
+    const requestedPackageId = searchParams.get('package_id');
     const [loading, setLoading] = useState(true);
+    const [distributor, setDistributor] = useState<DistributorInfo | null>(null);
     const [pageError, setPageError] = useState('');
     const [balance, setBalance] = useState(0);
     const [balanceLogs, setBalanceLogs] = useState<BalanceLog[]>([]);
@@ -58,7 +60,7 @@ const DistributorPurchasePage: React.FC = () => {
     const [generateRequestKey, setGenerateRequestKey] = useState('');
     const generateModal = useDisclosure();
 
-    const canGenerate = distributor?.permissions?.can_generate_cdk === true;
+    const canGenerate = distributor?.permissions?.can_generate_cdk === true && distributor.business_status === 'active';
     const selectedPackage = packages.find((item) => String(item.package_id) === genPackageId);
     const estimatedCost = Number(((selectedPackage?.unit_price || 0) * (genCount || 0)).toFixed(2));
     const balanceCoverage = estimatedCost > 0 ? Math.min(100, Math.round((balance / estimatedCost) * 100)) : 100;
@@ -84,8 +86,10 @@ const DistributorPurchasePage: React.FC = () => {
                     setBalanceLogs(balanceResult.value.data.logs || []);
                 }
                 if (packagesResult.status === 'fulfilled' && packagesResult.value.code === 20000 && Array.isArray(packagesResult.value.data)) {
-                    setPackages(packagesResult.value.data);
-                    setGenPackageId((current) => current || String(packagesResult.value.data?.[0]?.package_id || ''));
+                    const available = packagesResult.value.data;
+                    setPackages(available);
+                    setGenPackageId(current => available.some(item => String(item.package_id) === current) ? current : String(
+                        available.find(item => String(item.package_id) === requestedPackageId)?.package_id ?? available[0]?.package_id ?? ''));
                 }
             }
         } catch (error: unknown) {
@@ -93,7 +97,7 @@ const DistributorPurchasePage: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [requestedPackageId]);
 
     useEffect(() => { void loadPage(); }, [loadPage]);
 
@@ -126,6 +130,7 @@ const DistributorPurchasePage: React.FC = () => {
                 expires_days: genExpireDays ?? null,
                 remarks: genRemarks.trim() || undefined,
                 request_key: requestKey,
+                expected_price: selectedPackage.unit_price.toFixed(2),
             });
             if (response.code === 20000 && response.data) {
                 sessionStorage.setItem('distributorLastBatch', response.data.batch_id);
@@ -163,6 +168,7 @@ const DistributorPurchasePage: React.FC = () => {
                 <Chip color={distributor.status === 1 ? 'success' : 'danger'} variant="flat">账号{distributor.status === 1 ? '已启用' : '已停用'}</Chip>
                 <Chip color="secondary" variant="flat">等级 L{distributor.level ?? 1}</Chip>
                 {canGenerate && <Chip color="success" variant="flat">余额 ¥{balance.toFixed(2)}</Chip>}
+                {distributor.business_status && distributor.business_status !== 'active' && <Chip color="warning" variant="flat">经营状态：{distributor.business_status === 'paused' ? '已暂停' : '已关闭'}</Chip>}
                 {canGenerate && <Chip color={discountActive ? 'success' : 'warning'} variant="flat">{discountActive ? `折扣至 ${distributor.expires_at ? formatDateTime(distributor.expires_at) : '永久'}` : '折扣已到期 · 按原价'}</Chip>}
             </div>
         </header>

@@ -42,6 +42,8 @@ import {
     UserCog,
     KeyRound,
     Layers,
+    Store,
+    Wallet,
 } from 'lucide-react';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 
@@ -58,6 +60,7 @@ const AdminLayout: React.FC = () => {
     // 获取当前激活的Tab
     const getCurrentTab = (): string => {
         const path = location.pathname.split('/').pop() || 'users';
+        if (path === 'distributor-customers' || location.pathname.startsWith('/star-admin/distributors/')) return 'distributors';
         return path;
     };
 
@@ -86,6 +89,9 @@ const AdminLayout: React.FC = () => {
         { key: 'invoices', label: '开票管理', icon: <ReceiptText className="w-5 h-5" />, path: '/star-admin/invoices', permission: 'invoice.read' },
         { key: 'cdk', label: 'CDK管理', icon: <CreditCard className="w-5 h-5" />, path: '/star-admin/cdk', permission: 'cdk.read' },
         { key: 'distributors', label: '分销商', icon: <Users className="w-5 h-5" />, path: '/star-admin/distributors', permission: 'distributor.read' },
+        { key: 'sites', label: '站点管理', icon: <Store className="w-5 h-5" />, path: '/star-admin/sites', permission: 'site.read' },
+        { key: 'commissions', label: '分销对账', icon: <ReceiptText className="w-5 h-5" />, path: '/star-admin/commissions', permission: 'commission.read' },
+        { key: 'withdrawals', label: '提现管理', icon: <Wallet className="w-5 h-5" />, path: '/star-admin/withdrawals', permission: 'distributor.withdrawal.manage' },
         { key: 'articles', label: '文章管理', icon: <FileText className="w-5 h-5" />, path: '/star-admin/articles', permission: 'article.read' },
         { key: 'audit-logs', label: '审计日志', icon: <ScrollText className="w-5 h-5" />, path: '/star-admin/audit-logs', permission: 'audit.read' },
         { key: 'runtime-logs', label: '运行日志', icon: <FileSearch className="w-5 h-5" />, path: '/star-admin/runtime-logs', permission: 'runtime_log.read' },
@@ -190,7 +196,7 @@ const AdminLayout: React.FC = () => {
             <div className="mx-auto px-4 py-6 w-full max-w-[1600px]">
                 <div className="flex gap-6">
                     {/* 左侧导航 */}
-                    <Card shadow="sm" className={`hidden sm:flex w-72 shrink-0 h-fit ${getCurrentTab() === 'customer-service' ? 'max-h-[calc(100dvh-7rem)] overflow-y-auto' : ''}`}>
+                    <Card shadow="sm" className="hidden sm:flex w-48 xl:w-56 shrink-0 h-fit sticky top-20 max-h-[calc(100dvh-7rem)] overflow-y-auto">
                         <CardBody className="p-3">
                             <Listbox
                                 aria-label="管理后台导航"

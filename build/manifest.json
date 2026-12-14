@@ -1,15 +1,7 @@
 {
-  "short_name": "NiceAIGC",
-  "name": "NiceAIGC",
-  "icons": [
-    {
-      "src": "img/logo.png",
-      "type": "image/png",
-      "sizes": "256x256",
-      "purpose": "any maskable"
-    }
-  ],
-  "start_url": "/ios",
+  "short_name": "会员服务",
+  "name": "会员服务",
+  "start_url": "/",
   "display": "standalone",
   "theme_color": "#000000",
   "background_color": "#ffffff"

@@ -1,8 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, CardBody, Chip, Spinner } from '@heroui/react';
-import { AlertTriangle, ArrowRight, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowRight, RefreshCw, Users, ShoppingCart } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import siteApi, { siteData } from '../../services/siteApi';
+import { useOutletContext } from 'react-router-dom';
+import type { DistributorInfo } from '../../services/distributorApi';
+import walletApi, { WalletSummary } from '../../services/walletApi';
+import { showToast } from '../../components/Toast';
+import { distributorCustomerApi } from '../../services/distributorCustomerApi';
 import type { DistributorOverview, DistributorTodo } from '../../types/site';
 
 const statusLabels: Record<string, { label: string; color: 'success' | 'warning' | 'default' }> = {
@@ -28,13 +33,22 @@ const Stat: React.FC<{ label: string; value: string; hint?: string; tone?: 'prim
 const DistributorHomePage: React.FC = () => {
     const navigate = useNavigate();
     const [data, setData] = useState<DistributorOverview | null>(null);
+    const [customerSummary, setCustomerSummary] = useState<{customers:number;active:number;paid_customers?:number;redeemed_customers?:number} | null>(null);
+    const [orderSummary, setOrderSummary] = useState<{orders:number;cash:number;cdk:number;cash_amount?:string} | null>(null);
+    const info = useOutletContext<DistributorInfo | null>();
+    const [wallet, setWallet] = useState<WalletSummary | null>(null);
+    const online = info?.sales_modes?.some(mode => mode !== 'cdk');
+    const url = info?.primary_domain ? `https://${info.primary_domain}` : '';
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
     const load = useCallback(async () => {
         setLoading(true); setError('');
-        try { setData(siteData(await siteApi.getDistributorOverview())); }
-        catch (caught) { setError(caught instanceof Error ? caught.message : '首页数据加载失败'); }
+        try {
+            const [overview, customers, orders, funds] = await Promise.all([siteApi.getDistributorOverview(), distributorCustomerApi.list({page_size:1}), distributorCustomerApi.orders({page_size:1}), walletApi.wallet()]);
+            setWallet(siteData(funds));
+            setData(siteData(overview)); setCustomerSummary(customers.summary); setOrderSummary(orders.summary);
+        } catch (caught) { setError(caught instanceof Error ? caught.message : '首页数据加载失败'); }
         finally { setLoading(false); }
     }, []);
     useEffect(() => { void load(); }, [load]);
@@ -43,7 +57,7 @@ const DistributorHomePage: React.FC = () => {
     return <main className="space-y-6">
         <header className="flex flex-wrap items-center justify-between gap-4">
             <div>
-                <h1 className="text-2xl font-semibold">首页总览</h1>
+                <h1 className="text-2xl font-semibold">工作台</h1>
                 <p className="mt-1 text-sm text-default-500">{data ? `${year}年${Number(month)}月（北京时间），本月数据实时更新` : '本月经营概况'}</p>
             </div>
             <Button variant="flat" startContent={<RefreshCw size={16} />} isLoading={loading} onPress={() => void load()}>刷新</Button>
@@ -51,12 +65,27 @@ const DistributorHomePage: React.FC = () => {
         {error && <Alert color="danger" title="数据未加载" description={error} endContent={<Button size="sm" variant="flat" onPress={() => void load()}>重试</Button>} />}
         {loading && !data ? <Spinner label="正在加载…" /> : data && <>
             <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <Stat label="本月净收益" value={`¥${data.month_net}`} hint="收益 − 退款扣回" tone="primary" />
-                <Stat label="本月收益" value={`¥${data.month_earning}`} hint="已支付订单入账" />
-                <Stat label="本月扣回" value={`¥${data.month_clawback}`} hint="退款冲减" tone={Number(data.month_clawback) > 0 ? 'warning' : undefined} />
-                <Stat label="本月订单 / 销售额" value={`${data.month_orders} 笔`} hint={`¥${data.month_sales}${data.sales_scope === 'self_and_direct_children' ? '（含直属二级）' : ''}`} />
+                {online && <Stat label="本月收益" value={`¥${data.month_net}`} hint="在线支付成功后入账" tone="primary" />}
+                {wallet?.can_withdraw && online && <Stat label="可提现收益" value={`¥${wallet.available}`} hint={`待打款 ¥${wallet.pending}`} />}
+                {info?.can_generate_cdk && <Stat label="进货余额" value={`¥${wallet?.balance || '0.00'}`} />}
+                {online && <Stat label="本月在线销售" value={`¥${data.month_sales}`} hint={`${data.month_orders} 笔${data.sales_scope === 'self_and_direct_children' ? '（含直属二级）' : ''}`} />}
             </section>
 
+            {customerSummary && orderSummary && <>
+                <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <Stat label="专属客户" value={String(customerSummary.customers)} hint={`当前有效 ${customerSummary.active}`} />
+                    <Stat label="付费客户" value={String(customerSummary.paid_customers || 0)} hint="去重后的现金购买客户" />
+                    <Stat label="现金销售额" value={`¥${orderSummary.cash_amount || '0'}`} hint={`${orderSummary.cash} 笔在线支付`} tone="primary" />
+                    <Stat label="卡密兑换" value={String(orderSummary.cdk)} hint="已记录的兑换订单" />
+                </section>
+                <div className="flex flex-wrap gap-2">
+                    <Button color="primary" startContent={<Users size={16} />} onPress={() => navigate('/distributor/customers')}>查看客户</Button>
+                    <Button variant="flat" startContent={<ShoppingCart size={16} />} onPress={() => navigate('/distributor/orders')}>查看订单</Button>
+                    {info?.can_generate_cdk && <Button variant="flat" onPress={() => navigate('/distributor/cards')}>生成 CDK</Button>}
+                    <Button variant="flat" onPress={() => navigate('/distributor/earnings')}>我的钱包</Button>
+                    {url ? <Button variant="bordered" onPress={() => void navigator.clipboard.writeText(url).then(() => showToast('已复制站点地址', 'success'), () => showToast(url, 'warning'))}>复制站点链接</Button> : <Button color="primary" onPress={() => navigate('/distributor/sites')}>完善品牌并绑定域名</Button>}
+                </div>
+            </>}
             {data.todos.length > 0 && <Card shadow="none" className="border border-warning-200 bg-warning-50/40"><CardBody className="gap-2 p-5">
                 <h2 className="flex items-center gap-2 font-semibold"><AlertTriangle size={18} className="text-warning-600" />需要处理（{data.todos.length}）</h2>
                 <ul className="divide-y divide-warning-100">
@@ -67,8 +96,8 @@ const DistributorHomePage: React.FC = () => {
                 </ul>
             </CardBody></Card>}
 
-            <Card shadow="none" className="border border-divider"><CardBody className="gap-3 p-5">
-                <div className="flex items-center justify-between"><h2 className="text-lg font-semibold">我的站点</h2><Button size="sm" variant="light" endContent={<ArrowRight size={14} />} onPress={() => navigate('/distributor/sites')}>站点与定价</Button></div>
+            <section className="space-y-3">
+                <div className="flex items-center justify-between"><h2 className="text-lg font-semibold">我的站点</h2><Button size="sm" variant="light" endContent={<ArrowRight size={14} />} onPress={() => navigate('/distributor/products')}>商品管理</Button></div>
                 {data.sites.length ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                     {data.sites.map((site) => <Card key={site.site_id} isPressable shadow="sm" onPress={() => navigate(`/distributor/sites?site=${site.site_id}`)}>
                         <CardBody className="gap-3 p-4">
@@ -83,10 +112,8 @@ const DistributorHomePage: React.FC = () => {
                             </div>
                         </CardBody>
                     </Card>)}
-                </div> : <p className="text-sm text-default-500">还没有站点。管理员分配站点后会显示在这里{data.is_first_level ? '' : '；也可以在「站点与定价」申请站点'}。</p>}
-            </CardBody></Card>
-
-            <p className="text-xs text-default-400">收益按入账时间统计，只算你本人入账的部分；统计不代表已打款，打款在线下与平台确认。详细明细见「收益与对账」。</p>
+                </div> : <p className="text-sm text-default-500">尚未分配站点，请在「我的站点」查看开通进度。</p>}
+            </section>
         </>}
     </main>;
 };

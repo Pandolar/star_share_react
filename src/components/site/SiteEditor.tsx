@@ -86,7 +86,7 @@ export default function SiteEditor({ site, distributor = false, canManage = true
           <Alert color="warning" title="别忘了设置每个套餐的进货价" description="差价方式下请到“套餐与价格”页为每个已授权套餐填写“平台固定收入（进货价）”，默认为 0 表示平台不保底、全部实付都计为代理佣金。建议同时设置最低/最高售价边界，控制代理定价范围。" />
         </>}
         <Switch isSelected={draft.allow_reward_stacking} isDisabled={distributor || !canFinancial} onValueChange={(allow_reward_stacking) => patch({ allow_reward_stacking })}>明确允许邀请奖励与代理佣金叠加</Switch>
-        <Alert color="warning" title="只影响新建结账" description="方式和费率写入订单后固定；有效支付才计佣，CDK 兑换不重复计佣。佣金页提供月度对账与退款冲减，打款在群聊线下沟通，不清零累计值；采购余额独立。" />
+        <Alert color="warning" title="只影响新建订单" description="分账方式和费率写入订单后固定，历史订单不重新计价。CDK 兑换不产生在线销售收益；采购余额与在线销售收益分别管理。" />
       </CardBody></Card></Tab>]}
     </Tabs>
     <Modal isOpen={confirm} onClose={() => !busy && setConfirm(false)} isDismissable={!busy}>

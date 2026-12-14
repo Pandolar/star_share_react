@@ -140,7 +140,7 @@ const UserCenter: React.FC = () => {
   const navigate = useNavigate();
   const { config: customerServiceConfig, loading: customerServiceLoading, unread: supportUnreadCount } = useCustomerService();
 
-  const { loading: siteLoading, features } = useWhiteLabel();
+  const { loading: siteLoading, features, isAgentStorefront } = useWhiteLabel();
   const tabConfigs = React.useMemo(() => ALL_TAB_CONFIGS.filter((tab) => {
     if (tab.key === 'invite' && !features.invite) return false;
     if (tab.key === 'orders' && !features.online_purchase) return false;
@@ -429,18 +429,11 @@ const UserCenter: React.FC = () => {
         </Button>
       </div>
 
-      {/* 移动端明显的回到聊天页面入口 */}
-      <div className="lg:hidden fixed right-4 top-4 z-30">
-        <Button
-          size="sm"
-          color="primary"
-          className="rounded-full shadow-md"
-          startContent={<MessageCircle size={16} />}
-          onPress={() => navigate('/jumpns')}
-        >
+      {!isAgentStorefront && <div className="lg:hidden fixed right-4 top-4 z-30">
+        <Button size="sm" color="primary" className="rounded-full shadow-md" startContent={<MessageCircle size={16} />} onPress={() => navigate('/jumpns')}>
           回到聊天页面
         </Button>
-      </div>
+      </div>}
 
       {/* 移动端顶部标签栏（便于发现可切换） */}
 
@@ -493,20 +486,12 @@ const UserCenter: React.FC = () => {
                 <nav className="space-y-2">
                   {tabConfigs.map(tab => renderTabItem(tab))}
                 </nav>
-
-                {/* 分隔线 */}
-                <div className="my-6 border-t border-default-200"></div>
-
-                {/* 回到聊天页面 */}
-                <motion.button
-                  onClick={() => navigate('/jumpns')}
-                  className="w-full flex items-center gap-3 rounded-lg bg-blue-600 px-4 py-3 text-left text-white shadow-sm transition-all duration-200 hover:bg-blue-700"
-                  whileHover={{ x: 4 }}
-                  whileTap={{ scale: 0.98 }}
-                >
-                  <span className="flex-shrink-0"><MessageCircle size={20} /></span>
-                  <span className="flex-1 font-medium">回到聊天</span>
-                </motion.button>
+                {!isAgentStorefront && <>
+                  <div className="my-6 border-t border-default-200"></div>
+                  <motion.button onClick={() => navigate('/jumpns')} className="w-full flex items-center gap-3 rounded-lg bg-blue-600 px-4 py-3 text-left text-white shadow-sm transition-all duration-200 hover:bg-blue-700" whileHover={{ x: 4 }} whileTap={{ scale: 0.98 }}>
+                    <span className="flex-shrink-0"><MessageCircle size={20} /></span><span className="flex-1 font-medium">回到聊天</span>
+                  </motion.button>
+                </>}
 
                 {/* 退出登录按钮 */}
                 <motion.button
@@ -564,23 +549,9 @@ const UserCenter: React.FC = () => {
                 {/* 移动端导航菜单 */}
                 <nav className="p-4 space-y-2">
                   {tabConfigs.map(tab => renderTabItem(tab, true))}
-
-                  {/* 分隔线 */}
-                  {/* <div className="my-6 border-t border-default-200"></div> */}
-
-                  {/* 回到聊天页面 */}
-                  <motion.button
-                    onClick={() => {
-                      navigate('/jumpns');
-                      setMobileMenuOpen(false);
-                    }}
-                    className="w-full flex items-center gap-3 rounded-lg bg-blue-600 px-4 py-3 text-left text-white shadow-sm transition-all duration-200 hover:bg-blue-700"
-                    whileHover={{ x: 4 }}
-                    whileTap={{ scale: 0.98 }}
-                  >
-                    <span className="flex-shrink-0"><MessageCircle size={20} /></span>
-                    <span className="flex-1 font-medium">回到聊天页面</span>
-                  </motion.button>
+                  {!isAgentStorefront && <motion.button onClick={() => { navigate('/jumpns'); setMobileMenuOpen(false); }} className="w-full flex items-center gap-3 rounded-lg bg-blue-600 px-4 py-3 text-left text-white shadow-sm transition-all duration-200 hover:bg-blue-700" whileHover={{ x: 4 }} whileTap={{ scale: 0.98 }}>
+                    <span className="flex-shrink-0"><MessageCircle size={20} /></span><span className="flex-1 font-medium">回到聊天页面</span>
+                  </motion.button>}
 
                   {/* 退出登录按钮 */}
                   <motion.button

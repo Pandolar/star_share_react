@@ -5,7 +5,8 @@ import type { CommissionLedger, CommissionSummary, CommissionTransferAvailabilit
 
 export interface SiteApiResponse<T> { code: number; msg?: string; data?: T; total?: number; }
 export function siteData<T>(response: SiteApiResponse<T>): T { if (response.code !== 20000 || response.data === undefined) throw new Error(response.msg || '操作失败'); return response.data; }
-const adminWritable = ['name', 'status', 'distributor_id', 'branding', 'sales_mode', 'logo_url', 'customer_service_url', 'notice_mode', 'notice', 'remarks', 'features', 'feature_limits', 'permissions', 'commission_enabled', 'commission_mode', 'commission_rate', 'allow_reward_stacking', 'domains', 'domain_rules'];
+const adminWritable = ['name', 'kind', 'status', 'distributor_id', 'branding', 'sales_mode', 'logo_url', 'customer_service_url', 'notice_mode', 'notice', 'remarks', 'features', 'feature_limits', 'permissions', 'commission_enabled', 'commission_mode', 'commission_rate', 'allow_reward_stacking', 'domains', 'domain_rules'];
+const adminUpdateWritable = adminWritable.filter((field) => field !== 'kind');
 const distributorWritable = ['name', 'branding', 'logo_url', 'customer_service_url', 'notice_mode', 'notice', 'features', 'domain_rules'];
 const pickFields = (source: Partial<DistributorSite>, fields: string[]) => Object.fromEntries(Object.entries(source).filter(([key, value]) => fields.includes(key) && value !== undefined));
 class SiteApiService {
@@ -19,7 +20,7 @@ class SiteApiService {
   listDistributorOptions() { return this.get<DistributorOption[]>(this.admin, '/star/sites', { distributor_options: true }); }
   getSite(id: number) { return this.get<DistributorSite>(this.admin, `/star/sites/${id}`); }
   createSite(data: Partial<DistributorSite>) { return this.post<DistributorSite>(this.admin, '/star/sites', pickFields(data, adminWritable)); }
-  updateSite(data: Partial<DistributorSite> & Pick<DistributorSite, 'id' | 'revision'>) { return this.put<DistributorSite>(this.admin, '/star/sites', { id: data.id, revision: data.revision, ...pickFields(data, adminWritable) }); }
+  updateSite(data: Partial<DistributorSite> & Pick<DistributorSite, 'id' | 'revision'>) { return this.put<DistributorSite>(this.admin, '/star/sites', { id: data.id, revision: data.revision, ...pickFields(data, adminUpdateWritable) }); }
   deleteSite(id: number) { return this.delete<{ id: number }>(this.admin, `/star/sites/${id}`); }
   getSitePackages(site_id: number) { return this.get<SitePackagesPayload>(this.admin, `/star/sites/${site_id}/packages`); }
   updateSitePackages(site_id: number, revision: number, items: SitePackagePatch[]) { return this.put<SitePackagesPayload>(this.admin, `/star/sites/${site_id}/packages`, { revision, items }); }
@@ -38,7 +39,6 @@ class SiteApiService {
   orders(params?: PageQuery, distributor = false) { return this.get<SiteOrder[]>(distributor ? this.distributor : this.admin, distributor ? '/my/orders' : '/star/site_orders', params); }
   ledger(params?: PageQuery, distributor = false) { return this.get<CommissionLedger[]>(distributor ? this.distributor : this.admin, distributor ? '/my/ledger' : '/star/commissions', params); }
   summary(params?: PageQuery, distributor = false) { return this.get<CommissionSummary>(distributor ? this.distributor : this.admin, distributor ? '/my/summary' : '/star/commission_summary', params); }
-  registerRefund(data: { order_id: number; refund_amount: string; request_key: string; remark: string }) { return this.post<CommissionLedger>(this.admin, '/star/commission_refunds', data); }
   getCommissionTransfer(distributor_id: number) { return this.get<CommissionTransferAvailability>(this.admin, '/star/distributor/commission_transfer', { distributor_id }); }
   transferCommission(data: { distributor_id: number; amount: string; request_key: string; remarks?: string }) { return this.post<CommissionTransferResult>(this.admin, '/star/distributor/commission_transfer', data); }
 }

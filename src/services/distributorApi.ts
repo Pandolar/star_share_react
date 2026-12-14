@@ -28,6 +28,12 @@ export interface DistributorInfo {
     discount_active?: boolean;
     permissions?: DistributorPermissions;
     can_generate_cdk?: boolean;
+    display_name?: string;
+    business_status?: 'active' | 'paused' | 'closed';
+    can_create_sub_distributor?: boolean;
+    can_withdraw?: boolean;
+    sales_modes?: string[];
+    primary_domain?: string;
     parent_distributor_id?: number | null;
     created_at: string | null;
     updated_at: string | null;
@@ -129,6 +135,7 @@ export interface DistributorGenerateRequest {
     remarks?: string;
     /** 幂等请求号，重试时沿用，服务端回放原批次 */
     request_key: string;
+    expected_price: string;
 }
 
 /**

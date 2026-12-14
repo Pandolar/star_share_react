@@ -53,8 +53,9 @@ import { showToast } from '../../components/Toast';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import SiteEditor from '../../components/site/SiteEditor';
 import AdminPricingTable from '../../components/site/AdminPricingTable';
+import distributorLifecycleApi, { LifecycleRisk } from '../../services/distributorLifecycleApi';
 
-type PermissionKey = 'can_login' | 'can_generate_cdk';
+type PermissionKey = 'can_login' | 'can_generate_cdk' | 'can_withdraw' | 'can_create_sub_distributor';
 type DetailTabKey = 'account' | 'business' | 'discount' | 'wallet' | 'sites' | 'subs';
 
 interface DiscountConfig {
@@ -75,6 +76,10 @@ interface Distributor {
     can_login?: boolean;
     can_generate_cdk?: boolean;
     discount_config?: DiscountConfig;
+    can_withdraw?: boolean;
+    can_create_sub_distributor?: boolean;
+    display_name?: string;
+    business_status?: 'active' | 'paused' | 'closed';
     parent_distributor_id?: number | null;
     created_at?: string;
     updated_at?: string;
@@ -91,6 +96,10 @@ interface DistributorFormState {
     expiresAt: string;
     can_login: boolean;
     can_generate_cdk: boolean;
+    can_withdraw: boolean;
+    can_create_sub_distributor: boolean;
+    displayName: string;
+    salesMode: 'cdk' | 'online' | 'hybrid';
 }
 
 interface BalanceLog {
@@ -111,21 +120,17 @@ interface PackageOption {
 }
 
 const DEFAULT_FORM: DistributorFormState = {
-    username: '',
-    password: '',
-    status: 1,
-    resetPassword: false,
-    remarks: '',
-    level: 1,
-    defaultCdkExpireDays: 90,
-    expiresAt: dayjs().add(365, 'day').format('YYYY-MM-DD'),
-    can_login: true,
-    can_generate_cdk: true,
+    username: '', password: '', status: 1, resetPassword: false, remarks: '', level: 1,
+    defaultCdkExpireDays: 90, expiresAt: dayjs().add(365, 'day').format('YYYY-MM-DD'),
+    can_login: true, can_generate_cdk: true, can_withdraw: true, can_create_sub_distributor: false,
+    displayName: '', salesMode: 'cdk',
 };
 
 const PERMISSIONS: Array<{ key: PermissionKey; label: string; description: string }> = [
     { key: 'can_login', label: '登录分销商后台', description: '关闭后立即终止所有设备会话，并阻止后续登录。' },
     { key: 'can_generate_cdk', label: '余额生成卡密', description: '允许按最终折后价扣减余额并生成当前账号名下的卡密。' },
+    { key: 'can_withdraw', label: '申请提现', description: '允许该代理申请收益提现。' },
+    { key: 'can_create_sub_distributor', label: '管理二级代理', description: '允许一级代理创建和管理二级代理，默认关闭。' },
 ];
 
 const SITE_KIND_LABEL: Record<string, string> = { self: '自营', agent: '代理站', generic_white: '通用白牌' };
@@ -141,16 +146,13 @@ const formatDateTime = (value?: string | null) => (value ? dayjs(value).format('
 const formatDate = (value?: string | null) => (value ? dayjs(value).format('YYYY-MM-DD') : '永久有效');
 
 const formFromDistributor = (distributor: Distributor): DistributorFormState => ({
-    username: distributor.username,
-    password: '',
-    status: distributor.status,
-    resetPassword: false,
-    remarks: distributor.remarks || '',
-    level: distributor.level || 1,
+    username: distributor.username, password: '', status: distributor.status, resetPassword: false,
+    remarks: distributor.remarks || '', level: distributor.level || 1,
     defaultCdkExpireDays: distributor.default_cdk_expire_days ?? 90,
     expiresAt: distributor.expires_at ? dayjs(distributor.expires_at).format('YYYY-MM-DD') : '',
-    can_login: distributor.can_login !== false,
-    can_generate_cdk: distributor.can_generate_cdk !== false,
+    can_login: distributor.can_login !== false, can_generate_cdk: distributor.can_generate_cdk !== false,
+    can_withdraw: distributor.can_withdraw !== false, can_create_sub_distributor: distributor.can_create_sub_distributor === true,
+    displayName: distributor.display_name || '', salesMode: 'cdk',
 });
 
 const DistributorsManagePage: React.FC = () => {
@@ -184,6 +186,15 @@ const DistributorsManagePage: React.FC = () => {
 
     // 弹窗
     const createModal = useDisclosure();
+    const closeModal = useDisclosure();
+    const [closeTarget, setCloseTarget] = useState<Distributor | null>(null);
+    const [closeConfirm, setCloseConfirm] = useState('');
+    const [closeStockConfirmed, setCloseStockConfirmed] = useState(false);
+    const [closeRisks, setCloseRisks] = useState<LifecycleRisk | null>(null);
+    const [step, setStep] = useState(1);
+    const [domain, setDomain] = useState('');
+    const [selectedProducts, setSelectedProducts] = useState<string[]>([]);
+    const [commissionPercent, setCommissionPercent] = useState(35);
     const deleteModal = useDisclosure();
     const statusModal = useDisclosure();
     const [statusTarget, setStatusTarget] = useState<Distributor | null>(null);
@@ -322,7 +333,38 @@ const DistributorsManagePage: React.FC = () => {
 
     const openCreateModal = () => {
         resetForm();
+        setStep(1); setDomain(''); setSelectedProducts([]); setCommissionPercent(35);
+        void adminApiService.getPackages({ current_page: 1, page_size: 1000, status: 1 }).then(response => {
+            if (response.code !== 20000) throw new Error(response.msg);
+            setPackageOptions((response.data || []).filter((item: PackageOption) => Number(item.price) > 0));
+        }).catch(() => showToast('商品加载失败，请稍后重试', 'error'));
         createModal.onOpen();
+    };
+    const openCloseModal = async (target: Distributor) => {
+        setCloseTarget(target); setCloseConfirm(''); setCloseStockConfirmed(false);
+        try { const data = await distributorLifecycleApi.detail(target.id); setCloseRisks(data.risks); }
+        catch (error: unknown) { showToast(error instanceof Error ? error.message : '无法读取关闭风险', 'error'); return; }
+        closeModal.onOpen();
+    };
+    const handleLifecycleCreate = async () => {
+        if (!validateForm(true)) return;
+        setFormSubmitting(true);
+        try {
+            await distributorLifecycleApi.create({ username: formData.username.trim(), password: formData.password,
+                display_name: formData.displayName.trim() || formData.username.trim(), sales_mode: formData.salesMode,
+                level: formData.level, default_cdk_expire_days: formData.defaultCdkExpireDays, expires_at: formData.expiresAt || null,
+                package_ids: selectedProducts.map(Number), commission_rate: commissionPercent / 100, domain: domain.trim(),
+                remarks: formData.remarks.trim(), can_login: formData.can_login, can_generate_cdk: formData.can_generate_cdk,
+                can_withdraw: formData.can_withdraw, can_create_sub_distributor: formData.can_create_sub_distributor });
+            createModal.onClose(); resetForm(); showToast('分销商及注册站草稿已创建', 'success'); await fetchDistributors();
+        } catch (error: unknown) { showToast(error instanceof Error ? error.message : '创建失败', 'error'); }
+        finally { setFormSubmitting(false); }
+    };
+    const handleCloseDistributor = async () => {
+        if (!closeTarget || closeConfirm !== closeTarget.username) return;
+        try { await distributorLifecycleApi.action(closeTarget.id, 'close', { confirm: closeConfirm, convert_cdk_to_public_white: closeStockConfirmed });
+            closeModal.onClose(); setDetail(null); showToast('分销商已永久关闭', 'success'); await fetchDistributors(); }
+        catch (error: unknown) { showToast(error instanceof Error ? error.message : '关闭失败', 'error'); }
     };
 
     const validateForm = (isCreate: boolean): boolean => {
@@ -351,35 +393,6 @@ const DistributorsManagePage: React.FC = () => {
             return false;
         }
         return true;
-    };
-
-    const handleCreate = async () => {
-        if (!validateForm(true)) return;
-        setFormSubmitting(true);
-        try {
-            const response = await adminApiService.createDistributor({
-                username: formData.username.trim(),
-                password: formData.password,
-                remarks: formData.remarks.trim(),
-                level: formData.level,
-                default_cdk_expire_days: formData.defaultCdkExpireDays,
-                expires_at: formData.expiresAt || null,
-                can_login: formData.can_login,
-                can_generate_cdk: formData.can_generate_cdk,
-            });
-            if (response.code === 20000) {
-                createModal.onClose();
-                resetForm();
-                showToast('分销商已创建', 'success');
-                await fetchDistributors();
-            } else {
-                showToast(response.msg || '创建失败', 'error');
-            }
-        } catch (error: any) {
-            showToast(error.response?.data?.msg || error.message || '创建失败', 'error');
-        } finally {
-            setFormSubmitting(false);
-        }
     };
 
     const loadBalanceLogs = async (distributor: Distributor) => {
@@ -648,6 +661,7 @@ const DistributorsManagePage: React.FC = () => {
                 expires_at: formData.expiresAt || null,
                 can_login: formData.can_login,
                 can_generate_cdk: formData.can_generate_cdk,
+                can_withdraw: formData.can_withdraw, can_create_sub_distributor: formData.can_create_sub_distributor,
             });
             if (response.code === 20000) {
                 setDetail((current) => current ? {
@@ -659,6 +673,7 @@ const DistributorsManagePage: React.FC = () => {
                     expires_at: formData.expiresAt || null,
                     can_login: formData.can_login,
                     can_generate_cdk: formData.can_generate_cdk,
+                    can_withdraw: formData.can_withdraw, can_create_sub_distributor: formData.can_create_sub_distributor,
                 } : current);
                 setFormData((current) => ({ ...current, password: '', resetPassword: false }));
                 setCurrentLevel(formData.level);
@@ -913,7 +928,7 @@ const DistributorsManagePage: React.FC = () => {
                 color="default"
                 title={mode === 'create' ? '创建后默认启用' : '账号名创建后不可修改'}
                 description={mode === 'create'
-                    ? '创建后可继续配置进货价、充值余额并分配站点。'
+                    ? '先设置账号和销售方式，随后选择授权商品并核对站点。'
                     : '保存普通配置不会修改密码；只有主动开启“重置登录密码”并填写新密码才会重置。'}
             />
             <div className="grid gap-4 sm:grid-cols-2">
@@ -999,6 +1014,12 @@ const DistributorsManagePage: React.FC = () => {
                     isDisabled={mode === 'edit' && !canUpdate}
                 />
             </div>
+            {mode === 'create' && <>
+                <Input label="展示名称" value={formData.displayName} onValueChange={(displayName) => setFormData((current) => ({ ...current, displayName }))} />
+                <Select label="注册站销售方式" selectedKeys={[formData.salesMode]} onSelectionChange={(keys) => setFormData((current) => ({ ...current, salesMode: String(Array.from(keys)[0] || 'cdk') as DistributorFormState['salesMode'] }))}>
+                    <SelectItem key="cdk">卡密</SelectItem><SelectItem key="online">在线销售</SelectItem><SelectItem key="hybrid">混合</SelectItem>
+                </Select>
+            </>}
             <Textarea
                 label="管理员备注"
                 value={formData.remarks}
@@ -1078,8 +1099,8 @@ const DistributorsManagePage: React.FC = () => {
                         <TableRow key={distributor.id}>
                             <TableCell>
                                 <div>
-                                    <p className="font-medium">{distributor.username}</p>
-                                    <p className="text-xs text-default-500">ID {distributor.id}</p>
+                                    <p className="font-medium">{distributor.display_name || distributor.username}</p>
+                                    <p className="text-xs text-default-500">{distributor.username} · #{distributor.id}</p>
                                 </div>
                             </TableCell>
                             <TableCell>
@@ -1089,7 +1110,7 @@ const DistributorsManagePage: React.FC = () => {
                                     size="sm"
                                     startContent={distributor.status === 1 ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
                                 >
-                                    {distributor.status === 1 ? '启用' : '停用'}
+                                    {distributor.business_status === 'closed' ? '已关停' : distributor.business_status === 'paused' ? '暂停经营' : distributor.status === 1 ? '营业中' : '账号停用'}
                                 </Chip>
                             </TableCell>
                             <TableCell><Chip size="sm" color="secondary" variant="flat">L{distributor.level || 1}</Chip></TableCell>
@@ -1123,7 +1144,7 @@ const DistributorsManagePage: React.FC = () => {
                                         size="sm"
                                         variant="flat"
                                         color={distributor.status === 1 ? 'warning' : 'success'}
-                                        isDisabled={!canUpdate}
+                                        isDisabled={!canUpdate || distributor.business_status === 'closed'}
                                         onPress={() => openStatusModal(distributor)}
                                     >
                                         {distributor.status === 1 ? '停用' : '启用'}
@@ -1291,7 +1312,7 @@ const DistributorsManagePage: React.FC = () => {
                     <SelectItem key="deduct">扣减（减少余额）</SelectItem>
                 </Select>
                 <NumberInput label="金额（元）" value={balanceAmount} onValueChange={(value) => setBalanceAmount(toOptionalRate(value))} minValue={0.01} step={0.01} isRequired isDisabled={!canAdjustBalance} />
-                <Input className="sm:col-span-2" label="操作备注" value={balanceRemarks} onValueChange={setBalanceRemarks} placeholder="例如：首次充值、季度返点、退款扣减" isDisabled={!canAdjustBalance} />
+                <Input className="sm:col-span-2" label="操作备注" value={balanceRemarks} onValueChange={setBalanceRemarks} placeholder="例如：首次充值、季度返点" isDisabled={!canAdjustBalance} />
                 {canAdjustBalance && (
                     <Button className="sm:col-span-2" type="submit" color={balanceAction === 'recharge' ? 'success' : 'danger'} isLoading={balanceSubmitting}>
                         {balanceAction === 'recharge' ? '确认充值' : '确认扣减'}
@@ -1304,7 +1325,7 @@ const DistributorsManagePage: React.FC = () => {
                     <p className="font-medium">收益划转</p>
                     <Button size="sm" variant="flat" isLoading={transferLoading} startContent={<RefreshCw className="h-4 w-4" />} onPress={() => detail && loadTransferInfo(detail)}>刷新可划转</Button>
                 </div>
-                <p className="text-xs text-default-500">把已累计的净佣金划入进货余额。划转不产生欠款：之后的退款只冲减可划转额，余额不会变成负数。平台只与一级代理结算。</p>
+                <p className="text-xs text-default-500">仅一级代理本人的可用收益可以转为进货余额，不含下级份额。</p>
                 <div className="grid gap-4 sm:grid-cols-3">
                     <Card shadow="none"><CardBody><p className="text-sm text-default-500">累计净佣金</p><p className="mt-1 text-2xl font-semibold">{formatMoney(transferInfo?.earned_net)}</p></CardBody></Card>
                     <Card shadow="none"><CardBody><p className="text-sm text-default-500">累计已划转</p><p className="mt-1 text-2xl font-semibold">{formatMoney(transferInfo?.transferred)}</p></CardBody></Card>
@@ -1525,8 +1546,19 @@ const DistributorsManagePage: React.FC = () => {
             <>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <Button variant="light" startContent={<ArrowLeft className="h-4 w-4" />} onPress={backToList}>返回列表</Button>
-                    <div className="flex gap-2">
-                        {canUpdate && (
+                    <div className="flex flex-wrap gap-2">
+                        <Button as="a" href={`/star-admin/distributor-customers?distributor_id=${detail.id}`} variant="flat">注册客户</Button>
+                        {can('commission.read') && <Button as="a" href={`/star-admin/distributor-orders?distributor_id=${detail.id}`} variant="flat">销售订单</Button>}
+                        {can('distributor.withdrawal.manage') && <Button as="a" href={`/star-admin/withdrawals?distributor_id=${detail.id}`} variant="flat">提现记录</Button>}
+                        {canUpdate && detail.business_status !== 'closed' && <Button variant="flat" onPress={async () => {
+                            const paused = detail.business_status === 'paused';
+                            try {
+                                await distributorLifecycleApi.action(detail.id, paused ? 'resume' : 'pause');
+                                setDetail({ ...detail, business_status: paused ? 'active' : 'paused' });
+                                await fetchDistributors();
+                            } catch (error) { showToast(error instanceof Error ? error.message : '操作失败', 'error'); }
+                        }}>{detail.business_status === 'paused' ? '恢复经营' : '暂停经营'}</Button>}
+                        {canUpdate && detail.business_status !== 'closed' && (
                             <Button
                                 variant="flat"
                                 color={detail.status === 1 ? 'warning' : 'success'}
@@ -1541,6 +1573,7 @@ const DistributorsManagePage: React.FC = () => {
                                 删除账号
                             </Button>
                         )}
+                        {canUpdate && can('distributor.close') && detail.business_status !== 'closed' && <Button variant="flat" color="danger" onPress={() => void openCloseModal(detail)}>永久关停</Button>}
                     </div>
                 </div>
 
@@ -1631,7 +1664,7 @@ const DistributorsManagePage: React.FC = () => {
                             : '管理账号权限、余额、进货价和卡密生成规则；域名、公告、品牌、功能与套餐售价在详情的「经营配置」里设置。'}
                     </p>
                 </div>
-                {!detail && canCreate && (
+                {!detail && canCreate && canManageSite && canManageSiteFinance && (
                     <Button color="primary" startContent={<Plus className="h-4 w-4" />} onPress={openCreateModal}>创建分销商</Button>
                 )}
             </header>
@@ -1642,11 +1675,28 @@ const DistributorsManagePage: React.FC = () => {
                 <ModalContent>
                     {(onClose) => (
                         <>
-                            <ModalHeader>创建分销商</ModalHeader>
-                            <ModalBody>{renderAccountForm('create')}</ModalBody>
+                            <ModalHeader>创建分销商 · {step}/3　{['账号与经营方式', '商品与价格', '站点与确认'][step - 1]}</ModalHeader>
+                            <ModalBody>
+                                {step === 1 && renderAccountForm('create')}
+                                {step === 2 && <>
+                                    <Select selectionMode="multiple" label="允许销售的套餐" selectedKeys={selectedProducts}
+                                        onSelectionChange={keys => setSelectedProducts(keys === 'all' ? packageOptions.map(p => String(p.id)) : Array.from(keys, String))}>
+                                        {packageOptions.map(item => <SelectItem key={String(item.id)}>{item.package_name} · ¥{item.price}</SelectItem>)}
+                                    </Select>
+                                    {formData.salesMode !== 'cdk' && <NumberInput label="在线收益比例（%）" minValue={0.01} maxValue={100} value={commissionPercent} onValueChange={setCommissionPercent} />}
+                                    <p className="text-sm text-default-500">进货价继承 L{formData.level} 合作政策。在线商品默认按标准价出售，可在站点管理调整定价方式。</p>
+                                    {packageOptions.filter(p => selectedProducts.includes(String(p.id))).map(p => <p key={p.id}>{p.package_name} · ¥{p.price} {formData.salesMode !== 'cdk' && `· 每单预计收益 ¥${(Number(p.price) * commissionPercent / 100).toFixed(2)}`}</p>)}
+                                </>}
+                                {step === 3 && <>
+                                    <Input label="站点域名（可稍后绑定）" value={domain} onValueChange={setDomain} placeholder="shop.example.com" />
+                                    <p>{formData.displayName || formData.username} · 已选 {selectedProducts.length} 个套餐 · {formData.salesMode === 'cdk' ? '卡密销售' : `在线收益 ${commissionPercent}%`}</p>
+                                    <p className="text-sm text-default-500">创建后站点为待开通，仅默认允许注册。请核实域名与价格后在站点管理正式营业。</p>
+                                </>}
+                            </ModalBody>
                             <ModalFooter>
-                                <Button variant="light" onPress={onClose}>取消</Button>
-                                <Button color="primary" isLoading={formSubmitting} onPress={handleCreate}>创建账号</Button>
+                                <Button variant="light" onPress={() => step === 1 ? onClose() : setStep(step - 1)}>{step === 1 ? '取消' : '上一步'}</Button>
+                                {step === 3 ? <Button color="primary" isLoading={formSubmitting} onPress={handleLifecycleCreate}>确认创建</Button> :
+                                    <Button color="primary" isDisabled={step === 2 && (!selectedProducts.length || (formData.salesMode !== 'cdk' && !(commissionPercent > 0 && commissionPercent <= 100)))} onPress={() => { if (step !== 1 || validateForm(true)) setStep(step + 1); }}>下一步</Button>}
                             </ModalFooter>
                         </>
                     )}
@@ -1680,6 +1730,17 @@ const DistributorsManagePage: React.FC = () => {
                 </ModalContent>
             </Modal>
 
+            <Modal isOpen={closeModal.isOpen} onOpenChange={closeModal.onOpenChange} placement="center">
+                <ModalContent>
+                    {(onClose) => <><ModalHeader>永久关闭分销商</ModalHeader><ModalBody className="gap-3">
+                        <Alert color="danger" title={closeTarget?.username || ''} description="关闭不可撤销，不会删除已使用的账号记录。" />
+                        {closeRisks && <p className="text-sm">余额 ¥{closeRisks.balance}，待处理收益 ¥{closeRisks.settlement?.pending || 0}，可用收益 ¥{closeRisks.settlement?.available || 0}，未使用卡密 {closeRisks.unresolved_cdk_stock} 张。</p>}
+                        {closeRisks && <p>将关闭 {closeRisks.sites} 个站点，释放 {closeRisks.exclusive_members} 位会员。尚有 {closeRisks.open_orders} 笔未支付订单、{closeRisks.active_children} 个下级代理。</p>}
+                        {Boolean(closeRisks?.unresolved_cdk_stock) && <Switch isSelected={closeStockConfirmed} onValueChange={setCloseStockConfirmed}>确认转换未使用卡密为公共白牌</Switch>}
+                        <Input label="输入账号确认" value={closeConfirm} onValueChange={setCloseConfirm} />
+                    </ModalBody><ModalFooter><Button variant="light" onPress={onClose}>取消</Button><Button color="danger" isDisabled={closeConfirm !== closeTarget?.username || Boolean(closeRisks?.unresolved_cdk_stock && !closeStockConfirmed)} onPress={handleCloseDistributor}>永久关闭</Button></ModalFooter></>}
+                </ModalContent>
+            </Modal>
             <Modal isOpen={deleteModal.isOpen} onOpenChange={deleteModal.onOpenChange} placement="center">
                 <ModalContent>
                     {(onClose) => (

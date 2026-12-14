@@ -5,7 +5,7 @@ import {
   TableCell, TableColumn, TableHeader, TableRow, useDisclosure,
 } from '@heroui/react';
 import { Plus, RefreshCw, Store } from 'lucide-react';
-import distributorApiService, { SubAccount, SubCommissionConfig, SubSiteApproval } from '../../services/distributorApi';
+import distributorApiService, { DistributorInfo, SubAccount, SubCommissionConfig, SubSiteApproval } from '../../services/distributorApi';
 import type { DistributorPackage } from '../../services/distributorApi';
 import { showToast } from '../../components/Toast';
 
@@ -13,6 +13,7 @@ const SubAccountsPage: React.FC = () => {
   const [accounts, setAccounts] = useState<SubAccount[]>([]);
   const [configs, setConfigs] = useState<SubCommissionConfig[]>([]);
   const [approvals, setApprovals] = useState<SubSiteApproval[]>([]);
+  const [distributor, setDistributor] = useState<DistributorInfo | null>(null);
   const [packages, setPackages] = useState<DistributorPackage[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -27,19 +28,21 @@ const SubAccountsPage: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const [accountsRes, configsRes, approvalsRes, packagesRes] = await Promise.all([
+      const [accountsRes, configsRes, approvalsRes, packagesRes, settingsRes] = await Promise.all([
         distributorApiService.getSubAccounts(),
         distributorApiService.getSubCommissions(),
         distributorApiService.getSubSiteApprovals(),
         distributorApiService.getPackages(),
+        distributorApiService.getSettings(),
       ]);
-      for (const response of [accountsRes, configsRes, approvalsRes, packagesRes]) {
+      for (const response of [accountsRes, configsRes, approvalsRes, packagesRes, settingsRes]) {
         if (response.code !== 20000) throw new Error(response.msg || '二级代理配置加载失败');
       }
       setAccounts(accountsRes.data || []);
       setConfigs(configsRes.data || []);
       setApprovals(approvalsRes.data || []);
       setPackages(packagesRes.data || []);
+      setDistributor(settingsRes.data || null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : '二级代理配置加载失败');
     } finally {
@@ -180,15 +183,16 @@ const SubAccountsPage: React.FC = () => {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">二级代理</h1>
-          <p className="mt-1 text-sm text-default-500">给二级的分成从你的收益里出，平台只和你结算。</p>
+          <p className="mt-1 text-sm text-default-500">仅获授创建权限的一级代理可以新增、停用直属二级代理并审批站点。</p>
         </div>
         <div className="flex gap-2">
           <Button variant="flat" startContent={<RefreshCw className="h-4 w-4" />} onPress={() => void load()}>刷新</Button>
-          <Button color="primary" startContent={<Plus className="h-4 w-4" />} onPress={createModal.onOpen}>创建二级代理</Button>
+          {distributor?.can_create_sub_distributor && <Button color="primary" startContent={<Plus className="h-4 w-4" />} onPress={createModal.onOpen}>创建二级代理</Button>}
         </div>
       </header>
 
       {error && <Alert color="danger" title="加载失败" description={error} endContent={<Button size="sm" variant="flat" onPress={() => void load()}>重试</Button>} />}
+      {!loading && !distributor?.can_create_sub_distributor && <Alert color="warning" title="当前账号没有二级代理管理权限" description="可查看已有直属账号；创建、停用和站点审批需要管理员授权。" />}
 
       {approvals.length > 0 && (
         <Card shadow="none" className="border border-warning-200 bg-warning-50/40"><CardBody className="gap-3">
@@ -199,8 +203,8 @@ const SubAccountsPage: React.FC = () => {
                 <p className="font-medium">{site.name} <span className="text-xs text-default-400">申请人 {childName(site.distributor_id)}</span></p>
                 <p className="text-xs text-default-500">{site.domains.join('、')}</p>
               </div>
-              <Button size="sm" color="success" isDisabled={busy} onPress={() => void reviewSite(site, 'approve')}>批准上线</Button>
-              <Button size="sm" color="danger" variant="flat" isDisabled={busy} onPress={() => void reviewSite(site, 'reject')}>驳回</Button>
+              <Button size="sm" color="success" isDisabled={busy || !distributor?.can_create_sub_distributor} onPress={() => void reviewSite(site, 'approve')}>批准上线</Button>
+              <Button size="sm" color="danger" variant="flat" isDisabled={busy || !distributor?.can_create_sub_distributor} onPress={() => void reviewSite(site, 'reject')}>驳回</Button>
             </div>
           ))}
         </CardBody></Card>
@@ -224,8 +228,8 @@ const SubAccountsPage: React.FC = () => {
                 <TableCell>{rules.length ? <><p>{fallback ? ruleText(fallback) : '默认不分成'}</p>{exceptions > 0 && <p className="text-xs text-default-500">另有 {exceptions} 个套餐单独设置</p>}</> : <span className="text-default-400">未设置（收益全归你）</span>}</TableCell>
                 <TableCell>
                   <div className="flex gap-1.5">
-                    <Button size="sm" variant="flat" color="primary" isDisabled={loading || Boolean(error)} onPress={() => openConfigEditor(account.id)}>分成设置</Button>
-                    <Button size="sm" color={account.status === 1 ? 'danger' : 'success'} variant="light" isDisabled={busy} onPress={() => void toggleAccount(account)}>{account.status === 1 ? '禁用' : '启用'}</Button>
+                    <Button size="sm" variant="flat" color="primary" isDisabled={loading || Boolean(error) || !distributor?.can_create_sub_distributor} onPress={() => openConfigEditor(account.id)}>分成设置</Button>
+                    <Button size="sm" color={account.status === 1 ? 'danger' : 'success'} variant="light" isDisabled={busy || !distributor?.can_create_sub_distributor} onPress={() => void toggleAccount(account)}>{account.status === 1 ? '禁用' : '启用'}</Button>
                   </div>
                 </TableCell>
               </TableRow>;

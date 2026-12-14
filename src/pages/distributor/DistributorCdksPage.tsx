@@ -88,6 +88,9 @@ const DistributorCdksPage: React.FC = () => {
             showToast('复制失败，请手动复制', 'error');
         }
     };
+    const distributorInfo = (() => { try { return JSON.parse(localStorage.getItem('distributor') || '{}') as { primary_domain?: string; domains?: string | string[] }; } catch { return {}; } })();
+    const redeemHost = distributorInfo.primary_domain || (Array.isArray(distributorInfo.domains) ? distributorInfo.domains[0] : distributorInfo.domains) || '';
+    const redeemUrl = redeemHost ? `${/^https?:\/\//.test(redeemHost) ? redeemHost : `https://${redeemHost}`}/redeem` : '/redeem';
 
     const cdkTotalPages = Math.max(1, Math.ceil(cdkTotal / CDK_PAGE_SIZE));
     const statusChip = (cdk: DistributorCdk) => {
@@ -132,7 +135,7 @@ const DistributorCdksPage: React.FC = () => {
                         onPress={() => {
                             const values = cdks.filter((item) => item.status === 'unused' && !isExpired(item)).map((item) => item.cdk);
                             if (!values.length) { showToast('当前页没有可交付的未使用卡密', 'warning'); return; }
-                            void copyText(values.join('\n'), `已复制当前页 ${values.length} 个可用卡密`);
+                            void copyText(values.map((code) => `${code}\n兑换地址：${redeemUrl}`).join('\n\n'), `已复制当前页 ${values.length} 个可用卡密交付模板`);
                         }}
                     >
                         复制当前页可用卡密

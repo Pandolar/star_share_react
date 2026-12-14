@@ -1140,6 +1140,8 @@ class AdminApiService {
         expires_at?: string | null;
         can_login?: boolean;
         can_generate_cdk?: boolean;
+        can_withdraw?: boolean;
+        can_create_sub_distributor?: boolean;
     }): Promise<AdminApiResponse> {
         const response = await this.api.put('/star/distributors', data);
         return response.data;

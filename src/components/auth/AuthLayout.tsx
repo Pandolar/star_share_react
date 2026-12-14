@@ -10,6 +10,8 @@ interface AuthLayoutProps {
 
 const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title }) => {
   const site = useWhiteLabel();
+  if (site.loading) return <div className="min-h-screen bg-background" />;
+  if (site.error) return <main className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background px-4 text-center"><p className="text-default-600">当前服务暂不可用，请刷新页面后重试。</p><button type="button" className="text-primary underline" onClick={() => window.location.reload()}>重新加载</button></main>;
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-25 px-4 sm:px-6 lg:px-8">
       <div className="w-full max-w-md space-y-8">
@@ -20,7 +22,7 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title }) => {
           className="text-center"
         >
           {(site.logo_url || !site.isWhiteLabel) && <img className="mx-auto h-12 w-auto" src={site.logo_url || '/img/logo.png'} alt={site.site_name || 'Logo'} />}
-          {site.site_id !== null && <p className="mt-3 text-sm text-default-500">{site.site_name}</p>}
+          {site.isAgentStorefront && <p className="mt-3 text-sm text-default-500">{site.display_name || site.site_name}</p>}
           <h2 className="mt-6 text-center text-3xl font-extrabold text-default-900">
             {title}
           </h2>
