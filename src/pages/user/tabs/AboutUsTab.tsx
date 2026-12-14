@@ -4,6 +4,7 @@ import { Building2, RefreshCw } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { UserMarkdown } from '../../../components/UserMarkdown';
 import { announcementApi } from '../../../services/userApi';
+import './communityMobile.css';
 
 // 运营起点：2023-03-21 12:00:00（+08:00）
 const SITE_ONLINE_AT = new Date('2023-03-21T12:00:00+08:00').getTime();
@@ -61,16 +62,16 @@ export const AboutUsTab: React.FC = () => {
   }, []);
 
   return (
-    <motion.div initial={false} animate={{ opacity: 1 }} className="space-y-6">
-      <div className="flex items-center gap-3">
+    <motion.div initial={false} animate={{ opacity: 1 }} className="community-article space-y-6">
+      <div className="community-desktop-heading flex items-center gap-3">
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
           <Building2 size={20} />
         </div>
         <h1 className="text-2xl font-bold text-default-900">关于我们</h1>
       </div>
 
-      <Card>
-        <CardBody className="p-6 sm:p-8">
+      <Card className="community-card">
+        <CardBody className="community-card-body p-6 sm:p-8">
           {loading ? (
             <div className="flex items-center justify-center gap-3 py-12 text-default-600">
               <Spinner size="lg" color="primary" />
@@ -79,7 +80,7 @@ export const AboutUsTab: React.FC = () => {
           ) : error ? (
             <div className="flex flex-col items-center gap-4 py-12 text-center">
               <p className="text-sm text-danger">{error}</p>
-              <Button size="sm" color="primary" variant="flat" startContent={<RefreshCw className="h-4 w-4" />} onPress={() => void load()}>
+              <Button className="community-touch" size="sm" color="primary" variant="flat" startContent={<RefreshCw className="h-4 w-4" />} onPress={() => void load()}>
                 重试
               </Button>
             </div>

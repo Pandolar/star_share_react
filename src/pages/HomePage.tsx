@@ -3,13 +3,12 @@ import Header from '../components/Header';
 import Hero from '../components/Hero';
 import LatestModels from '../components/LatestModels';
 import Footer from '../components/Footer';
-import SEOHead from '../components/SEOHead';
 import WeChatBrowserTip from '../components/WeChatBrowserTip';
 import ForceBrowserPage from '../components/ForceBrowserPage';
-import { homeSEOConfig } from '../config/seo';
 import { HomeInfoProvider } from '../contexts/HomeInfoContext';
 import { useWeChatDetection } from '../hooks/useWeChatDetection';
 import { useWhiteLabel } from '../contexts/WhiteLabelContext';
+import { siteBrand, siteIdentity } from '../utils/siteBrand';
 import { Link } from 'react-router-dom';
 import { Button, Card, CardBody } from '@heroui/react';
 import { UserMarkdown } from '../components/UserMarkdown';
@@ -48,14 +47,15 @@ const HomePage: React.FC = () => {
   if (siteLoading) {
     return <div className="min-h-screen bg-white" />;
   }
-  if (site.error) return <main className="mx-auto max-w-xl p-8" role="alert"><h1 className="text-xl font-semibold">站点配置暂时不可用</h1><p className="my-4 text-default-600">{site.error}</p><Button onPress={() => window.location.reload()}>重新加载</Button></main>;
-  if (site.isAgentStorefront) {
+  const identity = siteIdentity(site);
+  if (!identity) return <main className="mx-auto max-w-xl p-8" role="alert"><h1 className="text-xl font-semibold">站点配置暂时不可用</h1>{site.error && <p className="my-4 text-default-600">{site.error}</p>}<Button onPress={() => window.location.reload()}>重新加载</Button></main>;
+  if (identity === 'agent' || (!forceBlockWeChat && identity === 'generic_white')) {
     return (
       <main className="min-h-screen bg-default-50 px-5 py-12">
         <div className="mx-auto max-w-3xl space-y-6">
           <header className="flex items-center gap-4">
             {site.logo_url && <img src={site.logo_url} alt="" className="h-12 w-12 rounded-xl object-contain" />}
-            <div><p className="text-sm text-default-500">会员服务</p><h1 className="text-3xl font-semibold text-default-900">{site.display_name || site.site_name || '会员中心'}</h1></div>
+            <h1 className="text-3xl font-semibold text-default-900">{siteBrand(site) || '首页'}</h1>
           </header>
           <Card shadow="sm"><CardBody className="gap-5 p-7">
             <h2 className="text-xl font-medium">在本站管理您的服务</h2>
@@ -73,21 +73,17 @@ const HomePage: React.FC = () => {
   // 如果在微信中且启用强制模式，显示强制浏览器打开页面
   if (forceBlockWeChat) {
     return (
-      <>
-        <SEOHead config={homeSEOConfig} />
-        <ForceBrowserPage
-          siteName=""
-          customTitle="需要在浏览器中打开"
-          customDescription="暂不支持在微信内置浏览器中访问。请您使用浏览器打开本页面，享受完整功能。"
-          showCurrentUrl={true}
-        />
-      </>
+      <ForceBrowserPage
+        siteName=""
+        customTitle="需要在浏览器中打开"
+        customDescription="暂不支持在微信内置浏览器中访问。请您使用浏览器打开本页面，享受完整功能。"
+        showCurrentUrl={true}
+      />
     );
   }
 
   return (
     <HomeInfoProvider>
-      <SEOHead config={homeSEOConfig} />
       <Suspense fallback={<HomePageSkeleton />}>
         <div className="HomePage">
           <Header />

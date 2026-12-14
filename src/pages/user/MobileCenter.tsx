@@ -1,0 +1,142 @@
+import React, { useEffect } from 'react';
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, Gauge, Headphones, House, LogOut, Package, ReceiptText, ShieldCheck, Ticket, UserRound, Wallet } from 'lucide-react';
+import { useWhiteLabel } from '../../contexts/WhiteLabelContext';
+import { useCustomerService } from '../../contexts/CustomerServiceContext';
+import { ChatwootWidget, toggleChatwoot } from '../../components/chat/ChatwootWidget';
+import type { TeamOverview } from '../../services/userApi';
+import { siteBrand } from '../../utils/siteBrand';
+import { ProfileTab } from './tabs/ProfileTab';
+import RedeemPage from '../storefront/RedeemPage';
+import { SubscriptionTab } from './tabs/SubscriptionTab';
+import { UsageSection } from './tabs/UsageTab';
+import MobileOverview, { AccountSummary } from './MobileOverview';
+import './mobileCenter.css';
+
+interface CenterProps {
+  tabs: Array<{ key: string; label: string; icon: React.ReactNode; component: React.ComponentType }>;
+  team: TeamOverview | null;
+  publicInfoReady: boolean;
+  inviteUnread: number;
+  badges: Record<string, string>;
+  onLogout: () => void;
+  onPaymentOpenChange: (open: boolean) => void;
+}
+
+export default function MobileCenter({ tabs, team, publicInfoReady, inviteUnread, badges, onLogout, onPaymentOpenChange }: CenterProps) {
+  const site = useWhiteLabel();
+  const { features } = site;
+  const { provider, loading: supportLoading, unread } = useCustomerService();
+  const [params] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const tab = params.get('tab') || 'overview';
+  const edit = params.get('openEdit') || location.state?.openEdit;
+  const reset = params.get('action') === 'reset_quota';
+  const online = features.online_purchase;
+  const redeem = features.cdk_exchange;
+  const primary = [
+    { key: 'overview', title: '概览', Icon: House },
+    ...(online ? [{ key: 'subscription', title: '套餐', Icon: Package }, { key: 'orders', title: '订单', Icon: ReceiptText }]
+      : redeem ? [{ key: 'redeem', title: '兑换', Icon: Ticket }] : []),
+    { key: 'profile', title: '我的', Icon: UserRound },
+  ];
+  const isRoot = primary.some(item => item.key === tab);
+  const current = tabs.find(t => t.key === tab);
+  const support = features.customer_service && (site.customer_service_url || provider === 'chatwoot' || tabs.some(t => t.key === 'support'));
+  const title = tab === 'usage' ? '使用额度' : tab === 'account' ? '账号与安全' : tab === 'redeem' ? '兑换激活码' : current?.label;
+  const tabAvailable = isRoot || tab === 'account' || tab === 'usage' || (tab === 'redeem' && redeem) || (current && tab !== 'subscription');
+  const waiting = (tab === 'support' && supportLoading) || (['activity', 'about'].includes(tab) && !publicInfoReady);
+  const showNav = isRoot;
+
+  useEffect(() => { window.scrollTo(0, 0); }, [tab]);
+
+  // Normalize the old profile links before a child consumes its one-shot action.
+  if ((edit && tab !== 'account') || (reset && tab !== 'usage')) {
+    const next = new URLSearchParams(params);
+    next.set('tab', reset ? 'usage' : 'account');
+    if (reset) next.delete('openEdit');
+    else next.set('openEdit', edit);
+    return <Navigate replace to={`?${next}`} />;
+  }
+  if (waiting) return <div role="status" className="p-8 text-center">正在加载…</div>;
+  if (!tabAvailable) return <Navigate replace to={tab === 'subscription' && redeem ? '?tab=redeem' : '?tab=overview'} />;
+
+  const open = (key: string, extra: Record<string, string> = {}) => {
+    const root = primary.some(item => item.key === key);
+    navigate(`?${new URLSearchParams({ tab: key, ...extra })}`, { replace: root, state: root ? null : { fromCenter: tab } });
+  };
+  const back = () => {
+    if (location.state?.fromCenter) navigate(-1);
+    else open(tab === 'usage' ? 'overview' : 'profile');
+  };
+  const contact = () => {
+    if (site.customer_service_url) window.open(site.customer_service_url, '_blank', 'noopener,noreferrer');
+    else if (provider === 'chatwoot') toggleChatwoot('open');
+    else open('support');
+  };
+  const badge = (key: string) => {
+    const count = key === 'invite' ? inviteUnread : key === 'support' ? unread : 0;
+    return count > 0 ? <span className="rounded-full bg-danger px-2 text-xs leading-5 text-white">{count > 99 ? '99+' : count}</span> : badges[key];
+  };
+  const row = (key: string, label: string, icon: React.ReactNode, action: () => void) => (
+    <button key={key} type="button" onClick={action} className="flex min-h-[52px] w-full items-center gap-3 py-2 text-left text-[15px]">
+      <span className="text-default-500">{icon}</span><span className="min-w-0 flex-1">{label}</span>{badge(key)}<ChevronRight size={16} className="text-default-400" />
+    </button>
+  );
+  const group = (keys: string[]) => {
+    const links = keys.map(key => {
+      if (key === 'support' && support) return row(key, '在线客服', <Headphones size={20} />, contact);
+      const item = tabs.find(t => t.key === key);
+      return item && row(key, item.label, item.icon, () => open(key));
+    });
+    return links.some(Boolean) && <div className="center-panel divide-y divide-default-100 px-4">{links}</div>;
+  };
+  const detail = current?.component;
+  const renderPage = () => {
+    switch (tab) {
+      case 'overview': return <MobileOverview brand={siteBrand(site)} team={features.team ? team : null} open={open} contact={support ? contact : undefined} unread={unread} />;
+      case 'account': return <ProfileTab />;
+      case 'usage': return <UsageSection />;
+      case 'subscription': return <SubscriptionTab onPaymentOpenChange={onPaymentOpenChange} />;
+      case 'redeem': return <RedeemPage embedded />;
+      case 'profile': return (
+        <div className="space-y-4">
+          <h1 className="text-xl font-bold">我的</h1>
+          <AccountSummary onClick={() => open('account')} />
+          <div className="center-panel divide-y divide-default-100 px-4">
+            {row('account', '账号与安全', <ShieldCheck size={20} />, () => open('account'))}
+            {row('usage', '使用额度', <Gauge size={20} />, () => open('usage'))}
+            {features.invoice && row('billing', '开票资料', <ReceiptText size={20} />, () => open('account', { openEdit: 'billing_profile' }))}
+            {features.invite && row('payment', '收款资料', <Wallet size={20} />, () => open('account', { openEdit: 'payment_info' }))}
+          </div>
+          {group(['team', 'invite'])}
+          {group(['announcements', 'activity', 'support', 'about'])}
+          <button type="button" onClick={onLogout} className="center-panel flex min-h-12 w-full items-center justify-center gap-2 text-sm text-danger"><LogOut size={17} />退出登录</button>
+        </div>
+      );
+      default: return detail && React.createElement(detail);
+    }
+  };
+  return (
+    <div className={`mobile-center bg-default-50 text-foreground ${tab === 'support' ? 'center-chat' : ''}`} data-nav={showNav}>
+      {support && provider === 'chatwoot' && !site.customer_service_url && <ChatwootWidget mode="user" hideMessageBubble />}
+      {!isRoot && <header className="sticky top-0 z-20 flex min-h-[52px] shrink-0 items-center border-b border-default-100 bg-content1 px-1">
+        <button type="button" aria-label="返回" onClick={back} className="grid h-11 w-11 shrink-0 place-items-center"><ChevronLeft size={23} /></button>
+        <h1 className="min-w-0 flex-1 truncate pr-11 text-center text-base font-semibold">{title}</h1>
+      </header>}
+      <main className="mx-auto w-full min-w-0 max-w-2xl">{renderPage()}</main>
+      {showNav && <nav aria-label="个人中心" className="fixed inset-x-0 bottom-0 z-30 border-t border-default-200 bg-content1">
+        <div className="mx-auto flex h-[60px] max-w-2xl items-stretch">
+          {primary.map(({ key, title: label, Icon }) => (
+            <button type="button" key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => tab === key ? window.scrollTo(0, 0) : open(key)}
+              className={`relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-xs ${tab === key ? 'font-semibold text-primary' : 'text-default-500'}`}>
+              <Icon size={21} strokeWidth={tab === key ? 2.3 : 1.8} />{label}
+              {key === 'profile' && (inviteUnread > 0 || (support && unread > 0)) && <span className="absolute left-[60%] top-2 h-2 w-2 rounded-full bg-danger" aria-label="有未读消息" />}
+            </button>
+          ))}
+        </div>
+      </nav>}
+    </div>
+  );
+}

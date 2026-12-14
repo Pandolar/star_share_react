@@ -9,39 +9,27 @@ import {
   FileText,
   Search,
   Calendar,
-  CheckCircle,
-  Clock,
-  XCircle,
   RefreshCw,
   AlertCircle,
   Filter
 } from 'lucide-react';
 import { orderUserApi } from '../../../services/userApi';
+import { useIsMobile } from '../../../hooks/useIsMobile';
+import { MobileOrderHistory } from './MobileOrderHistory';
+import { getInvoiceStatusConfig, getOrderStatusConfig, matchesOrder, type OrderInfo, type OrderStatus } from './orderHistory';
 
-interface OrderInfo {
-  order_id: string;
-  package_id: number;
-  package_name: string;
-  status: string;
-  created_at: string;
-  is_cdk: boolean;
-  invoice_requested: boolean;
-  invoice_status?: 'not_requested' | 'awaiting_payment' | 'pending_issue' | 'processing' | 'issued' | 'cancelled' | 'payment_exception' | null;
-  invoice_delivery_workdays?: number | null;
-  payable_amount?: number | null;
-  paid_amount?: number | null;
+interface DesktopOrderHistoryProps {
+  orders: OrderInfo[];
+  loading: boolean;
+  error: string;
+  fetchOrders: () => Promise<void>;
 }
 
-type OrderStatus = 'all' | 'completed' | 'pending' | 'failed';
-
 export const OrderHistoryTab: React.FC = () => {
+  const isMobile = useIsMobile();
   const [orders, setOrders] = useState<OrderInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>('');
-  const [searchTerm, setSearchTerm] = useState<string>('');
-  const [statusFilter, setStatusFilter] = useState<OrderStatus>('all');
-  const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 10;
 
   // 获取订单列表
   const fetchOrders = async () => {
@@ -64,75 +52,38 @@ export const OrderHistoryTab: React.FC = () => {
     }
   };
 
-  // 获取订单状态配置
-  const getOrderStatusConfig = (status: string) => {
-    switch (status) {
-      case '已支付':
-      case '已完成':
-      case 'completed':
-        return {
-          color: 'success' as const,
-          icon: CheckCircle,
-          text: '已完成',
-          filterValue: 'completed' as OrderStatus
-        };
-      case '待支付':
-      case 'pending':
-        return {
-          color: 'warning' as const,
-          icon: Clock,
-          text: '待支付',
-          filterValue: 'pending' as OrderStatus
-        };
-      case '已取消':
-      case '支付失败':
-      case 'failed':
-      case 'cancelled':
-        return {
-          color: 'danger' as const,
-          icon: XCircle,
-          text: '已取消',
-          filterValue: 'failed' as OrderStatus
-        };
-      default:
-        return {
-          color: 'default' as const,
-          icon: RefreshCw,
-          text: status,
-          filterValue: 'all' as OrderStatus
-        };
-    }
+  useEffect(() => {
+    fetchOrders();
+  }, []);
+
+  return isMobile
+    ? <MobileOrderHistory orders={orders} loading={loading} error={error} onRefresh={fetchOrders} />
+    : <DesktopOrderHistory orders={orders} loading={loading} error={error} fetchOrders={fetchOrders} />;
+};
+
+function DesktopOrderHistory({ orders, loading, error, fetchOrders }: DesktopOrderHistoryProps) {
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<OrderStatus>('all');
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
+
+  const invoiceStatusChip = (order: OrderInfo) => {
+    const config = getInvoiceStatusConfig(order);
+    const chip = <Chip size="sm" variant="flat" color={config.color}>{config.label}</Chip>;
+    return order.invoice_requested && order.invoice_status === 'issued' ? (
+      <Tooltip content="已发送到邮箱，请注意查收，若未收到可以查看垃圾箱或联系客服" placement="top">
+        <span className="inline-flex cursor-help">{chip}</span>
+      </Tooltip>
+    ) : chip;
   };
-
-const INVOICE_STATUS: Record<string, { label: string; color: 'default' | 'warning' | 'primary' | 'success' | 'danger' }> = {
-  awaiting_payment: { label: '开票待支付', color: 'warning' },
-  pending_issue: { label: '待开票', color: 'warning' },
-  processing: { label: '开票中', color: 'primary' },
-  issued: { label: '已开票', color: 'success' },
-  cancelled: { label: '开票已取消', color: 'default' },
-  payment_exception: { label: '开票异常到账', color: 'danger' },
-};
-
-const invoiceStatusChip = (order: OrderInfo) => {
-  if (!order.invoice_requested) return <Chip size="sm" variant="flat">未选择开票，无法后补</Chip>;
-  const config = INVOICE_STATUS[order.invoice_status || 'awaiting_payment'] || { label: '开票状态未知', color: 'default' as const };
-  const chip = <Chip size="sm" variant="flat" color={config.color}>{config.label}</Chip>;
-  return order.invoice_status === 'issued' ? (
-    <Tooltip content="已发送到邮箱，请注意查收，若未收到可以查看垃圾箱或联系客服" placement="top">
-      <span className="inline-flex cursor-help">{chip}</span>
-    </Tooltip>
-  ) : chip;
-};
   // 过滤和搜索订单
   const filteredOrders = useMemo(() => {
-    let result = Array.isArray(orders) ? orders : [];
+    let result = orders;
 
     // 文本搜索
     if (searchTerm.trim()) {
-      result = result.filter(order =>
-        order.order_id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        order.package_name.toLowerCase().includes(searchTerm.toLowerCase())
-      );
+      const normalizedQuery = searchTerm.toLowerCase();
+      result = result.filter(order => matchesOrder(order, normalizedQuery));
     }
 
     // 状态筛选
@@ -148,9 +99,6 @@ const invoiceStatusChip = (order: OrderInfo) => {
 
   // 分页数据
   const paginatedOrders = useMemo(() => {
-    if (!Array.isArray(filteredOrders)) {
-      return [];
-    }
     const startIndex = (currentPage - 1) * pageSize;
     const endIndex = startIndex + pageSize;
     return filteredOrders.slice(startIndex, endIndex);
@@ -158,19 +106,16 @@ const invoiceStatusChip = (order: OrderInfo) => {
 
   // 统计数据
   const orderStats = useMemo(() => {
-    // 确保 orders 是数组
-    const ordersArray = Array.isArray(orders) ? orders : [];
-
-    const total = ordersArray.length;
-    const completed = ordersArray.filter(order => {
+    const total = orders.length;
+    const completed = orders.filter(order => {
       const config = getOrderStatusConfig(order.status);
       return config.filterValue === 'completed';
     }).length;
-    const pending = ordersArray.filter(order => {
+    const pending = orders.filter(order => {
       const config = getOrderStatusConfig(order.status);
       return config.filterValue === 'pending';
     }).length;
-    const failed = ordersArray.filter(order => {
+    const failed = orders.filter(order => {
       const config = getOrderStatusConfig(order.status);
       return config.filterValue === 'failed';
     }).length;
@@ -200,11 +145,6 @@ const invoiceStatusChip = (order: OrderInfo) => {
   useEffect(() => {
     setCurrentPage(1);
   }, [searchTerm, statusFilter]);
-
-  useEffect(() => {
-    fetchOrders();
-  }, []);
-
 
   return (
     <motion.div
@@ -398,7 +338,7 @@ const invoiceStatusChip = (order: OrderInfo) => {
                           <div className="flex-1 space-y-2">
                             <div className="flex items-center gap-3 flex-wrap">
                               <h3 className="font-semibold text-default-900 break-all">
-                                {order.order_id}
+                                {order.is_cdk ? '激活码兑换' : order.order_id}
                               </h3>
                               <Chip
                                 size="sm"
@@ -479,4 +419,4 @@ const invoiceStatusChip = (order: OrderInfo) => {
       )}
     </motion.div>
   );
-};
+}

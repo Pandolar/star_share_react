@@ -13,6 +13,7 @@ import {
 import { Edit3, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { userInfoApi } from '../../../../services/userApi';
 import { sendEmailCode as sendAuthEmailCode, resetPassword } from '../../../../services/authApi';
+import { useIsMobile } from '../../../../hooks/useIsMobile';
 import { setAuthCookies } from '../../../../utils/cookies';
 import type { UserInfo, EditTabKey } from './types';
 
@@ -63,6 +64,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   onClose,
   onUserInfoChange,
 }) => {
+  const isMobile = useIsMobile();
   const activeTab = initialTab;
   const modalTitle = activeTab === 'email' && userInfo?.email?.endsWith('@default.com')
     ? '绑定邮箱'
@@ -363,7 +365,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
   return (
     <>
-      <Modal isOpen={isOpen} onClose={onClose} placement="center" size="2xl" scrollBehavior="inside">
+      <Modal isOpen={isOpen} onClose={onClose} placement={isMobile ? 'bottom' : 'center'} size="2xl" scrollBehavior="inside" classNames={isMobile ? { base: 'm-0 max-h-[100dvh] h-[100dvh] rounded-none', body: 'px-3 pb-6', footer: 'sticky bottom-0 border-t border-divider bg-content1 pb-[max(1rem,env(safe-area-inset-bottom))]' } : undefined}>
       <ModalContent>
         <ModalHeader className="flex flex-col gap-1">
           <div className="flex items-center gap-2">

@@ -1,0 +1,31 @@
+.mobile-center {
+  --center-nav-height: calc(61px + env(safe-area-inset-bottom, 0px));
+  --center-gutter: clamp(12px, 4.2vw, 16px);
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-top: env(safe-area-inset-top, 0px);
+  overflow-wrap: anywhere;
+}
+.mobile-center > main {
+  padding: 12px max(var(--center-gutter), env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) max(var(--center-gutter), env(safe-area-inset-left, 0px));
+}
+.mobile-center[data-nav="true"] > main { padding-bottom: calc(var(--center-nav-height) + 20px); }
+.mobile-center > nav { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.mobile-center .center-panel { @apply rounded-2xl border border-default-100 bg-content1; }
+.mobile-center .center-panel button:active { @apply text-primary; }
+.mobile-center input:not([type="checkbox"]):not([type="radio"]), .mobile-center textarea { font-size: 16px; }
+.mobile-center:has(input:focus, textarea:focus) > nav { display: none; }
+.mobile-center.center-chat {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+}
+.mobile-center.center-chat > main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 0 0 env(safe-area-inset-bottom, 0px);
+}
+html:has(.mobile-center) { scroll-behavior: auto; scrollbar-gutter: auto; }

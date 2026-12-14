@@ -49,7 +49,6 @@ export const WhiteLabelProvider: React.FC<{ children: ReactNode }> = ({ children
           }
         }
         setState({ ...defaultState, ...payload, isWhiteLabel, isAgentStorefront, loading: false, error: null, features, enableRegister: features.register, enableWechatLogin: features.wechat_login, userAgreementUrl: payload.user_agreement_url });
-        if (isAgentStorefront) document.title = payload.site_name || '会员中心';
       }).catch((error: unknown) => {
         if (!mounted) return;
         setState({ ...defaultState, loading: false, error: error instanceof Error ? error.message : '无法确认当前站点配置' });

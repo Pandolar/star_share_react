@@ -5,6 +5,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { userInfoApi, compensationApi, CompensationItem } from '../../../services/userApi';
 import { getCookie } from '../../../utils/cookies';
 import { IdentityAvatar } from '../../../components/identity/IdentityAvatar';
+import { useIsMobile } from '../../../hooks/useIsMobile';
 import { toast } from '../../../utils/toast';
 import { EditProfileModal } from './profile/EditProfileModal';
 import { UsageSection } from './UsageTab';
@@ -12,6 +13,7 @@ import { useLimitUsage, summarizeQuotaRule } from '../../../hooks/useLimitUsage'
 import { useWhiteLabel } from '../../../contexts/WhiteLabelContext';
 import type { UserInfo, EditTabKey } from './profile/types';
 import { DeleteAccountModal } from './profile/DeleteAccountModal';
+import { WechatBindModal } from './profile/WechatBindModal';
 
 const getStatusChip = (status: number) =>
   status === 1
@@ -61,6 +63,8 @@ export const ProfileTab: React.FC = () => {
   const [userInfo, setUserInfo] = useState<UserInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const isMobile = useIsMobile();
+  const [wechatBindOpen, setWechatBindOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -72,7 +76,7 @@ export const ProfileTab: React.FC = () => {
   const [claimResult, setClaimResult] = useState<{ title: string; days: number; level: string | null } | null>(null);
 
   // 额度详情：用于在套餐卡片展示当前套餐的配额规则，并共享给使用额度区块
-  const { data: usageData, loading: usageLoading, error: usageError, refetch: refetchUsage } = useLimitUsage();
+  const { data: usageData, loading: usageLoading, error: usageError, refetch: refetchUsage } = useLimitUsage(!isMobile);
   const quotaRule = summarizeQuotaRule(usageData);
 
   const [editModal, setEditModal] = useState<{ open: boolean; tab: EditTabKey }>({ open: false, tab: 'username' });
@@ -171,12 +175,38 @@ export const ProfileTab: React.FC = () => {
   useEffect(() => {
     if (whiteLabelLoading) return;
     fetchUserInfo();
-    if (!features.activity) setCompensations([]);
+    if (isMobile || !features.activity) setCompensations([]);
     else void fetchCompensations();
-  }, [features.activity, whiteLabelLoading]);
+  }, [features.activity, whiteLabelLoading, isMobile]);
 
   const openEditModal = (tab: EditTabKey = 'username') => setEditModal({ open: true, tab });
   const closeEditModal = () => setEditModal((s) => ({ ...s, open: false }));
+  if (isMobile) {
+    if (!userInfo) return error ? <div role="alert">{error}<Button onPress={fetchUserInfo}>重试</Button></div> : <Spinner label="加载账号信息…" />;
+    const payment = userInfo.preferences?.payment_info;
+    const billing = userInfo.preferences?.billing_profile;
+    const emailBound = Boolean(userInfo.email) && !userInfo.email.endsWith('@default.com');
+    return (
+      <div className="space-y-4 pb-4">
+        <div className="center-panel divide-y divide-default-100 p-1">
+          <ManageRow icon={<User size={17} />} label="用户名" status={userInfo.username} onPress={() => openEditModal('username')} />
+          <ManageRow icon={<Mail size={17} />} label="登录邮箱" status={emailBound ? '已绑定' : '未绑定'} onPress={() => openEditModal('email')} />
+          <ManageRow icon={<Shield size={17} />} label="登录密码" status="修改或邮箱重置" onPress={() => openEditModal('password')} />
+          {features.wechat_login && (userInfo.wechat_openid
+            ? <div className="flex items-center gap-2 px-3 py-3 text-sm"><MessageCircle size={17} />微信<span className="ml-auto text-success">已绑定</span></div>
+            : <ManageRow icon={<MessageCircle size={17} />} label="微信" status="去绑定" onPress={() => setWechatBindOpen(true)} />)}
+          {features.invite && <ManageRow icon={<Wallet size={17} />} label="收款资料" status={payment?.account ? maskPaymentAccount(payment.account) : '未设置'} onPress={() => openEditModal('payment_info')} />}
+          {features.invoice && <ManageRow icon={<ReceiptText size={17} />} label="开票资料" status={billing?.title || '未设置'} onPress={() => openEditModal('billing_profile')} />}
+        </div>
+        <div className="center-panel p-1">
+          <ManageRow icon={<Trash2 size={17} />} label="注销账号" danger status="不可恢复" onPress={() => setDeleteAccountOpen(true)} />
+        </div>
+        <EditProfileModal isOpen={editModal.open} initialTab={editModal.tab} userInfo={userInfo} showPaymentTab={features.invite} showBillingTab={features.invoice} onClose={closeEditModal} onUserInfoChange={next => setUserInfo(prev => prev ? { ...prev, ...next } : prev)} />
+        {features.wechat_login && <WechatBindModal isOpen={wechatBindOpen} onClose={() => setWechatBindOpen(false)} onBindSuccess={async () => { setWechatBindOpen(false); await fetchUserInfo(); }} />}
+        <DeleteAccountModal isOpen={deleteAccountOpen} onClose={() => setDeleteAccountOpen(false)} onDeleted={() => navigate('/login', { replace: true, state: { message: '账号已注销' } })} />
+      </div>
+    );
+  }
 
   if (whiteLabelLoading) {
     return <div className="flex min-h-64 items-center justify-center"><Spinner label="正在确认站点模式..." /></div>;

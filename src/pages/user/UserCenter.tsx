@@ -13,8 +13,6 @@ import {
   FileText,
   MessageCircle,
   Users,
-  Menu,
-  X,
   LogOut,
   AlertCircle,
   Building2,
@@ -40,6 +38,9 @@ import { useAuthCheck } from '../../hooks/useAuthCheck';
 import { announcementApi, feedbackApi, teamUserApi, userInfoApi } from '../../services/userApi';
 import { useWhiteLabel } from '../../contexts/WhiteLabelContext';
 import { useCustomerService } from '../../contexts/CustomerServiceContext';
+import { useIsMobile } from '../../hooks/useIsMobile';
+import type { TeamOverview } from '../../services/userApi';
+import MobileCenter from './MobileCenter';
 
 // Tab配置接口
 interface TabConfig {
@@ -127,7 +128,19 @@ const UserCenter: React.FC = () => {
     return 'subscription';
   };
   const [activeTab, setActiveTab] = useState<string>(getInitialTab);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const smallViewport = useIsMobile();
+  // 横屏越过断点时不要卸载正在结算的套餐页。
+  const [checkoutLayout, setCheckoutLayout] = useState<boolean | null>(null);
+  const mobile = checkoutLayout ?? smallViewport;
+  const onPaymentOpenChange = React.useCallback((open: boolean) => {
+    setCheckoutLayout(open ? mobile : null);
+  }, [mobile]);
+  const currentTab = mobile ? searchParams.get('tab') : activeTab;
+  const inTeam = mobile && currentTab === 'team';
+  useEffect(() => {
+    if (currentTab !== 'subscription') setCheckoutLayout(null);
+  }, [currentTab]);
+  const [teamOverview, setTeamOverview] = useState<TeamOverview | null>(null);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [emailUnbound, setEmailUnbound] = useState(false);
   const [teamTabVisible, setTeamTabVisible] = useState(true);
@@ -140,16 +153,16 @@ const UserCenter: React.FC = () => {
   const navigate = useNavigate();
   const { config: customerServiceConfig, loading: customerServiceLoading, unread: supportUnreadCount } = useCustomerService();
 
-  const { loading: siteLoading, features, isAgentStorefront } = useWhiteLabel();
+  const { loading: siteLoading, features, isAgentStorefront, error: siteError, site_id: siteId } = useWhiteLabel();
   const tabConfigs = React.useMemo(() => ALL_TAB_CONFIGS.filter((tab) => {
     if (tab.key === 'invite' && !features.invite) return false;
     if (tab.key === 'orders' && !features.online_purchase) return false;
     if (tab.key === 'team' && (!features.team || !teamTabVisible)) return false;
     if (tab.key === 'activity' && (!features.activity || !activityVisible)) return false;
     if (tab.key === 'about' && (!features.about || !aboutVisible)) return false;
-    if (tab.key === 'support' && (!features.customer_service || customerServiceConfig === null || customerServiceConfig.provider !== 'builtin' || !customerServiceConfig.entry?.tab_enabled)) return false;
+    if (tab.key === 'support' && (!features.customer_service || customerServiceConfig?.provider !== 'builtin' || !(customerServiceConfig.entry?.tab_enabled || (mobile && customerServiceConfig.entry?.floating_enabled)))) return false;
     return true;
-  }).map((tab) => tab.key === 'activity' ? { ...tab, label: activityTitle } : tab), [aboutVisible, activityTitle, activityVisible, customerServiceConfig, features, teamTabVisible]);
+  }).map((tab) => tab.key === 'activity' ? { ...tab, label: activityTitle } : tab), [aboutVisible, activityTitle, activityVisible, customerServiceConfig, features, teamTabVisible, mobile]);
 
   // 使用认证检查Hook
   const { isAuthenticated, isChecking, countdown } = useAuthCheck({
@@ -161,7 +174,7 @@ const UserCenter: React.FC = () => {
   // 检测占位邮箱用户，显示常驻横幅
   useEffect(() => {
     let cancelled = false;
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || mobile) return;
     (async () => {
       try {
         const resp = await userInfoApi.getUserInfo();
@@ -171,7 +184,7 @@ const UserCenter: React.FC = () => {
       } catch {}
     })();
     return () => { cancelled = true; };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, mobile]);
 
   // 关闭新增团队时，仅对无团队且无待处理邀请的用户隐藏团队页签。
   useEffect(() => {
@@ -179,12 +192,14 @@ const UserCenter: React.FC = () => {
     if (!isAuthenticated || siteLoading) return;
     if (!features.team) {
       setTeamTabVisible(false);
+      setTeamOverview(null);
       return;
     }
     (async () => {
       try {
         const resp = await teamUserApi.getTeam();
         if (cancelled || resp.code !== 20000) return;
+        setTeamOverview(resp.data);
         const hasTeam = Boolean(resp.data?.team);
         const hasIncomingInvitation = Boolean(resp.data?.invitations?.incoming?.length);
         setTeamTabVisible(Boolean(resp.data?.plan_config?.enabled) || hasTeam || hasIncomingInvitation);
@@ -194,7 +209,7 @@ const UserCenter: React.FC = () => {
       }
     })();
     return () => { cancelled = true; };
-  }, [features.team, isAuthenticated, siteLoading]);
+  }, [features.team, isAuthenticated, siteLoading, siteId, inTeam]);
 
   useEffect(() => {
     let cancelled = false;
@@ -244,7 +259,7 @@ const UserCenter: React.FC = () => {
       setTabBadges(next);
     }).catch(() => {});
     return () => { cancelled = true; };
-  }, [features.invite, isAuthenticated, siteLoading, activeTab]);
+  }, [features.invite, isAuthenticated, siteLoading, currentTab]);
 
   useEffect(() => {
     const clearInviteBadge = () => setInviteUnreadCount(0);
@@ -264,7 +279,18 @@ const UserCenter: React.FC = () => {
 
   // 根据 URL 查询参数同步激活的 Tab（支持 ?tab=subscription 等）
   useEffect(() => {
+    if (mobile || siteLoading || siteError) return;
     const urlTab = searchParams.get('tab');
+    if (!urlTab && !searchParams.has('action') && activeTab !== 'subscription') {
+      setActiveTab('subscription');
+      return;
+    }
+    if (urlTab && ['overview', 'account', 'usage', 'redeem'].includes(urlTab)) {
+      const params = new URLSearchParams(searchParams);
+      params.set('tab', urlTab === 'redeem' ? 'subscription' : 'profile');
+      setSearchParams(params, { replace: true });
+      return;
+    }
     // 客服配置仍在加载时保留 ?tab=support 深链；配置返回 null 也可能是“客服已关闭”，不能据此清掉参数
     if (urlTab === 'support' && customerServiceLoading) return;
     if ((urlTab === 'about' || urlTab === 'activity') && !aboutVisibilityResolved) return;
@@ -285,20 +311,20 @@ const UserCenter: React.FC = () => {
     if (!urlTab && searchParams.get('action') === 'reset_quota' && activeTab !== 'profile') {
       setActiveTab('profile');
     }
-  }, [searchParams, activeTab, tabConfigs, setSearchParams, aboutVisibilityResolved, customerServiceLoading]);
+  }, [searchParams, activeTab, tabConfigs, setSearchParams, aboutVisibilityResolved, customerServiceLoading, mobile, siteLoading, siteError]);
 
   // 切换 Tab 并将 tab 写入 URL 查询参数
-  const switchTab = (key: string, isMobile = false) => {
+  const switchTab = (key: string) => {
     const params = new URLSearchParams(searchParams);
     params.set('tab', key);
     // push 模式：不传 replace 选项，新增浏览历史记录
     setSearchParams(params);
     setActiveTab(key);
-    if (isMobile) setMobileMenuOpen(false);
   };
 
   // 获取当前激活的Tab组件
   const getCurrentTabComponent = () => {
+    if (activeTab === 'subscription') return <SubscriptionTab onPaymentOpenChange={onPaymentOpenChange} />;
     const currentTab = tabConfigs.find(tab => tab.key === activeTab);
     if (!currentTab) return null;
     const Component = currentTab.component;
@@ -357,14 +383,14 @@ const UserCenter: React.FC = () => {
   };
 
   // 渲染导航项
-  const renderTabItem = (tab: TabConfig, isMobile = false) => {
+  const renderTabItem = (tab: TabConfig) => {
     const isActive = activeTab === tab.key;
     const badge = tab.key === 'invite' && inviteUnreadCount > 0 ? String(Math.min(inviteUnreadCount, 99)) : tab.key === 'support' && supportUnreadCount > 0 ? String(Math.min(supportUnreadCount, customerServiceConfig?.badge?.max_display || 99)) : tabBadges[tab.key];
 
     return (
       <motion.button
         key={tab.key}
-        onClick={() => switchTab(tab.key, isMobile)}
+        onClick={() => switchTab(tab.key)}
         className={`
           w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left transition-all duration-200
           ${isActive
@@ -413,38 +439,37 @@ const UserCenter: React.FC = () => {
     );
   }
 
+  if (siteError) return <div role="alert" className="p-8 text-center">站点暂不可用，请稍后刷新重试。</div>;
+  if (mobile) {
+    if (siteLoading) return <div role="status" className="p-8 text-center">正在加载个人中心…</div>;
+    return (
+      <>
+        <MobileCenter
+          key={siteId ?? 'self'} tabs={tabConfigs} team={teamOverview}
+          onPaymentOpenChange={onPaymentOpenChange}
+          publicInfoReady={aboutVisibilityResolved} inviteUnread={inviteUnreadCount}
+          badges={tabBadges} onLogout={() => setLogoutModalOpen(true)}
+        />
+        <LogoutConfirmModal isOpen={logoutModalOpen} onOpenChange={setLogoutModalOpen} onConfirm={handleLogout} />
+      </>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-default-50">
 
-      {/* 移动端菜单按钮 */}
-      <div className="lg:hidden fixed top-4 left-4 z-30">
-        <Button
-          isIconOnly
-          variant="light"
-          className="bg-white shadow-md"
-          aria-label="打开用户中心菜单"
-          onClick={() => setMobileMenuOpen(true)}
-        >
-          <Menu size={20} />
-        </Button>
-      </div>
-
-      <div className="lg:hidden fixed right-4 top-4 z-30">
-        <Button size="sm" color="primary" className="rounded-full shadow-md" startContent={<MessageCircle size={16} />} onPress={() => navigate('/jumpns')}>
-          {isAgentStorefront ? '进入服务' : '回到聊天页面'}
-        </Button>
-      </div>
-
-      {/* 移动端顶部标签栏（便于发现可切换） */}
+      {/* 平板窄屏保留横向导航，桌面仍使用侧栏。 */}
 
       <div className="lg:hidden sticky top-0 z-20 bg-default-50/95 backdrop-blur supports-[backdrop-filter]:bg-default-50/80">
-        <div className="px-4 pt-16 pb-3 border-b border-default-200">
+        <div className="px-4 py-3 border-b border-default-200">
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
             {tabConfigs.map(tab => {
               const isActive = activeTab === tab.key;
               const badge = tab.key === 'support' && supportUnreadCount > 0 ? String(Math.min(supportUnreadCount, customerServiceConfig?.badge?.max_display || 99)) : undefined;
               return <Button key={tab.key} size="sm" variant={isActive ? 'solid' : 'bordered'} color={isActive ? 'primary' : 'default'} className="flex-shrink-0" onPress={() => switchTab(tab.key)} startContent={tab.icon} endContent={badge ? <span className="min-w-5 rounded-full bg-danger px-1.5 py-0.5 text-center text-xs font-semibold text-white">{badge}</span> : undefined}>{tab.label}</Button>;
             })}
+            <Button size="sm" onPress={() => navigate('/jumpns')}>{isAgentStorefront ? '进入服务' : '回到聊天'}</Button>
+            <Button size="sm" variant="light" onPress={() => setLogoutModalOpen(true)}>退出登录</Button>
           </div>
         </div>
       </div>
@@ -507,69 +532,6 @@ const UserCenter: React.FC = () => {
               </CardBody>
             </Card>
           </motion.aside>
-
-          {/* 移动端侧边栏遮罩 */}
-          <AnimatePresence>
-            {mobileMenuOpen && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="fixed inset-0 bg-black/50 z-50 lg:hidden"
-                onClick={() => setMobileMenuOpen(false)}
-              />
-            )}
-          </AnimatePresence>
-
-          {/* 移动端侧边栏 */}
-          <AnimatePresence>
-            {mobileMenuOpen && (
-              <motion.aside
-                initial={{ x: -300 }}
-                animate={{ x: 0 }}
-                exit={{ x: -300 }}
-                transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-                className="fixed left-0 top-0 bottom-0 w-[min(20rem,86vw)] bg-white z-50 lg:hidden shadow-xl"
-              >
-                {/* 移动端头部 */}
-                <div className="h-16 flex items-center justify-between px-4 border-b border-default-200 bg-blue-600">
-                  <h2 className="text-lg font-semibold text-white">用户中心</h2>
-                  <Button
-                    isIconOnly
-                    variant="light"
-                    className="text-white"
-                    onClick={() => setMobileMenuOpen(false)}
-                  >
-                    <X size={20} />
-                  </Button>
-                </div>
-
-                {/* 移动端导航菜单 */}
-                <nav className="p-4 space-y-2">
-                  {tabConfigs.map(tab => renderTabItem(tab, true))}
-                  <motion.button onClick={() => { navigate('/jumpns'); setMobileMenuOpen(false); }} className="w-full flex items-center gap-3 rounded-lg bg-blue-600 px-4 py-3 text-left text-white shadow-sm transition-all duration-200 hover:bg-blue-700" whileHover={{ x: 4 }} whileTap={{ scale: 0.98 }}>
-                    <span className="flex-shrink-0"><MessageCircle size={20} /></span><span className="flex-1 font-medium">{isAgentStorefront ? '进入服务' : '回到聊天页面'}</span>
-                  </motion.button>
-
-                  {/* 退出登录按钮 */}
-                  <motion.button
-                    onClick={() => {
-                      setLogoutModalOpen(true);
-                      setMobileMenuOpen(false);
-                    }}
-                    className="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left transition-all duration-200 text-red-600 hover:bg-red-50 hover:text-red-700"
-                    whileHover={{ x: 4 }}
-                    whileTap={{ scale: 0.98 }}
-                  >
-                    <span className="flex-shrink-0">
-                      <LogOut size={20} />
-                    </span>
-                    <span className="flex-1 font-medium">退出登录</span>
-                  </motion.button>
-                </nav>
-              </motion.aside>
-            )}
-          </AnimatePresence>
 
           {/* 主内容区域 */}
           {/* 注意：不要用 initial 透明度动画包裹整个内容区。

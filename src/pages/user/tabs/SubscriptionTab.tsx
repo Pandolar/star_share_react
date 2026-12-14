@@ -18,7 +18,7 @@ import { CdkRedeemModal } from './subscription/CdkRedeemModal';
 import { useUserAgreementRequirement } from '../../../components/UserAgreementConsent';
 import ExpiredPackageNotice from '../../../components/user/ExpiredPackageNotice';
 import { useLimitUsage } from '../../../hooks/useLimitUsage';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   PackageInfo,
   OrderInfo,
@@ -34,7 +34,7 @@ const getPackageCategory = (pkg: PackageInfo): SubscriptionType =>
   isSupremePackage(pkg) ? 'more' : categorizePackage(pkg.duration);
 
 
-export const SubscriptionTab: React.FC = () => {
+export const SubscriptionTab: React.FC<{ onPaymentOpenChange?: (open: boolean) => void }> = ({ onPaymentOpenChange }) => {
   const [packages, setPackages] = useState<PackageInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -56,6 +56,7 @@ export const SubscriptionTab: React.FC = () => {
   const [subscriptionLoading, setSubscriptionLoading] = useState(true);
   const [subscriptionError, setSubscriptionError] = useState('');
   activeCheckoutIdRef.current = ordinaryOrder?.checkout_id;
+  useEffect(() => { onPaymentOpenChange?.(paymentModalOpen || orderLoading); }, [onPaymentOpenChange, paymentModalOpen, orderLoading]);
 
 
   const isMobileDevice = useIsMobile();
@@ -66,10 +67,17 @@ export const SubscriptionTab: React.FC = () => {
   const firstPaymentMethod = paymentMethods[0];
   const { isRequired: isAgreementRequired } = useUserAgreementRequirement();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [mobileSelectedPackageId, setMobileSelectedPackageId] = useState<number | null>(null);
+  const renewNoticeShown = React.useRef(false);
   const { data: limitUsage } = useLimitUsage();
 
   const [cdkCode, setCdkCode] = useState('');
   const openCdkRedeem = (initialCode = '') => {
+    if (isMobileDevice) {
+      navigate('?tab=redeem', { state: { fromCenter: 'subscription' } });
+      return;
+    }
     if (isAgentStorefront) {
       if (initialCode.trim()) sessionStorage.setItem(PENDING_REDEEM_CODE_KEY, initialCode.trim());
       navigate('/redeem');
@@ -107,8 +115,6 @@ export const SubscriptionTab: React.FC = () => {
     return groups;
   }, [packages]);
 
-  const allPackages = useMemo(() => [...packages].sort((a, b) => a.priority - b.priority), [packages]);
-
   const availableCategories = useMemo(
     () => subscriptionCategories.filter((c) => groupedPackages[c.key].length > 0),
     [groupedPackages, subscriptionCategories]
@@ -123,10 +129,20 @@ export const SubscriptionTab: React.FC = () => {
       if (response.code === 20000) {
         const sortedPackages = (response.data || []).sort((a, b) => a.priority - b.priority);
         setPackages(sortedPackages);
-        const firstAvailableCategory = subscriptionCategories.find((c) =>
-          sortedPackages.some((p) => getPackageCategory(p) === c.key)
-        );
-        if (firstAvailableCategory) setSelectedCategory(firstAvailableCategory.key);
+        const firstAvailableCategory = subscriptionCategories.find((c) => sortedPackages.some((p) => getPackageCategory(p) === c.key));
+        const renewId = isMobileDevice && new URLSearchParams(location.search).get('renew');
+        const renewPackage = renewId ? sortedPackages.find((pkg) => String(pkg.id) === renewId) : undefined;
+        if (renewPackage) {
+          setSelectedCategory(getPackageCategory(renewPackage));
+          setMobileSelectedPackageId(renewPackage.id);
+        } else if (firstAvailableCategory) {
+          if (renewId && !renewNoticeShown.current) {
+            renewNoticeShown.current = true;
+            toast.info('该套餐已下架，请重新选择');
+          }
+          setSelectedCategory(firstAvailableCategory.key);
+          setMobileSelectedPackageId(null);
+        }
       } else {
         setError(response.msg || '获取套餐列表失败');
       }
@@ -135,7 +151,7 @@ export const SubscriptionTab: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [subscriptionCategories, siteLoading]);
+  }, [location.search, subscriptionCategories, siteLoading, isMobileDevice]);
 
   useEffect(() => {
     fetchPackages();
@@ -428,40 +444,21 @@ export const SubscriptionTab: React.FC = () => {
     ) : button;
   };
 
-  const renderMobilePlan = (pkg: PackageInfo, index: number) => {
-    const monthlyPrice = calculateMonthlyPrice(Number(pkg.price), pkg.duration);
-    const showMonthlyPrice = !isSupremePackage(pkg) && shouldShowMonthlyPrice(pkg.duration);
+  const mobilePlan = isMobileDevice ? groupedPackages[selectedCategory].find(pkg => pkg.id === mobileSelectedPackageId) : undefined;
+  const renderMobilePlan = (pkg: PackageInfo) => {
+    const selected = mobilePlan === pkg;
+    const action = purchaseAction(pkg);
     return (
-      <motion.div
-        key={pkg.id}
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: index * 0.05, duration: 0.3 }}
-        className="relative"
-      >
-        <div className={`subscription-card${isSupremePackage(pkg) ? ' supreme' : ''}`}>
-          <div className="card-body" style={{ minHeight: 'auto', padding: '20px' }}>
-            <div className="package-header" style={{ marginBottom: '16px' }}>
-              <h3 className="package-title" style={{ fontSize: '18px', marginBottom: '8px' }}>{pkg.package_name}</h3>
-              <div className="package-badges" style={{ gap: '6px' }}>
-                {isSupremePackage(pkg) ? <span className="supreme-level">{pkg.level}</span> : <Chip size="sm" color="default" variant="flat">{pkg.level}</Chip>}
-                <Chip size="sm" variant="bordered" startContent={<Timer className="w-3 h-3" />}>
-                  {getDurationText(pkg.duration)}
-                </Chip>
-              </div>
-            </div>
-            {canPurchaseOnline && (
-              <div className="package-price" style={{ margin: '16px 0' }}>
-                {showMonthlyPrice ? <><div className="price-main"><span className="price-amount" style={{ fontSize: '28px' }}>≈¥{monthlyPrice}</span><span className="price-unit">/ 30天</span></div><p className="price-daily">共 ¥{pkg.price} / {getDurationText(pkg.duration)}</p></> : <div className="price-main"><span className="price-amount" style={{ fontSize: '28px' }}>¥{pkg.price}</span><span className="price-unit">/ {getDurationText(pkg.duration)}</span></div>}
-              </div>
-            )}
-            <div className="package-description" style={{ margin: '12px 0 20px 0' }}><div className="description-box" style={{ minHeight: '60px', padding: '12px' }}><p className="description-text" style={{ fontSize: '13px' }}>{pkg.introduce || '暂无详细描述'}</p></div></div>
-            <div className="subscribe-button">
-              {canPurchaseOnline ? subscriptionButton(pkg, 'primary', { height: '40px', fontSize: '14px' }) : canExchangeCdk ? <button className="hero-button primary" disabled={pkg.status !== 1} onClick={() => openCdkRedeem()} style={{ height: '40px', fontSize: '14px' }}>{pkg.status === 1 ? '兑换激活码' : '暂不可用'}</button> : null}
-            </div>
-          </div>
-        </div>
-      </motion.div>
+      <article key={pkg.id} className={`rounded-2xl border bg-content1 p-4 ${selected ? 'border-primary ring-1 ring-primary' : 'border-default-200'}`}>
+        <button type="button" className="flex w-full items-start justify-between gap-3 text-left" disabled={orderLoading || pkg.status !== 1} onClick={() => setMobileSelectedPackageId(pkg.id)} aria-pressed={selected}>
+          <span className="min-w-0"><strong className="block">{pkg.package_name}</strong><span className="text-sm text-default-500">{pkg.level} · {getDurationText(pkg.duration)}</span></span>
+          <span className="shrink-0 text-right"><strong className="block text-xl text-primary">¥{pkg.price}</strong>
+            {!isSupremePackage(pkg) && shouldShowMonthlyPrice(pkg.duration) && <span className="text-xs text-default-500">约 ¥{calculateMonthlyPrice(Number(pkg.price), pkg.duration)} / 30天</span>}
+          </span>
+        </button>
+        {selected && action.hint && <p className="mt-2 text-sm text-primary-700">{action.hint}</p>}
+        {pkg.introduce && <details className="mt-2 text-sm text-default-600"><summary className="cursor-pointer py-2">查看套餐说明</summary><p className="whitespace-pre-line">{pkg.introduce}</p></details>}
+      </article>
     );
   };
 
@@ -645,10 +642,10 @@ export const SubscriptionTab: React.FC = () => {
       <ExpiredPackageNotice expired={limitUsage?.expired_package} />
 
       {/* 页面标题 + 操作入口 */}
-      <div className="flex items-center justify-between mb-8 gap-4 flex-wrap">
+      <div className={`flex items-center justify-between gap-2 flex-wrap ${isMobileDevice ? 'mb-4' : 'mb-8'}`}>
         <div className="text-left">
-          <h1 className="text-3xl font-bold text-foreground mb-2">订阅套餐</h1>
-          <p className="text-default-500 max-w-md">选择适合您的订阅方案，享受优质服务</p>
+          <h1 className={isMobileDevice ? 'text-xl font-bold' : 'text-3xl font-bold text-foreground mb-2'}>订阅套餐</h1>
+          {!isMobileDevice && <p className="text-default-500 max-w-md">选择适合您的订阅方案，享受优质服务</p>}
         </div>
         {canExchangeCdk && (
           <div className="flex items-center gap-3">
@@ -838,23 +835,19 @@ export const SubscriptionTab: React.FC = () => {
       )}
 
       {/* 移动端套餐列表 */}
-      {!loading && !error && packages.length > 0 && isMobileDevice && (
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3 }}
-          className="grid gap-4 grid-cols-1 max-w-2xl mx-auto"
-        >
-          {allPackages.filter((pkg) => !isSupremePackage(pkg)).map(renderMobilePlan)}
-          {groupedPackages.more.some(isSupremePackage) && (
-            <details className="rounded-xl border border-default-200 bg-white">
-              <summary className="cursor-pointer px-4 py-3 font-semibold text-default-700">更多套餐</summary>
-              <div className="grid gap-4 px-3 pb-3">
-                {groupedPackages.more.filter(isSupremePackage).map(renderMobilePlan)}
-              </div>
-            </details>
-          )}
-        </motion.div>
+      {!loading && !error && packages.length > 0 && isMobileDevice && canPurchaseOnline && (
+        <>
+          <div className="mb-4 flex flex-wrap gap-2" aria-label="套餐分类">
+            {availableCategories.map(category => <button type="button" key={category.key} disabled={orderLoading} aria-pressed={selectedCategory === category.key} onClick={() => { setSelectedCategory(category.key); setMobileSelectedPackageId(null); }} className={`min-h-11 rounded-xl border px-3 text-sm font-medium ${selectedCategory === category.key ? 'border-primary bg-primary text-white' : 'border-default-200 bg-white text-default-600'}`}>{category.label}</button>)}
+          </div>
+          <div className="grid grid-cols-1 gap-3 pb-24">{groupedPackages[selectedCategory].map(renderMobilePlan)}</div>
+          <div className="fixed inset-x-0 z-20 border-t border-default-200 bg-content1 px-4 py-3" style={{ bottom: 'var(--center-nav-height, 0px)' }}>
+            <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
+              <div className="min-w-0"><p className="truncate text-sm text-default-500">{mobilePlan?.package_name || '请选择套餐'}</p>{mobilePlan && <strong className="text-xl">¥{mobilePlan.price}</strong>}</div>
+              <div className="w-32 shrink-0">{mobilePlan ? subscriptionButton(mobilePlan, 'primary') : <Button fullWidth isDisabled>确认套餐</Button>}</div>
+            </div>
+          </div>
+        </>
       )}
 
       {/* 空状态 */}

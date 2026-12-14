@@ -7,6 +7,7 @@ import { useLimitUsage } from '../../../hooks/useLimitUsage';
 import { ResetQuotaModal } from '../../../components/ResetQuotaModal';
 import { useWhiteLabel } from '../../../contexts/WhiteLabelContext';
 import ExpiredPackageNotice from '../../../components/user/ExpiredPackageNotice';
+import { useIsMobile } from '../../../hooks/useIsMobile';
 
 // 将剩余秒数格式化为「x时x分x秒」的简洁形式
 const formatRemaining = (seconds: number): string => {
@@ -38,16 +39,17 @@ interface UsageCardProps {
   item: LimitUsageItem;
   // 本地倒计时秒数（null 表示窗口未开始，无需重置）
   remaining: number | null;
+  mobile: boolean;
 }
 
-const UsageCard: React.FC<UsageCardProps> = ({ item, remaining }) => {
+const UsageCard: React.FC<UsageCardProps> = ({ item, remaining, mobile }) => {
   const hasLimit = item.limit > 0;
   const ratio = hasLimit ? Math.min(1, item.used / item.limit) : 0;
   const percent = Math.round(ratio * 100);
 
   return (
     <Card className="border border-default-200">
-      <CardBody className="p-6 space-y-5">
+      <CardBody className="space-y-5 p-4 md:p-6">
         {/* 标题行：名称 + 窗口 */}
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -55,15 +57,15 @@ const UsageCard: React.FC<UsageCardProps> = ({ item, remaining }) => {
             <p className="text-xs text-default-400 mt-1">每 {item.window} 配额 · {item.mode_label}</p>
           </div>
           <Chip size="sm" variant="flat" color={ratioColor(ratio)}>
-            {hasLimit ? `已用 ${percent}%` : '不可用'}
+            {hasLimit ? (mobile ? `剩余 ${100 - percent}%` : `已用 ${percent}%`) : '不可用'}
           </Chip>
         </div>
 
         {/* 使用比例进度条 */}
         <div className="space-y-2">
           <Progress
-            aria-label="使用比例"
-            value={percent}
+            aria-label={mobile ? '剩余额度' : '使用比例'}
+            value={mobile && hasLimit ? 100 - percent : percent}
             color={ratioColor(ratio)}
             size="md"
             className="max-w-full"
@@ -96,7 +98,7 @@ const UsageCard: React.FC<UsageCardProps> = ({ item, remaining }) => {
         {item.models.length > 0 && (
           <div className="flex items-start gap-2">
             <Cpu size={16} className="text-default-400 flex-shrink-0 mt-1" />
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex min-w-0 flex-wrap gap-1.5">
               {item.models.map((model) => {
                 const cost = item.model_costs?.[model];
                 return (
@@ -105,7 +107,7 @@ const UsageCard: React.FC<UsageCardProps> = ({ item, remaining }) => {
                     content={cost && cost > 1 ? `每次消耗 ${cost} 点配额` : '每次消耗 1 点配额'}
                     size="sm"
                   >
-                    <Chip size="sm" variant="flat" color={cost && cost > 1 ? 'warning' : 'default'}>
+                    <Chip size="sm" className="max-w-full" classNames={{ content: 'truncate' }} variant="flat" color={cost && cost > 1 ? 'warning' : 'default'}>
                       {model}
                       {cost && cost > 1 ? ` ×${cost}` : ''}
                     </Chip>
@@ -133,6 +135,7 @@ interface UsageSectionProps {
 }
 
 export const UsageSection: React.FC<UsageSectionProps> = (props) => {
+  const mobile = useIsMobile();
   const injected = props.usage !== undefined;
   const own = useLimitUsage(!injected);
   // 若外部注入了数据则复用，否则使用自身 Hook 拉取
@@ -210,14 +213,14 @@ export const UsageSection: React.FC<UsageSectionProps> = (props) => {
 
   return (
     <div className="space-y-4">
-      <ExpiredPackageNotice expired={data?.expired_package} />
+      {(!mobile || features.online_purchase) && <ExpiredPackageNotice expired={data?.expired_package} />}
       {/* 区块标题 */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+      <div className={`flex flex-wrap items-center gap-3 ${mobile ? 'justify-end' : 'justify-between'}`}>
+        {!mobile && <div className="flex items-center gap-2">
           <Activity size={18} className="text-primary" />
           <h2 className="text-lg font-bold text-default-900">使用额度</h2>
-        </div>
-        <div className="flex items-center gap-2">
+        </div>}
+        <div className="flex flex-wrap items-center gap-2">
           {showReset && (
             <Button
               size="sm"
@@ -281,7 +284,7 @@ export const UsageSection: React.FC<UsageSectionProps> = (props) => {
           ) : (
             <div className="space-y-4">
               {data.limits.map((item, idx) => (
-                <UsageCard key={`${item.scope}-${item.name}-${idx}`} item={item} remaining={remainings[idx]} />
+                <UsageCard key={`${item.scope}-${item.name}-${idx}`} item={item} remaining={remainings[idx]} mobile={mobile} />
               ))}
             </div>
           )}

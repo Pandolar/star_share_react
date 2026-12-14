@@ -1,0 +1,290 @@
+/* These tabs also render in the desktop center. Keep the compact layout inside the mobile shell. */
+.mobile-center .community-desktop-heading {
+  display: none;
+}
+
+.mobile-center .community-stack {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.mobile-center .community-card {
+  @apply rounded-2xl border border-default-100 bg-content1 shadow-none;
+}
+
+.mobile-center .community-card-body {
+  min-width: 0;
+  padding: 14px;
+}
+
+.mobile-center .community-article > .community-desktop-heading + .community-card {
+  margin-top: 0;
+}
+
+.mobile-center .community-touch,
+.mobile-center .team-row button,
+.mobile-center .team-overview-actions button,
+.mobile-center .team-empty button,
+.mobile-center .invite-pager button,
+.mobile-center .invite-cashback-body button,
+.mobile-center .feedback-panel button {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.mobile-center .team-toolbar {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mobile-center .team-refresh {
+  margin-inline-start: auto;
+}
+
+.mobile-center .team-payment-notice {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
+.mobile-center .team-guide {
+  box-shadow: none;
+}
+
+.mobile-center .team-empty {
+  padding: 24px 14px;
+}
+
+.mobile-center .team-name {
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+
+.mobile-center .team-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mobile-center .team-facts > div {
+  @apply rounded-xl bg-default-50 p-3;
+}
+
+.mobile-center .team-facts > :last-child {
+  grid-column: 1 / -1;
+}
+
+.mobile-center .team-list-body,
+.mobile-center .team-members-heading {
+  gap: 8px;
+}
+
+.mobile-center .team-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding-block: 8px;
+}
+
+.mobile-center .team-row-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.mobile-center .team-row-actions {
+  flex-wrap: wrap;
+}
+
+.mobile-center .team-invite-form {
+  flex-direction: column;
+}
+
+.mobile-center .team-email {
+  min-width: 0;
+}
+
+.mobile-center .team-send {
+  align-self: stretch;
+  height: 44px;
+}
+
+.mobile-center .invite-copy {
+  width: auto;
+  padding-inline: 10px;
+}
+
+.mobile-center .invite-totals {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mobile-center .invite-cashback-body,
+.mobile-center .invite-record-body {
+  padding: 12px;
+}
+
+.mobile-center .invite-campaign-title {
+  font-size: 1.125rem;
+}
+
+.mobile-center .invite-cashback {
+  @apply rounded-2xl border-default-100;
+}
+
+.mobile-center .invite-balances {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mobile-center .invite-balances > :first-child {
+  @apply bg-primary/5;
+  grid-column: 1 / -1;
+}
+
+.mobile-center .invite-cashback > .invite-details-summary {
+  padding-inline: 14px;
+}
+
+.mobile-center .invite-details-summary {
+  min-height: 44px;
+  align-content: center;
+}
+
+.mobile-center .invite-withdraw-actions {
+  flex-wrap: wrap;
+}
+
+.mobile-center .invite-order-row {
+  flex-direction: column;
+  align-items: flex-start;
+  padding-inline: 12px;
+}
+
+.mobile-center .community-article .community-card-body {
+  padding: 16px;
+}
+
+.mobile-center .community-article .prose {
+  min-width: 0;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.mobile-center .community-article .prose h1 {
+  font-size: 1.25rem;
+}
+
+.mobile-center .community-article .prose h2 {
+  font-size: 1.125rem;
+}
+
+.mobile-center .community-article .prose h3 {
+  font-size: 1rem;
+}
+
+.mobile-center .community-article .prose pre {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-wrap: normal;
+}
+
+.mobile-center .community-activity-title {
+  display: block;
+  margin-bottom: 12px;
+}
+
+.mobile-center .community-article-error {
+  gap: 8px;
+  padding: 12px;
+}
+
+.mobile-center .community-retry {
+  margin-top: 4px;
+  text-align: left;
+}
+
+.mobile-center .feedback-image {
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.mobile-center .feedback-badge-actions {
+  gap: 4px;
+}
+
+@media (max-width: 768px) {
+  /* The feedback dialog is portalled outside .mobile-center. */
+  .feedback-modal footer button {
+    min-height: 44px;
+  }
+
+  .feedback-modal input,
+  .feedback-modal textarea {
+    font-size: 16px;
+  }
+
+  .feedback-modal .feedback-upload {
+    width: 100%;
+    height: auto;
+    min-height: 44px;
+    padding-block: 8px;
+    white-space: normal;
+  }
+}
+
+.mobile-center .support-chat {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+  max-height: calc(var(--support-visible-height, 100dvh) - env(safe-area-inset-bottom, 0px));
+  border: 0;
+  border-radius: 0;
+}
+
+.mobile-center .support-loading {
+  flex: 1;
+  height: auto;
+  border-radius: 0;
+}
+
+.mobile-center .support-announcement {
+  max-height: 22%;
+  flex-shrink: 0;
+  overflow: auto;
+  padding-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px));
+}
+
+.mobile-center .support-messages,
+.mobile-center .support-welcome,
+.mobile-center .support-composer {
+  padding-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px));
+}
+
+.mobile-center .support-messages {
+  overflow: hidden;
+}
+
+.mobile-center .support-messages button,
+.mobile-center .support-composer button {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.mobile-center .support-welcome {
+  min-height: 0;
+  overflow-y: auto;
+  justify-content: safe center;
+}
+
+.mobile-center .support-composer {
+  flex-shrink: 0;
+  max-height: min(75%, 16rem);
+  overflow-y: auto;
+  padding-block: 8px;
+}
+
+.mobile-center .support-composer textarea {
+  max-height: clamp(44px, calc(var(--support-visible-height, 100dvh) * 0.2), 88px);
+}

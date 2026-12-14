@@ -9,8 +9,6 @@ interface SEOHeadProps {
 const SEOHead: React.FC<SEOHeadProps> = ({ config }) => {
   return (
     <Helmet>
-      {/* 基础SEO标签 */}
-      <title>{config.title}</title>
       <meta name="description" content={config.description} />
       {config.keywords && (
         <meta name="keywords" content={config.keywords} />
@@ -24,13 +22,8 @@ const SEOHead: React.FC<SEOHeadProps> = ({ config }) => {
         <link rel="canonical" href={config.canonical} />
       )}
 
-      {/* Open Graph基础标签 */}
-      <meta property="og:title" content={config.ogTitle || config.title} />
       <meta property="og:description" content={config.ogDescription || config.description} />
-      <meta property="og:type" content="website" />
-      {config.ogImage && (
-        <meta property="og:image" content={config.ogImage} />
-      )}
+      <meta name="twitter:description" content={config.ogDescription || config.description} />
     </Helmet>
   );
 };

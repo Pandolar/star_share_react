@@ -11,6 +11,7 @@ import { toast } from '../../../utils/toast';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { generateQRCodeDataUrl } from './subscription/qrCode';
 import { paymentMethodLabel } from '../../../components/PaymentMethodSelector';
+import './communityMobile.css';
 
 
 const fileData = (file: File) =>
@@ -35,6 +36,8 @@ export default function CustomerServiceTab(): React.ReactElement {
   const [cardPayment, setCardPayment] = useState<ChatCardPayment | null>(null);
   const isMobileDevice = useIsMobile();
   const lastMessageId = useRef<number | null>(null);
+  const chatSection = useRef<HTMLElement>(null);
+  const builtinChatReady = !loading && config?.provider === 'builtin';
   const selectedId = selected?.id;
 
   const loadConversation = useCallback(async () => {
@@ -206,17 +209,41 @@ export default function CustomerServiceTab(): React.ReactElement {
     }
   };
 
-  if (loading) return <Skeleton className="h-96 rounded-xl" />;
+  useEffect(() => {
+    const section = chatSection.current;
+    const viewport = window.visualViewport;
+    if (!isMobileDevice || !builtinChatReady || !section || !viewport) return;
+
+    // The on-screen keyboard can shrink the visual viewport without changing 100dvh.
+    const fitVisibleViewport = () => {
+      if (viewport.scale !== 1) {
+        section.style.removeProperty('--support-visible-height');
+        return;
+      }
+      const visibleHeight = viewport.height + viewport.offsetTop - section.getBoundingClientRect().top;
+      section.style.setProperty('--support-visible-height', `${Math.max(0, visibleHeight)}px`);
+    };
+    fitVisibleViewport();
+    viewport.addEventListener('resize', fitVisibleViewport);
+    viewport.addEventListener('scroll', fitVisibleViewport);
+    return () => {
+      viewport.removeEventListener('resize', fitVisibleViewport);
+      viewport.removeEventListener('scroll', fitVisibleViewport);
+      section.style.removeProperty('--support-visible-height');
+    };
+  }, [builtinChatReady, isMobileDevice]);
+
+  if (loading) return <Skeleton className="support-loading h-96 rounded-xl" />;
   if (!config || config.provider !== 'builtin') return <div className="py-12 text-center text-default-500">在线客服暂未开启</div>;
 
   return (
-    <section className="flex h-[calc(100dvh-12rem)] min-h-[360px] max-h-[720px] flex-col overflow-hidden rounded-xl border border-default-200 bg-content1 sm:h-[min(70vh,720px)] sm:min-h-[520px]">
-      <div className="border-b border-default-200 p-3">
+    <section ref={chatSection} className="support-chat flex h-[calc(100dvh-12rem)] min-h-[360px] max-h-[720px] flex-col overflow-hidden rounded-xl border border-default-200 bg-content1 sm:h-[min(70vh,720px)] sm:min-h-[520px]">
+      <div className="community-desktop-heading border-b border-default-200 p-3">
         <p className="font-semibold">在线客服</p>
       </div>
-      {typeof config.announcement === 'string' && config.announcement.trim() && <div className="border-b border-warning-200 bg-warning-50 px-3 py-2 text-sm text-warning-800">{config.announcement}</div>}
+      {typeof config.announcement === 'string' && config.announcement.trim() && <div className="support-announcement border-b border-warning-200 bg-warning-50 px-3 py-2 text-sm text-warning-800">{config.announcement}</div>}
       {selected ? (
-        <div className="min-h-0 flex-1 p-3">
+        <div className="support-messages min-h-0 flex-1 p-3">
           <ChatMessageList
             messages={messages}
             conversationKey={selected.id}
@@ -233,13 +260,13 @@ export default function CustomerServiceTab(): React.ReactElement {
           />
         </div>
       ) : (
-        <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
+        <div className="support-welcome flex flex-1 flex-col items-center justify-center px-6 text-center">
           <Headphones size={36} className="mb-3 text-primary" />
           <p className="font-semibold">{config.welcome.title}</p>
           <p className="mt-2 max-w-sm text-sm text-default-500">{config.welcome.message}</p>
         </div>
       )}
-      <div className="border-t border-default-200 p-3">
+      <div className="support-composer border-t border-default-200 p-3">
         <ChatComposer
           value={composerValue}
           onValueChange={setComposerValue}

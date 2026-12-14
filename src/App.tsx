@@ -2,6 +2,7 @@ import React, { Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import ErrorBoundary from './components/ErrorBoundary';
+import SiteHead from './components/SiteHead';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 import { WhiteLabelProvider, useWhiteLabel } from './contexts/WhiteLabelContext';
 import { CustomerServiceProvider } from './contexts/CustomerServiceContext';
@@ -122,6 +123,7 @@ const App: React.FC = () => {
           <div className="App">
             {/* 全局兜底：任何路由的渲染/懒加载错误都进入恢复流程，避免整页白屏 */}
             <ErrorBoundary autoReload={true} reloadDelay={1500}>
+              <SiteHead />
               <Suspense fallback={<RouteLoadingFallback />}>
                 <CustomerServiceProvider>
                   <WechatEmailBindGate />

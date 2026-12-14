@@ -48,6 +48,7 @@ import { useIsMobile } from '../../../hooks/useIsMobile';
 import { TeamPaymentModal } from './team/TeamPaymentModal';
 import { UserAgreementConsent, useUserAgreementRequirement } from '../../../components/UserAgreementConsent';
 import { useWhiteLabel } from '../../../contexts/WhiteLabelContext';
+import './communityMobile.css';
 
 const formatDate = (value?: string | null) => value
   ? new Date(value).toLocaleString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' })
@@ -76,10 +77,10 @@ interface InviteRowProps {
 }
 
 const InviteRow: React.FC<InviteRowProps> = ({ invitation, owner, actionId, onAction }) => (
-  <div className="flex flex-col gap-3 border-b border-divider py-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between">
+  <div className="team-row flex flex-col gap-3 border-b border-divider py-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between">
     <div className="min-w-0">
-      <p className="truncate font-medium">{invitation.team_name || '团队邀请'}</p>
-      <p className="mt-1 truncate text-sm text-default-500">
+      <p className="team-row-name truncate font-medium">{invitation.team_name || '团队邀请'}</p>
+      <p className="team-row-name mt-1 truncate text-sm text-default-500">
         {owner
           ? `邀请 ${invitation.invitee_name || `用户 #${invitation.invitee_user_id}`}`
           : `由 ${invitation.inviter_name || `用户 #${invitation.inviter_user_id}`} 发出`}
@@ -97,7 +98,7 @@ const InviteRow: React.FC<InviteRowProps> = ({ invitation, owner, actionId, onAc
         撤销邀请
       </Button>
     ) : (
-      <div className="flex gap-2">
+      <div className="team-row-actions flex gap-2">
         <Button
           size="sm"
           variant="flat"
@@ -492,41 +493,13 @@ export const TeamTab: React.FC = () => {
   const pendingCheckout = overview?.pending_checkout;
   const isOwnerDisband = Boolean(team?.is_owner);
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary">
-            <UsersRound className="h-6 w-6" />
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-bold">组织团队</h1>
-              {team && <Chip size="sm" color={status.color} variant="flat">{status.label}</Chip>}
-            </div>
-            <p className="mt-1 text-sm text-default-500">统一购买团队套餐，按席位管理成员访问权限</p>
-          </div>
-        </div>
-        <Button
-          size="sm"
-          variant="light"
-          isIconOnly
-          aria-label="刷新团队信息"
-          title="刷新团队信息"
-          isLoading={refreshing}
-          onPress={() => void loadOverview(true)}
-        >
-          {!refreshing && <RefreshCw className="h-4 w-4" />}
-        </Button>
-      {!paymentsOpen && <Alert color="warning" variant="flat" title="在线支付暂未开放" description="当前仍可查看和管理团队、成员及邀请，但不能创建、调整或续费团队订阅。" />}
-      </div>
-
-      <Card className="border border-primary-100 bg-primary-50/40 shadow-sm">
+  const guide = (
+      <Card className="team-guide border border-primary-100 bg-primary-50/40 shadow-sm">
         <CardBody className="p-4 sm:p-5">
           <button
             type="button"
             onClick={() => setGuideOpen((current) => !current)}
-            className="flex w-full items-center justify-between gap-4 text-left"
+            className="community-touch flex w-full items-center justify-between gap-4 text-left"
             aria-expanded={guideOpen}
           >
             <div className="flex items-center gap-3">
@@ -555,10 +528,62 @@ export const TeamTab: React.FC = () => {
           )}
         </CardBody>
       </Card>
+  );
+  const pendingInvitations = (incoming.length > 0 || outgoing.length > 0) && (
+        <Card className="community-card">
+          <CardBody className="community-card-body team-list-body gap-4 p-5 sm:p-6">
+            <div>
+              <h2 className="font-semibold">待处理邀请</h2>
+              <p className="mt-1 text-sm text-default-500">接受、拒绝或撤销尚未过期的邀请</p>
+            </div>
+            <Divider />
+            {incoming.map((invitation) => (
+              <InviteRow key={`incoming-${invitation.id}`} invitation={invitation} actionId={actionId} onAction={invitationAction} />
+            ))}
+            {outgoing.map((invitation) => (
+              <InviteRow key={`outgoing-${invitation.id}`} invitation={invitation} owner actionId={actionId} onAction={invitationAction} />
+            ))}
+          </CardBody>
+        </Card>
+      );
+
+  return (
+    <div className={isMobileDevice ? 'community-stack' : 'space-y-6'}>
+      <div className="team-toolbar flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="community-desktop-heading flex items-start gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary">
+            <UsersRound className="h-6 w-6" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-bold">组织团队</h1>
+              {team && <Chip size="sm" color={status.color} variant="flat">{status.label}</Chip>}
+            </div>
+            <p className="mt-1 text-sm text-default-500">统一购买团队套餐，按席位管理成员访问权限</p>
+          </div>
+        </div>
+        {isMobileDevice && team && <Chip size="sm" color={status.color} variant="flat">{status.label}</Chip>}
+        <Button
+          size="sm"
+          variant="light"
+          isIconOnly
+          className="community-touch team-refresh"
+          aria-label="刷新团队信息"
+          title="刷新团队信息"
+          isLoading={refreshing}
+          onPress={() => void loadOverview(true)}
+        >
+          {!refreshing && <RefreshCw className="h-4 w-4" />}
+        </Button>
+        {!paymentsOpen && <Alert className="team-payment-notice" color="warning" variant="flat" title="在线支付暂未开放" description="当前仍可查看和管理团队、成员及邀请，但不能创建、调整或续费团队订阅。" />}
+      </div>
+
+      {!isMobileDevice && guide}
+      {isMobileDevice && !team && pendingInvitations}
 
       {!team ? (
-        <Card>
-          <CardBody className="items-center px-6 py-12 text-center">
+        <Card className="community-card">
+          <CardBody className="team-empty items-center px-6 py-12 text-center">
             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-default-100 text-default-500">
               <UsersRound className="h-8 w-8" />
             </div>
@@ -622,17 +647,17 @@ export const TeamTab: React.FC = () => {
             />
           )}
 
-          <Card>
-            <CardBody className="gap-5 p-5 sm:p-6">
+          <Card className="community-card">
+            <CardBody className="community-card-body gap-5 p-5 sm:p-6">
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-xl font-bold">{team.team_name}</h2>
+                    <h2 className="team-name text-xl font-bold">{team.team_name}</h2>
                     {team.is_owner && <Chip size="sm" variant="flat" color="primary">所有者</Chip>}
                   </div>
                   <p className="mt-1 text-sm text-default-500">团队编号 #{team.id}</p>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="team-overview-actions flex flex-wrap gap-2">
                   {team.is_owner ? (
                     <>
                       {canExpand && (
@@ -661,7 +686,7 @@ export const TeamTab: React.FC = () => {
 
               <Divider />
 
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className="team-facts grid gap-4 sm:grid-cols-3">
                 <div>
                   <p className="text-xs text-default-500">当前团队套餐</p>
                   <p className="mt-1 font-semibold">{team.package_name || `套餐 #${team.package_id}`}</p>
@@ -689,16 +714,18 @@ export const TeamTab: React.FC = () => {
             </CardBody>
           </Card>
 
+          {isMobileDevice && pendingInvitations}
+
           {(team.status === 'active' || team.status === 'expired') && (
             <>
               {team.is_owner && team.status === 'active' && (
-                <Card>
-                  <CardBody className="gap-4 p-5 sm:p-6">
+                <Card className="community-card">
+                  <CardBody className="community-card-body gap-4 p-5 sm:p-6">
                     <div>
                       <h2 className="font-semibold">邀请成员</h2>
                       <p className="mt-1 text-sm text-default-500">填写已注册用户的邮箱；邀请 7 天内有效并预留一个席位，对方在「组织团队」页接受后即加入</p>
                     </div>
-                    <div className="flex flex-col gap-2 sm:flex-row">
+                    <div className="team-invite-form flex flex-col gap-2 sm:flex-row">
                       <Input
                         type="email"
                         label="成员邮箱"
@@ -707,11 +734,11 @@ export const TeamTab: React.FC = () => {
                         onValueChange={setEmail}
                         onKeyDown={(event) => event.key === 'Enter' && void sendInvite()}
                         startContent={<MailPlus className="h-4 w-4 text-default-400" />}
-                        className="flex-1"
+                        className="team-email flex-1"
                       />
                       <Button
                         color="primary"
-                        className="h-14 sm:self-start"
+                        className="community-touch team-send h-14 sm:self-start"
                         isLoading={inviting}
                         isDisabled={availableSeats <= 0}
                         onPress={() => void sendInvite()}
@@ -737,9 +764,9 @@ export const TeamTab: React.FC = () => {
                 </Card>
               )}
 
-              <Card>
-                <CardBody className="gap-3 p-5 sm:p-6">
-                  <div className="flex items-center justify-between">
+              <Card className="community-card">
+                <CardBody className="community-card-body team-list-body gap-3 p-5 sm:p-6">
+                  <div className="team-members-heading flex items-center justify-between">
                     <div>
                       <h2 className="font-semibold">团队成员</h2>
                       <p className="mt-1 text-sm text-default-500">
@@ -750,10 +777,10 @@ export const TeamTab: React.FC = () => {
                   </div>
                   <Divider />
                   {activeMembers.map((member) => (
-                    <div key={member.id} className="flex flex-col gap-3 border-b border-divider py-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between">
+                    <div key={member.id} className="team-row flex flex-col gap-3 border-b border-divider py-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="truncate font-medium">{memberName(member)}</p>
+                          <p className="team-row-name truncate font-medium">{memberName(member)}</p>
                           <Chip size="sm" variant="flat" color={member.status === 'active' ? 'success' : 'warning'}>
                             {MEMBER_STATUS[member.status] || member.status}
                           </Chip>
@@ -762,7 +789,7 @@ export const TeamTab: React.FC = () => {
                         <p className="mt-1 text-xs text-default-400">加入时间 {formatDate(member.joined_at)}</p>
                       </div>
                       {team.is_owner && team.status === 'active' && member.role !== 'owner' && (
-                        <div className="flex flex-wrap gap-2">
+                        <div className="team-row-actions flex flex-wrap gap-2">
                           <Button
                             size="sm"
                             variant="flat"
@@ -785,23 +812,8 @@ export const TeamTab: React.FC = () => {
         </>
       )}
 
-      {(incoming.length > 0 || outgoing.length > 0) && (
-        <Card>
-          <CardBody className="gap-4 p-5 sm:p-6">
-            <div>
-              <h2 className="font-semibold">待处理邀请</h2>
-              <p className="mt-1 text-sm text-default-500">接受、拒绝或撤销尚未过期的邀请</p>
-            </div>
-            <Divider />
-            {incoming.map((invitation) => (
-              <InviteRow key={`incoming-${invitation.id}`} invitation={invitation} actionId={actionId} onAction={invitationAction} />
-            ))}
-            {outgoing.map((invitation) => (
-              <InviteRow key={`outgoing-${invitation.id}`} invitation={invitation} owner actionId={actionId} onAction={invitationAction} />
-            ))}
-          </CardBody>
-        </Card>
-      )}
+      {!isMobileDevice && pendingInvitations}
+      {isMobileDevice && guide}
 
       <Modal isOpen={orderModal.isOpen} onClose={orderModal.onClose} size="lg" placement="center">
         <ModalContent>
