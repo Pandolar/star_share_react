@@ -148,7 +148,7 @@ const App: React.FC = () => {
                     {/* 其他功能路由 */}
                     <Route path="/handle_callback" element={<RedirectPage />} />
                     <Route path="/sharespeedtest" element={<SiteFeatureRoute feature="speedtest"><ShareSpeedTestPage /></SiteFeatureRoute>} />
-                    <Route path="/jumpns" element={<NonAgentRoute><JumpNsPage /></NonAgentRoute>} />
+                    <Route path="/jumpns" element={<JumpNsPage />} />
                     <Route path="/ios" element={<NonAgentRoute><IOSInstallPage /></NonAgentRoute>} />
                     <Route path="/customer-service" element={<SiteFeatureRoute feature="customer_service"><CustomerServicePage /></SiteFeatureRoute>} />
 

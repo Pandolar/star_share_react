@@ -101,7 +101,10 @@ const RedeemPage: React.FC = () => {
               <CheckCircle2 className="mx-auto h-12 w-12 text-success" />
               <h2 className="text-xl font-semibold">兑换成功</h2>
               <p className="text-default-600">{preview?.package_name} · {preview?.period_text}</p>
-              <Button as={Link} to="/user-center" color="primary">查看会员服务</Button>
+              <div className="flex flex-wrap justify-center gap-2">
+                {site.isAgentStorefront && <Button as={Link} to="/jumpns" color="primary">进入服务</Button>}
+                <Button as={Link} to="/user-center" variant={site.isAgentStorefront ? 'flat' : 'solid'} color="primary">查看会员服务</Button>
+              </div>
             </div>
           ) : (
             <>
