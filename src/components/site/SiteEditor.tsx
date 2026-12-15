@@ -4,6 +4,7 @@ import type { DistributorSite, SiteEditPermission } from '../../types/site';
 import { siteFeatureLabels, sitePermissionLabels } from '../../types/site';
 import { UserMarkdown } from '../UserMarkdown';
 import AdminDistributorSelect from './AdminDistributorSelect';
+import { SpreadFields, TrialPrice, validRule } from './AdminSpread';
 
 interface Props {
   site: DistributorSite;
@@ -18,7 +19,7 @@ const fieldLabels: Record<string, string> = {
   name: '站点名称', distributor_id: '所属代理', remarks: '内部备注', status: '经营状态', branding: '品牌展示', sales_mode: '销售方式',
   domains: '域名', logo_url: 'Logo', customer_service_url: '客服链接', notice_mode: '公告来源', notice: '公告内容',
   features: '站点功能', feature_limits: '功能许可', permissions: '编辑权限', commission_enabled: '计佣开关',
-  commission_mode: '佣金方式', commission_rate: '分成比例', allow_reward_stacking: '邀请奖励叠加',
+  commission_rate: '基础分成比例', min_profit_amount: '分销商最低收益', premium_fee_rate: '超额服务费率', allow_reward_stacking: '邀请奖励叠加',
 };
 
 export default function SiteEditor({ site, distributor = false, canManage = true, canFinancial = false, busy, onSave }: Props) {
@@ -28,15 +29,13 @@ export default function SiteEditor({ site, distributor = false, canManage = true
   useEffect(() => { setDraft(site); setDomainText(site.domains.join('\n')); }, [site]);
   const allowed = (permission: SiteEditPermission) => canManage && (!distributor || site.permissions[permission] === true);
   const patch = (change: Partial<DistributorSite>) => setDraft((current) => ({ ...current, ...change }));
-  // 旧后端不返回 commission_mode：既不渲染选择器，也绝不把它放进保存载荷。
-  const modeSupported = site.commission_mode === 'rate' || site.commission_mode === 'margin';
+  const legacy = site.commission_enabled && site.sales_mode !== 'cdk' && site.commission_mode !== 'spread';
+  const rule = { commission_rate: draft.commission_rate, min_profit_amount: draft.min_profit_amount ?? '1.00', premium_fee_rate: draft.premium_fee_rate ?? '0.15' };
   const changed: Partial<DistributorSite> = {};
-  const keys: Array<keyof DistributorSite> = ['name', 'status', 'distributor_id', 'remarks', 'branding', 'sales_mode', 'logo_url', 'customer_service_url', 'notice_mode', 'notice', 'features', 'feature_limits', 'permissions', 'commission_enabled', 'commission_rate', 'allow_reward_stacking'];
-  if (modeSupported) keys.push('commission_mode');
+  const keys: Array<keyof DistributorSite> = ['name', 'status', 'distributor_id', 'remarks', 'branding', 'sales_mode', 'logo_url', 'customer_service_url', 'notice_mode', 'notice', 'features', 'feature_limits', 'permissions', 'commission_enabled', 'commission_rate', 'allow_reward_stacking', 'min_profit_amount', 'premium_fee_rate'];
   for (const key of keys) {
     if (JSON.stringify(draft[key]) !== JSON.stringify(site[key])) Object.assign(changed, { [key]: draft[key] });
   }
-  if (!modeSupported) delete changed.commission_mode;
   const domains = Array.from(new Set(domainText.split(/[\n,，]+/).map((value) => value.trim().toLowerCase()).filter(Boolean)));
   if (!distributor && JSON.stringify(domains) !== JSON.stringify(site.domains)) changed.domains = domains;
   const hasChanges = Object.keys(changed).length > 0;
@@ -44,7 +43,7 @@ export default function SiteEditor({ site, distributor = false, canManage = true
   return <div className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-wrap gap-2"><Chip variant="flat">版本 {site.revision}</Chip><Chip color={site.status === 'active' ? 'success' : 'warning'} variant="flat">{site.status === 'active' ? '正常经营' : '暂停新销售'}</Chip>{site.domains.map((domain) => <Chip key={domain} size="sm" variant="bordered">{domain}</Chip>)}</div>
-      <Button color="primary" isDisabled={!hasChanges || !canManage || busy} onPress={() => setConfirm(true)}>预览并发布变更</Button>
+      <Button color="primary" isDisabled={!hasChanges || !canManage || busy || (!distributor && draft.commission_enabled && !validRule(rule))} onPress={() => setConfirm(true)}>预览并发布变更</Button>
     </div>
     {distributor && <div className="flex flex-wrap gap-2">{Object.entries(sitePermissionLabels).map(([key, label]) => <Chip key={key} size="sm" variant="flat" color={site.permissions[key as SiteEditPermission] ? 'success' : 'default'}>{label}：{site.permissions[key as SiteEditPermission] ? '可编辑' : '管理员锁定'}</Chip>)}</div>}
     <Tabs aria-label="站点配置分类" variant="underlined">
@@ -58,7 +57,7 @@ export default function SiteEditor({ site, distributor = false, canManage = true
         {!distributor && <AdminDistributorSelect value={draft.distributor_id} isDisabled={!canFinancial} onChange={(distributor_id) => patch({ distributor_id })} />}
         {!distributor && <Textarea label="内部备注" value={draft.remarks || ''} maxLength={2000} minRows={3} isReadOnly={!canManage} onValueChange={(remarks) => patch({ remarks })} description="仅管理员可见，不会展示给代理或客户。" />}
         {!distributor && <Textarea label="访问域名" value={domainText} onValueChange={setDomainText} isReadOnly={!canManage} description="每行一个已配置好的域名；本功能不修改 DNS 或网关。" />}
-        <Alert className="md:col-span-2" color="default" title="账号与权益保持共享" description="站点控制展示和新交易，不限制用户跨站登录。暂停销售不会撤销已购权益或已有有效卡密。代理站不提供跨节点测速跳转。" />
+        {site.kind === 'agent' && <Alert className="md:col-span-2" color="default" title="会员归属不变" description="暂停新销售不会解除会员归属，也不会撤销已购权益。" />}
       </CardBody></Card></Tab>
       <Tab key="notice" title="站点公告"><Card shadow="none"><CardBody className="gap-5 p-5">
         <Select label="公告来源" className="max-w-sm" selectedKeys={[draft.notice_mode]} isDisabled={!allowed('edit_notice')} onChange={(event) => patch({ notice_mode: event.target.value as DistributorSite['notice_mode'] })}><SelectItem key="custom">自定义公告</SelectItem><SelectItem key="inherit">继承主站公告</SelectItem><SelectItem key="hidden">不显示公告</SelectItem></Select>
@@ -71,22 +70,17 @@ export default function SiteEditor({ site, distributor = false, canManage = true
         {!distributor && <div><h3 className="mb-4 font-semibold">允许代理修改</h3><div className="flex flex-wrap gap-6">{Object.entries(sitePermissionLabels).map(([key, label]) => <Switch key={key} size="sm" isSelected={draft.permissions?.[key as SiteEditPermission] === true} isDisabled={!canManage || (key === 'edit_prices' && !canFinancial)} onValueChange={(value) => patch({ permissions: { ...draft.permissions, [key]: value } })}>{label}</Switch>)}</div><p className="mt-3 text-xs text-default-500">撤销编辑权限只锁定编辑，不删除已发布内容。开启「自定义域名」后，代理可以提交域名变更，需管理员在站点详情审批后才生效；销售方式、归属与财务规则仍由管理员控制。</p></div>}
       </CardBody></Card></Tab>
       {/* 代理端在售价表顶部说明收益方式，这里的管理员规则页不再展示 */}
-      {distributor ? [] : [<Tab key="commission" title="分佣规则"><Card shadow="none"><CardBody className="gap-5 p-5">
-        <Alert color="primary" title="这里是站点分账（客户在本站在线付款后如何分账），与卡密进货价无关" description="比例模式：每单按实付的百分之几分给代理；成本价模式：平台每单只留固定成本价，售价高出部分全部归代理。" />
-        <Switch isSelected={draft.commission_enabled} isDisabled={distributor || !canFinancial} onValueChange={(commission_enabled) => patch({ commission_enabled })}>在线销售计佣</Switch>
-        {modeSupported ? <Select label="佣金方式" className="max-w-md" selectedKeys={[draft.commission_mode || 'rate']} isDisabled={distributor || !canFinancial} onChange={(event) => patch({ commission_mode: event.target.value as DistributorSite['commission_mode'] })} description="按站点二选一，仅管理员可改；写入新订单后固定，历史订单不重算。">
-          <SelectItem key="rate">比例分成 · 按实付百分比计提</SelectItem>
-          <SelectItem key="margin">差价归代理 · 平台每单只留固定成本</SelectItem>
-        </Select> : <Alert color="default" title="当前后端仅支持比例分成" description="“差价归代理（平台固定进货价）”需要配套后端版本；后端升级发布后此处会出现佣金方式选择器。" />}
-        {(draft.commission_mode || 'rate') === 'rate' ? <>
-          <Input label="分成比例 %（填 35 表示 35%）" type="number" min="0" max="100" step="0.01" className="max-w-sm" value={String(Number((Number(draft.commission_rate || 0) * 100).toFixed(4)))} isReadOnly={distributor || !canFinancial} onValueChange={(value) => patch({ commission_rate: String(Number(value) / 100) })} description="分成比例 35% 即每单实付金额的 35%：按 35 保存为 0.35。比例随卖价等比分成，代理卖价越高双方收入同比越高。" />
-          <Alert color="primary" title="比例分成怎么算" description="例：主站价 ¥100、比例 50%，代理定价 ¥160 → 代理佣金 ¥80，平台净得 ¥80。若代理提价到 ¥200 → 佣金 ¥100，平台 ¥100。想让平台恰好净得固定成本（如 ¥50），比例 = 1 − 成本÷代理定价（50÷160 → 68.75%），但代理改价后平台净额会跟着变。" />
-        </> : <>
-          <Alert color="primary" title="差价归代理怎么算" description="平台每单固定留存 = “套餐与价格”页该套餐的“平台固定收入（进货价）”× 份数；代理佣金 = 实付金额 − 邀请奖励现金成本 − 平台固定收入，下限为 0。代理无论卖多少钱平台只收固定数，超出部分全部归代理，分成比例输入框在此方式下不生效。例：进货价设 ¥50、代理定价 ¥160 → 代理佣金 ¥110，平台只收 ¥50；代理提价到 ¥200 → 佣金 ¥150，平台仍 ¥50。实付不足覆盖进货价时订单直接拒绝。" />
-          <Alert color="warning" title="别忘了设置每个套餐的进货价" description="差价方式下请到“套餐与价格”页为每个已授权套餐填写“平台固定收入（进货价）”，默认为 0 表示平台不保底、全部实付都计为代理佣金。建议同时设置最低/最高售价边界，控制代理定价范围。" />
+      {distributor || site.kind !== 'agent' ? [] : [<Tab key="commission" title="分账规则"><Card shadow="none"><CardBody className="gap-5 p-5">
+        {draft.sales_mode === 'cdk' ? <Alert title="纯 CDK 兑换不参与在线分账" description="如需在线销售，请先在基础与品牌中调整销售方式。" /> : legacy ?
+          <Alert color="warning" title="旧站点仍按原规则结算" description="请先完成分账迁移，再调整财务规则。" /> : <>
+          <Switch isSelected={draft.commission_enabled} isDisabled={!canFinancial} onValueChange={enabled => patch({ commission_enabled: enabled,
+            ...(enabled && site.rule_version !== 2 && !Number(draft.commission_rate) ? { commission_rate: '0.35' } : {}) })}>在线销售分账</Switch>
+          {draft.commission_enabled && <>
+            <SpreadFields rule={rule} onChange={patch} readOnly={!canFinancial} />
+            <TrialPrice rule={rule} />
+            <p className="text-sm text-default-500">仅影响新订单。低于新下限的售价会自动上调；价格限制冲突时暂停新售。发布前可核对受影响的套餐。</p>
+          </>}
         </>}
-        <Switch isSelected={draft.allow_reward_stacking} isDisabled={distributor || !canFinancial} onValueChange={(allow_reward_stacking) => patch({ allow_reward_stacking })}>明确允许邀请奖励与代理佣金叠加</Switch>
-        <Alert color="warning" title="只影响新建订单" description="分账方式和费率写入订单后固定，历史订单不重新计价。CDK 兑换不产生在线销售收益；采购余额与在线销售收益分别管理。" />
       </CardBody></Card></Tab>]}
     </Tabs>
     <Modal isOpen={confirm} onClose={() => !busy && setConfirm(false)} isDismissable={!busy}>

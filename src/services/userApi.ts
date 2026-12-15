@@ -428,6 +428,7 @@ export interface CreateOrderOptions {
     promotion_code?: string;
     replace_checkout_id?: string;
     use_cashback_credit?: boolean;
+    expected_price?: string;
 }
 
 export interface PromotionOrderSnapshot {

@@ -71,7 +71,8 @@ export default function SitesManagePage() {
     setBusy(true);
     try {
       const next = siteData(await siteApi.updateSite({ id: detail.id, revision: detail.revision, ...changes }));
-      setDetail(next); showToast('站点配置已发布', 'success'); await load(); return true;
+      setDetail(next); setPackages([]); showToast('站点配置已发布', 'success');
+      await Promise.all([open(next.id), load()]); return true;
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : '发布失败'; setError(message); showToast(message, 'error');
       return false;
@@ -95,7 +96,7 @@ export default function SitesManagePage() {
         branding: preset === 'branded_online' ? 'branded' : 'white_label',
         sales_mode: preset === 'white_cdk' ? 'cdk' : preset === 'white_hybrid' ? 'hybrid' : 'online',
         notice_mode: 'custom', notice: '', features: { register: true },
-        feature_limits: {}, permissions: {}, commission_enabled: false, commission_rate: '0', allow_reward_stacking: false,
+        feature_limits: {}, permissions: {}, commission_enabled: false, commission_mode: 'spread', rule_version: 2, commission_rate: '0.35', min_profit_amount: '1.00', premium_fee_rate: '0.15', allow_reward_stacking: false,
       }));
       setCreateOpen(false); setName(''); setOwner(null); setKind('generic_white'); setRemarks(''); setDomains(''); await load(); await open(next.id); showToast('站点已创建，请授权套餐和代理编辑权限', 'success');
     } catch (caught) { showToast(caught instanceof Error ? caught.message : '创建失败', 'error'); }

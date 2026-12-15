@@ -7,7 +7,12 @@ export default function DistributorGuidePage() {
     <Alert color="default" title="账号与用户" description="代理账号只能管理自己的站点、已授权商品和直属二级代理。用户权益属于平台账号，不会因为站点切换、停售或域名审批而消失。" />
     <div className="grid gap-4 lg:grid-cols-2">
       <Card shadow="none" className="border border-default-200"><CardBody className="gap-2"><h2 className="font-semibold">站点品牌与域名</h2><p className="text-sm text-default-600">可编辑的品牌、公告和功能以管理员授予的权限为准。域名别名先保存为草稿并交管理员审批；审批前，原已发布域名持续对外可用。DNS、证书和网关配置不在此后台完成。</p></CardBody></Card>
-      <Card shadow="none" className="border border-default-200"><CardBody className="gap-2"><h2 className="font-semibold">商品与售价</h2><p className="text-sm text-default-600">只显示管理员授权给本站的商品。在线售价必须在管理员设定的范围内；发布只影响之后的新订单。卡密进货价由当前授权和折扣决定，生成时从采购余额扣除。代理生成的卡密只能在归属相同代理的正式代理站点兑换，不能在自营或通用白牌站点兑换。</p></CardBody></Card>
+      <Card shadow="none" className="border border-default-200"><CardBody className="gap-2">
+        <h2 className="font-semibold">商品与售价</h2>
+        <p className="text-sm text-default-600">在「商品与售价」查看已授权商品的参考价、最低可售价和每单预计收益。跟随参考价会随参考价变化，固定售价由你输入。批量调价可预览售价与收益，再选择仅应用有效项，或按边界调整后全部应用。发布只影响之后的新订单。</p>
+        <p className="text-sm text-default-600">开启在线收益的站点会展示「我的收益规则」。高于参考价的部分会收取溢价服务费。调价通知会显示受影响的售价和预计收益，标记已读后仍可查阅。</p>
+        <p className="text-sm text-default-600">卡密进货价由当前授权和折扣决定，生成时从采购余额扣除。代理生成的卡密只能在归属相同代理的正式代理站点兑换。</p>
+      </CardBody></Card>
       <Card shadow="none" className="border border-default-200"><CardBody className="gap-2"><h2 className="font-semibold">二级代理</h2><p className="text-sm text-default-600">仅开启“可创建二级代理”的一级代理可新增和停用直属账号，并审批其站点申请。二级代理的可经营范围由上级和管理员共同控制。</p></CardBody></Card>
     </div>
     <Alert color="warning" title="不在代理后台处理的事项" description="客服、用户退款、结算周期和用户权益变更由平台流程处理。代理后台不会提供这些操作入口。" />

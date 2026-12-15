@@ -1,8 +1,9 @@
 import axios from 'axios';
+import type { SpreadQuote } from '../types/site';
 
 export interface Customer { id:number; username?:string; email?:string; tel?:string; status:number; membership_type:string; registration_site_id?:number; site_name?:string; created_at?:string; orders_count:number; paid_total?:string; paid_count?:number; redeemed_count?:number; last_paid_at?:string; packages:Array<{id:number;package_name?:string;status:string;way:string;created_at?:string;expires_at?:string|null}> }
 export interface CustomerResult { items:Customer[]; summary:{customers:number;active:number;today?:number;paid_customers?:number;redeemed_customers?:number}; total:number }
-export interface SellerOrder { id:number; order_id:string; user_id?:number|null; username?:string; package_name?:string; status:string; amount:string; payment_method?:string; kind:'cash'|'cdk'; cdk_id?:number; site_id?:number; site_name?:string; created_at?:string; paid_at?:string }
+export interface SellerOrder { id:number; order_id:string; user_id?:number|null; username?:string; package_name?:string; status:string; amount:string; payment_method?:string; kind:'cash'|'cdk'; cdk_id?:number; site_id?:number; site_name?:string; created_at?:string; paid_at?:string; income?:string; quote?:SpreadQuote|null; sub_income?:string|null }
 export interface OrderResult { items:SellerOrder[]; summary:{orders:number;cash:number;cdk:number;cash_amount?:string}; total:number }
 
 const api = axios.create({baseURL:'/star/distributor',headers:{'Content-Type':'application/json'},timeout:30000});

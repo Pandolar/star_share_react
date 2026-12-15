@@ -212,6 +212,8 @@ export interface UpdatePackageRequest {
     introduce?: string;
     status?: 0 | 1;
     remarks?: string;
+    preview_only?: boolean;
+    impact_token?: string;
 }
 
 export interface PackageQueryParams extends CommonQueryParams {

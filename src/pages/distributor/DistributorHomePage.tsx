@@ -8,7 +8,7 @@ import type { DistributorInfo } from '../../services/distributorApi';
 import walletApi, { WalletSummary } from '../../services/walletApi';
 import { showToast } from '../../components/Toast';
 import { distributorCustomerApi } from '../../services/distributorCustomerApi';
-import type { DistributorOverview, DistributorTodo } from '../../types/site';
+import type { DistributorOverview, DistributorTodo, PriceNotice } from '../../types/site';
 
 const statusLabels: Record<string, { label: string; color: 'success' | 'warning' | 'default' }> = {
     active: { label: '生效', color: 'success' },
@@ -41,15 +41,21 @@ const DistributorHomePage: React.FC = () => {
     const url = info?.primary_domain ? `https://${info.primary_domain}` : '';
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [unreadNotices, setUnreadNotices] = useState<PriceNotice[]>([]);
+    const [noticeError, setNoticeError] = useState('');
 
     const load = useCallback(async () => {
         setLoading(true); setError('');
+        setNoticeError('');
+        const notices = siteApi.getPriceNotices().then((response) => {
+            setUnreadNotices(siteData(response).filter((notice) => !notice.read));
+        }).catch((caught) => setNoticeError(caught instanceof Error ? caught.message : '调价通知加载失败'));
         try {
             const [overview, customers, orders, funds] = await Promise.all([siteApi.getDistributorOverview(), distributorCustomerApi.list({page_size:1}), distributorCustomerApi.orders({page_size:1}), walletApi.wallet()]);
             setWallet(siteData(funds));
             setData(siteData(overview)); setCustomerSummary(customers.summary); setOrderSummary(orders.summary);
         } catch (caught) { setError(caught instanceof Error ? caught.message : '首页数据加载失败'); }
-        finally { setLoading(false); }
+        finally { await notices; setLoading(false); }
     }, []);
     useEffect(() => { void load(); }, [load]);
 
@@ -63,6 +69,18 @@ const DistributorHomePage: React.FC = () => {
             <Button variant="flat" startContent={<RefreshCw size={16} />} isLoading={loading} onPress={() => void load()}>刷新</Button>
         </header>
         {error && <Alert color="danger" title="数据未加载" description={error} endContent={<Button size="sm" variant="flat" onPress={() => void load()}>重试</Button>} />}
+        {noticeError && <Alert color="warning" title="调价通知未加载" description={noticeError} />}
+        {unreadNotices.length > 0 && <Card shadow="none" className="border border-warning-200 bg-warning-50/40">
+            <CardBody className="gap-2 p-5">
+                <h2 className="flex items-center gap-2 font-semibold"><AlertTriangle size={18} className="text-warning-600" />未读调价通知（{unreadNotices.length}）</h2>
+                <ul className="divide-y divide-warning-100">
+                    {unreadNotices.map((notice) => <li key={notice.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                        <span>{notice.site_name} · {notice.changes.length} 项变更</span>
+                        <Button size="sm" variant="light" color="warning" endContent={<ArrowRight size={14} />} onPress={() => navigate(`/distributor/products?site=${notice.site_id}&notice=${notice.id}`)}>查看通知</Button>
+                    </li>)}
+                </ul>
+            </CardBody>
+        </Card>}
         {loading && !data ? <Spinner label="正在加载…" /> : data && <>
             <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {online && <Stat label="本月收益" value={`¥${data.month_net}`} hint="在线支付成功后入账" tone="primary" />}

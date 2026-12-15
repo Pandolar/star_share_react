@@ -2,7 +2,20 @@ export type SiteStatus = 'active' | 'paused' | 'pending_approval';
 export type SiteBranding = 'white_label' | 'branded';
 export type SiteSalesMode = 'cdk' | 'online' | 'hybrid';
 export type SiteEditPermission = 'edit_branding' | 'edit_notice' | 'edit_features' | 'edit_prices' | 'edit_packages' | 'edit_domains';
-export type SiteCommissionMode = 'rate' | 'margin';
+export type SiteCommissionMode = 'rate' | 'margin' | 'spread';
+export interface SpreadQuote {
+  main_price: string; price: string; rate: string; min_profit_amount: string; premium_fee_rate: string;
+  floor: string; min_price: string; max_price: string | null; premium_amount: string; premium_fee: string;
+  commission: string; platform: string; out_of_range: boolean; conflict: boolean;
+}
+export interface PriceImpact {
+  site_id: number; site_name: string; package_id: number; name: string;
+  old_price: string; new_price: string; old_profit: string; new_profit: string; reason: string;
+}
+export interface PriceNotice {
+  id: number; site_id: number; site_name: string; created_at: string; read: boolean; changes: PriceImpact[];
+}
+export interface ImpactPreview { impacts: PriceImpact[]; impact_token: string; }
 export interface SiteDomainRule { hostname: string; include_subdomains: boolean; }
 export interface DomainReviewPayload {
   site_id: number;
@@ -44,6 +57,9 @@ export interface DistributorSite {
   commission_enabled: boolean;
   commission_mode: SiteCommissionMode;
   commission_rate: string;
+  rule_version?: number;
+  min_profit_amount?: string;
+  premium_fee_rate?: string;
   allow_reward_stacking: boolean;
   remarks?: string;
   revision: number;
@@ -64,6 +80,9 @@ export interface SitePackage {
   min_price: string;
   max_price: string | null;
   min_net_amount: string;
+  quote?: SpreadQuote | null;
+  extra_min_price?: string;
+  commission_rate_override?: string | null;
   available: boolean;
   unavailable_reason?: string | null;
   earning?: PackageEarning | null;
@@ -83,7 +102,8 @@ export interface PackageEarning {
   package_id: number;
   price: string;
   main_price: string;
-  mode: 'rate' | 'margin' | 'none';
+  mode: SiteCommissionMode | 'none';
+  quote?: SpreadQuote | null;
   rate: string;
   floor: string;
   min_price: string;
@@ -124,7 +144,7 @@ export interface DistributorOverview {
   sites: DistributorOverviewSite[];
   todos: DistributorTodo[];
 }
-export type SitePackagePatch = Pick<SitePackage, 'package_id'> & Partial<Pick<SitePackage, 'allowed' | 'enabled' | 'custom_price' | 'min_price' | 'max_price' | 'min_net_amount'>>;
+export type SitePackagePatch = Pick<SitePackage, 'package_id'> & Partial<Pick<SitePackage, 'allowed' | 'enabled' | 'custom_price' | 'min_price' | 'max_price' | 'min_net_amount' | 'commission_rate_override'>>;
 export interface SitePackagesPayload { site_revision: number; items: SitePackage[]; }
 export interface SiteAuditLog {
   id: number;
@@ -164,6 +184,7 @@ export interface SiteOrder {
   created_at: string;
   paid_at: string | null;
   commission_mode: SiteCommissionMode | null;
+  quote?: SpreadQuote | null;
   commission_rate: string | null;
   commission_amount: string;
   commission_base_amount: string;

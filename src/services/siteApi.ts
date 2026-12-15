@@ -2,10 +2,12 @@ import axios from 'axios';
 import type { AxiosInstance } from 'axios';
 import { storage } from '../config';
 import type { CommissionLedger, CommissionSummary, CommissionTransferAvailability, CommissionTransferResult, DistributorOption, DistributorOverview, PackageEarning, DistributorSite, DistributorSiteStats, PageQuery, SiteAuditLog, SiteOrder, SitePackagePatch, SitePackagesPayload, DomainReviewPayload } from '../types/site';
+import type { ImpactPreview, PriceNotice, SpreadQuote } from '../types/site';
+import { confirmPriceImpact } from '../utils/confirmPriceImpact';
 
 export interface SiteApiResponse<T> { code: number; msg?: string; data?: T; total?: number; }
 export function siteData<T>(response: SiteApiResponse<T>): T { if (response.code !== 20000 || response.data === undefined) throw new Error(response.msg || '操作失败'); return response.data; }
-const adminWritable = ['name', 'kind', 'status', 'distributor_id', 'branding', 'sales_mode', 'logo_url', 'customer_service_url', 'notice_mode', 'notice', 'remarks', 'features', 'feature_limits', 'permissions', 'commission_enabled', 'commission_mode', 'commission_rate', 'allow_reward_stacking', 'domains', 'domain_rules'];
+const adminWritable = ['name', 'kind', 'status', 'distributor_id', 'branding', 'sales_mode', 'logo_url', 'customer_service_url', 'notice_mode', 'notice', 'remarks', 'features', 'feature_limits', 'permissions', 'commission_enabled', 'commission_rate', 'min_profit_amount', 'premium_fee_rate', 'allow_reward_stacking', 'domains', 'domain_rules'];
 const adminUpdateWritable = adminWritable.filter((field) => field !== 'kind');
 const distributorWritable = ['name', 'branding', 'logo_url', 'customer_service_url', 'notice_mode', 'notice', 'features', 'domain_rules'];
 const pickFields = (source: Partial<DistributorSite>, fields: string[]) => Object.fromEntries(Object.entries(source).filter(([key, value]) => fields.includes(key) && value !== undefined));
@@ -16,14 +18,24 @@ class SiteApiService {
   private async post<T>(client: AxiosInstance, url: string, data: object): Promise<SiteApiResponse<T>> { return (await client.post<SiteApiResponse<T>>(url, data)).data; }
   private async put<T>(client: AxiosInstance, url: string, data: object): Promise<SiteApiResponse<T>> { return (await client.put<SiteApiResponse<T>>(url, data)).data; }
   private async delete<T>(client: AxiosInstance, url: string): Promise<SiteApiResponse<T>> { return (await client.delete<SiteApiResponse<T>>(url)).data; }
+  private async confirmedUpdate<T>(url: string, data: object): Promise<SiteApiResponse<T>> {
+    const impact = siteData(await this.put<ImpactPreview>(this.admin, url, { ...data, preview_only: true }));
+    if (!await confirmPriceImpact(impact)) throw new Error('已取消修改');
+    return this.put<T>(this.admin, url, { ...data, impact_token: impact.impact_token });
+  }
+  quote(data: {main_price: string; price: string; rate: string; min_profit_amount: string; premium_fee_rate: string; extra_min_price?: string; max_price?: string | null}) {
+    return this.post<SpreadQuote>(this.admin, '/star/price_preview', data);
+  }
+  getPriceNotices(site_id?: number) { return this.get<PriceNotice[]>(this.distributor, '/my/price-notices', { site_id }); }
+  ackPriceNotice(id: number) { return this.post<{ id: number }>(this.distributor, '/my/price-notices', { id }); }
   listSites(params?: PageQuery) { return this.get<DistributorSite[]>(this.admin, '/star/sites', params); }
   listDistributorOptions() { return this.get<DistributorOption[]>(this.admin, '/star/sites', { distributor_options: true }); }
   getSite(id: number) { return this.get<DistributorSite>(this.admin, `/star/sites/${id}`); }
   createSite(data: Partial<DistributorSite>) { return this.post<DistributorSite>(this.admin, '/star/sites', pickFields(data, adminWritable)); }
-  updateSite(data: Partial<DistributorSite> & Pick<DistributorSite, 'id' | 'revision'>) { return this.put<DistributorSite>(this.admin, '/star/sites', { id: data.id, revision: data.revision, ...pickFields(data, adminUpdateWritable) }); }
+  updateSite(data: Partial<DistributorSite> & Pick<DistributorSite, 'id' | 'revision'>) { return this.confirmedUpdate<DistributorSite>('/star/sites', { id: data.id, revision: data.revision, ...pickFields(data, adminUpdateWritable) }); }
   deleteSite(id: number) { return this.delete<{ id: number }>(this.admin, `/star/sites/${id}`); }
   getSitePackages(site_id: number) { return this.get<SitePackagesPayload>(this.admin, `/star/sites/${site_id}/packages`); }
-  updateSitePackages(site_id: number, revision: number, items: SitePackagePatch[]) { return this.put<SitePackagesPayload>(this.admin, `/star/sites/${site_id}/packages`, { revision, items }); }
+  updateSitePackages(site_id: number, revision: number, items: SitePackagePatch[]) { return this.confirmedUpdate<SitePackagesPayload>(`/star/sites/${site_id}/packages`, { revision, items }); }
   getSiteAudit(site_id: number, params?: PageQuery) { return this.get<SiteAuditLog[]>(this.admin, `/star/sites/${site_id}/audit`, params); }
   listDistributorSites(params?: PageQuery) { return this.get<DistributorSite[]>(this.distributor, '/my/sites', params); }
   getDistributorSite(id: number) { return this.get<DistributorSite>(this.distributor, `/my/sites/${id}`); }

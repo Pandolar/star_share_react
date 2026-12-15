@@ -53,6 +53,8 @@ import { showToast } from '../../components/Toast';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import SiteEditor from '../../components/site/SiteEditor';
 import AdminPricingTable from '../../components/site/AdminPricingTable';
+import { AdminQuote, SpreadFields, validRule } from '../../components/site/AdminSpread';
+import { percent } from '../../components/site/distributorPricing';
 import distributorLifecycleApi, { LifecycleRisk } from '../../services/distributorLifecycleApi';
 
 type PermissionKey = 'can_login' | 'can_generate_cdk' | 'can_withdraw' | 'can_create_sub_distributor';
@@ -194,7 +196,7 @@ const DistributorsManagePage: React.FC = () => {
     const [step, setStep] = useState(1);
     const [domain, setDomain] = useState('');
     const [selectedProducts, setSelectedProducts] = useState<string[]>([]);
-    const [commissionPercent, setCommissionPercent] = useState(35);
+    const [rule, setRule] = useState({ commission_rate: '0.35', min_profit_amount: '1.00', premium_fee_rate: '0.15' });
     const deleteModal = useDisclosure();
     const statusModal = useDisclosure();
     const [statusTarget, setStatusTarget] = useState<Distributor | null>(null);
@@ -333,7 +335,8 @@ const DistributorsManagePage: React.FC = () => {
 
     const openCreateModal = () => {
         resetForm();
-        setStep(1); setDomain(''); setSelectedProducts([]); setCommissionPercent(35);
+        setStep(1); setDomain(''); setSelectedProducts([]);
+        setRule({ commission_rate: '0.35', min_profit_amount: '1.00', premium_fee_rate: '0.15' });
         void adminApiService.getPackages({ current_page: 1, page_size: 1000, status: 1 }).then(response => {
             if (response.code !== 20000) throw new Error(response.msg);
             setPackageOptions((response.data || []).filter((item: PackageOption) => Number(item.price) > 0));
@@ -353,7 +356,7 @@ const DistributorsManagePage: React.FC = () => {
             await distributorLifecycleApi.create({ username: formData.username.trim(), password: formData.password,
                 display_name: formData.displayName.trim() || formData.username.trim(), sales_mode: formData.salesMode,
                 level: formData.level, default_cdk_expire_days: formData.defaultCdkExpireDays, expires_at: formData.expiresAt || null,
-                package_ids: selectedProducts.map(Number), commission_rate: commissionPercent / 100, domain: domain.trim(),
+                package_ids: selectedProducts.map(Number), ...(formData.salesMode !== 'cdk' ? rule : {}), domain: domain.trim(),
                 remarks: formData.remarks.trim(), can_login: formData.can_login, can_generate_cdk: formData.can_generate_cdk,
                 can_withdraw: formData.can_withdraw, can_create_sub_distributor: formData.can_create_sub_distributor });
             createModal.onClose(); resetForm(); showToast('分销商及注册站草稿已创建', 'success'); await fetchDistributors();
@@ -524,6 +527,8 @@ const DistributorsManagePage: React.FC = () => {
         try {
             const next = siteData(await siteApi.updateSite({ id: businessSite.id, revision: businessSite.revision, ...changes }));
             setBusinessSite(next);
+            setBusinessPackages([]);
+            await loadBusinessPackages(next.id);
             showToast('站点配置已发布', 'success');
             return true;
         } catch (error: any) {
@@ -1683,20 +1688,24 @@ const DistributorsManagePage: React.FC = () => {
                                         onSelectionChange={keys => setSelectedProducts(keys === 'all' ? packageOptions.map(p => String(p.id)) : Array.from(keys, String))}>
                                         {packageOptions.map(item => <SelectItem key={String(item.id)}>{item.package_name} · ¥{item.price}</SelectItem>)}
                                     </Select>
-                                    {formData.salesMode !== 'cdk' && <NumberInput label="在线收益比例（%）" minValue={0.01} maxValue={100} value={commissionPercent} onValueChange={setCommissionPercent} />}
-                                    <p className="text-sm text-default-500">进货价继承 L{formData.level} 合作政策。在线商品默认按标准价出售，可在站点管理调整定价方式。</p>
-                                    {packageOptions.filter(p => selectedProducts.includes(String(p.id))).map(p => <p key={p.id}>{p.package_name} · ¥{p.price} {formData.salesMode !== 'cdk' && `· 每单预计收益 ¥${(Number(p.price) * commissionPercent / 100).toFixed(2)}`}</p>)}
+                                    {formData.salesMode !== 'cdk' && <SpreadFields rule={rule} onChange={patch => setRule(current => ({ ...current, ...patch }))} />}
+                                    {packageOptions.filter(p => selectedProducts.includes(String(p.id))).map(p => (
+                                        <div key={p.id} className="rounded-lg border border-default-200 p-3">
+                                            <p>{p.package_name} · 参考价 ¥{p.price}</p>
+                                            {formData.salesMode !== 'cdk' && validRule(rule) && <AdminQuote main_price={String(p.price)} price={String(p.price)} rate={rule.commission_rate} min_profit_amount={rule.min_profit_amount} premium_fee_rate={rule.premium_fee_rate} />}
+                                        </div>
+                                    ))}
                                 </>}
                                 {step === 3 && <>
                                     <Input label="站点域名（可稍后绑定）" value={domain} onValueChange={setDomain} placeholder="shop.example.com" />
-                                    <p>{formData.displayName || formData.username} · 已选 {selectedProducts.length} 个套餐 · {formData.salesMode === 'cdk' ? '卡密销售' : `在线收益 ${commissionPercent}%`}</p>
+                                    <p>{formData.displayName || formData.username} · 已选 {selectedProducts.length} 个套餐 · {formData.salesMode === 'cdk' ? '卡密销售' : `基础分成 ${percent(rule.commission_rate)} · 最低收益 ¥${rule.min_profit_amount} · 超额服务费率 ${percent(rule.premium_fee_rate)}`}</p>
                                     <p className="text-sm text-default-500">创建后站点为待开通，仅默认允许注册。请核实域名与价格后在站点管理正式营业。</p>
                                 </>}
                             </ModalBody>
                             <ModalFooter>
                                 <Button variant="light" onPress={() => step === 1 ? onClose() : setStep(step - 1)}>{step === 1 ? '取消' : '上一步'}</Button>
                                 {step === 3 ? <Button color="primary" isLoading={formSubmitting} onPress={handleLifecycleCreate}>确认创建</Button> :
-                                    <Button color="primary" isDisabled={step === 2 && (!selectedProducts.length || (formData.salesMode !== 'cdk' && !(commissionPercent > 0 && commissionPercent <= 100)))} onPress={() => { if (step !== 1 || validateForm(true)) setStep(step + 1); }}>下一步</Button>}
+                                    <Button color="primary" isDisabled={step === 2 && (!selectedProducts.length || (formData.salesMode !== 'cdk' && (!validRule(rule) || Number(rule.commission_rate) <= 0)))} onPress={() => { if (step !== 1 || validateForm(true)) setStep(step + 1); }}>下一步</Button>}
                             </ModalFooter>
                         </>
                     )}

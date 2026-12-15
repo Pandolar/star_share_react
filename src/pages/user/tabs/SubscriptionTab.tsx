@@ -251,6 +251,7 @@ export const SubscriptionTab: React.FC<{ onPaymentOpenChange?: (open: boolean) =
       const response = await orderUserApi.createOrder(pkg.id, {
         ...(isMobileDevice ? { device: 'mobile' as const } : {}),
         payment_method: firstPaymentMethod,
+        expected_price: pkg.price === null ? undefined : pkg.price.toFixed(2),
       });
       if (response.code === 20000) {
         const responseMethod = response.data.pay_type as PaymentMethod;

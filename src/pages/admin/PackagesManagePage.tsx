@@ -50,6 +50,7 @@ import dayjs from 'dayjs';
 import adminApiService from '../../services/adminApi';
 import { Package as PackageType, CreatePackageRequest, UpdatePackageRequest, PackageQueryParams } from '../../types/admin';
 import { showToast } from '../../components/Toast';
+import { confirmPriceImpact } from '../../utils/confirmPriceImpact';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 
 /**
@@ -207,7 +208,6 @@ const PackagesManagePage: React.FC = () => {
         }
     };
 
-    // 处理编辑套餐
     const handleEdit = async () => {
         try {
             if (!selectedPackage) return;
@@ -216,8 +216,18 @@ const PackagesManagePage: React.FC = () => {
                 id: selectedPackage.id,
                 ...formData
             } as UpdatePackageRequest;
-
-            const response = await adminApiService.updatePackage(updateData);
+            let impactToken: string | undefined;
+            if (updateData.price !== undefined && Number(updateData.price) !== Number(selectedPackage.price)) {
+                const preview = await adminApiService.updatePackage({ ...updateData, preview_only: true });
+                const previewData = preview.data;
+                if (preview.code !== 20000 || typeof previewData?.impact_token !== 'string') {
+                    showToast(preview.msg || '未获取到调价预览，请刷新后重试', 'error');
+                    return;
+                }
+                if (!(await confirmPriceImpact(previewData))) return;
+                impactToken = previewData.impact_token;
+            }
+            const response = await adminApiService.updatePackage({ ...updateData, ...(impactToken ? { impact_token: impactToken } : {}) });
             if (response.code === 20000) {
                 showToast('更新套餐成功', 'success');
                 onEditClose();
