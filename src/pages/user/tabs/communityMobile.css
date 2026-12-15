@@ -25,7 +25,6 @@
 .mobile-center .community-touch,
 .mobile-center .team-row button,
 .mobile-center .team-overview-actions button,
-.mobile-center .team-empty button,
 .mobile-center .invite-pager button,
 .mobile-center .invite-cashback-body button,
 .mobile-center .feedback-panel button {
@@ -48,14 +47,6 @@
 .mobile-center .team-payment-notice {
   flex: 1 0 100%;
   min-width: 0;
-}
-
-.mobile-center .team-guide {
-  box-shadow: none;
-}
-
-.mobile-center .team-empty {
-  padding: 24px 14px;
 }
 
 .mobile-center .team-name {

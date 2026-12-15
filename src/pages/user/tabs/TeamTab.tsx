@@ -1,4 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { getCookie } from '../../../utils/cookies';
+import TeamQuestions from './team/TeamQuestions';
 import {
   Alert,
   Button,
@@ -21,15 +24,12 @@ import {
 import {
   CalendarDays,
   Check,
-  ChevronDown,
   CircleDollarSign,
   Clock3,
   Crown,
-  Info,
   MailPlus,
   RefreshCw,
   Settings2,
-  ShieldCheck,
   UserMinus,
   UsersRound,
   X,
@@ -56,6 +56,16 @@ const formatDate = (value?: string | null) => value
 
 const memberName = (member: TeamMember) => member.username || member.email || `用户 #${member.user_id}`;
 const formatDiscount = (rate: number) => `${Number((rate * 10).toFixed(2))} 折`;
+
+// 与订单一致：整单打折后按分取整，恰好半分时取偶数。
+function teamQuote(plan: TeamPlan, seats: number) {
+  const original = Math.round(Number(plan.unit_price) * 100) * seats;
+  const product = original * Math.round(plan.discount_rate * 10000);
+  const cents = Math.floor(product / 10000);
+  const rest = product % 10000;
+  const total = cents + Number(rest > 5000 || (rest === 5000 && cents % 2 === 1));
+  return { total: (total / 100).toFixed(2), saved: (original - total) / 100 };
+}
 
 const TEAM_STATUS: Record<string, { label: string; color: 'success' | 'warning' | 'danger' | 'default' }> = {
   active: { label: '生效中', color: 'success' },
@@ -127,7 +137,7 @@ export const TeamTab: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
-  const [guideOpen, setGuideOpen] = useState(false);
+  const navigate = useNavigate();
   const [teamName, setTeamName] = useState('');
   const [email, setEmail] = useState('');
   const [inviting, setInviting] = useState(false);
@@ -150,7 +160,7 @@ export const TeamTab: React.FC = () => {
   const [exiting, setExiting] = useState(false);
   const [agreementAccepted, setAgreementAccepted] = useState(true);
   const { isRequired: isAgreementRequired } = useUserAgreementRequirement();
-  const { payment_methods: paymentMethods } = useWhiteLabel();
+  const { payment_methods: paymentMethods, isAgentStorefront } = useWhiteLabel();
   const isMobileDevice = useIsMobile();
 
   const loadOverview = useCallback(async (background = false): Promise<TeamOverview | null> => {
@@ -207,9 +217,7 @@ export const TeamTab: React.FC = () => {
     () => plans.find((plan) => String(plan.package_id) === planId) || null,
     [planId, plans],
   );
-  const estimatedTotal = selectedPlan
-    ? Number(selectedPlan.unit_price) * seats * selectedPlan.discount_rate
-    : 0;
+  const quote = selectedPlan ? teamQuote(selectedPlan, seats) : null;
   // 调整订阅时新席位不得低于当前已占用及预留席位，与后端校验一致。
   const isExpansion = orderAction === 'expand';
   const isChangeNoop = orderAction === 'change' && team !== null
@@ -493,48 +501,14 @@ export const TeamTab: React.FC = () => {
   const pendingCheckout = overview?.pending_checkout;
   const isOwnerDisband = Boolean(team?.is_owner);
 
-  const guide = (
-      <Card className="team-guide border border-primary-100 bg-primary-50/40 shadow-sm">
-        <CardBody className="p-4 sm:p-5">
-          <button
-            type="button"
-            onClick={() => setGuideOpen((current) => !current)}
-            className="community-touch flex w-full items-center justify-between gap-4 text-left"
-            aria-expanded={guideOpen}
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-100 text-primary">
-                <Info className="h-4 w-4" />
-              </div>
-              <div>
-                <p className="font-semibold">团队使用说明</p>
-                <p className="text-sm text-default-500">创建、席位、邀请与续费规则</p>
-              </div>
-            </div>
-            <ChevronDown className={`h-4 w-4 shrink-0 text-default-500 transition-transform ${guideOpen ? 'rotate-180' : ''}`} />
-          </button>
-          {guideOpen && (
-            <div className="mt-4 grid gap-3 border-t border-primary-100 pt-4 text-sm md:grid-cols-2">
-              <p className="rounded-lg bg-white/70 p-3 leading-6 text-default-700 md:col-span-2">
-                团队模式适用于科研团队、班级、企业组织及其他集中管理场景。一次采购多席位，一键邀请成员使用，被邀请人无需另行下单购买。
-              </p>
-              <div className="flex gap-3"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" /><p><strong>独立权益：</strong>团队套餐与个人套餐分开，成员使用团队统一权益。</p></div>
-              <div className="flex gap-3"><UsersRound className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><p><strong>席位计算：</strong>所有者、正式成员和未过期邀请都会占用席位。</p></div>
-              <div className="flex gap-3"><MailPlus className="mt-0.5 h-4 w-4 shrink-0 text-secondary" /><p><strong>邀请成员：</strong>只能邀请已注册账户；同一用户同时只能属于一个团队。</p></div>
-              <div className="flex gap-3"><Settings2 className="mt-0.5 h-4 w-4 shrink-0 text-warning" /><p><strong>调整席位：</strong>新席位数不能低于当前成员和待处理邀请的总数。</p></div>
-              <div className="flex gap-3"><CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-danger" /><p><strong>套餐变更：</strong>升级付款后立即生效；降级在当前周期结束后生效。</p></div>
-              <div className="flex gap-3"><Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-default-600" /><p><strong>付款时限：</strong>每个支付订单 5 分钟有效；关闭或刷新页面后可继续支付。</p></div>
-            </div>
-          )}
-        </CardBody>
-      </Card>
-  );
+  const suspended = activeMembers.some(member => String(member.user_id) === getCookie('xuserid') && member.status === 'suspended');
+  const exampleSize = plans.length ? Math.max(plans[0].min_seats, Math.min(5, plans[0].max_seats)) : 5;
   const pendingInvitations = (incoming.length > 0 || outgoing.length > 0) && (
         <Card className="community-card">
           <CardBody className="community-card-body team-list-body gap-4 p-5 sm:p-6">
             <div>
               <h2 className="font-semibold">待处理邀请</h2>
-              <p className="mt-1 text-sm text-default-500">接受、拒绝或撤销尚未过期的邀请</p>
+              <p className="mt-1 text-sm text-default-500">{incoming.length ? '接受后使用自己的账号和额度，不用付款。一次只能加入一个团队，接受后其他邀请会失效。' : '每份邀请预留一个名额，撤销或过期后自动释放。'}</p>
             </div>
             <Divider />
             {incoming.map((invitation) => (
@@ -559,7 +533,6 @@ export const TeamTab: React.FC = () => {
               <h1 className="text-2xl font-bold">组织团队</h1>
               {team && <Chip size="sm" color={status.color} variant="flat">{status.label}</Chip>}
             </div>
-            <p className="mt-1 text-sm text-default-500">统一购买团队套餐，按席位管理成员访问权限</p>
           </div>
         </div>
         {isMobileDevice && team && <Chip size="sm" color={status.color} variant="flat">{status.label}</Chip>}
@@ -578,28 +551,35 @@ export const TeamTab: React.FC = () => {
         {!paymentsOpen && <Alert className="team-payment-notice" color="warning" variant="flat" title="在线支付暂未开放" description="当前仍可查看和管理团队、成员及邀请，但不能创建、调整或续费团队订阅。" />}
       </div>
 
-      {!isMobileDevice && guide}
-      {isMobileDevice && !team && pendingInvitations}
+      {!team && pendingInvitations}
 
       {!team ? (
-        <Card className="community-card">
-          <CardBody className="team-empty items-center px-6 py-12 text-center">
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-default-100 text-default-500">
-              <UsersRound className="h-8 w-8" />
+        <>
+        <Card className="community-card border border-primary-100 bg-primary-50/40 shadow-none">
+          <CardBody className="community-card-body gap-4 p-5">
+            <div>
+              <h2 className="text-lg font-semibold">什么是团队套餐？</h2>
+              <p className="mt-1 text-sm leading-6 text-default-600">一人购买和续费，其他人接受邀请就能用，不用再付款。</p>
             </div>
-            <h2 className="mt-5 text-xl font-semibold">尚未创建组织团队</h2>
-            <p className="mt-2 max-w-lg text-sm leading-6 text-default-500">
-              创建后由你担任所有者。购买团队套餐并完成付款后，即可邀请已注册成员加入。
-            </p>
+            <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              {[
+                ['独立账号', '各自登录，不共享密码'], ['独立额度', '每人单独计数，互不占用'],
+                ['聊天独立', '团队页看不到聊天内容'], ['灵活换人', '移除成员后可再邀请'],
+              ].map(([title, text]) => <div key={title}><dt className="font-semibold text-primary-700">{title}</dt><dd className="mt-1 text-sm text-default-600">{text}</dd></div>)}
+            </dl>
+            <p className="rounded-xl bg-content1 p-3 text-sm leading-6">例如，买 {exampleSize} 人套餐，包含你自己，还能邀请 {exampleSize - 1} 人。大家的套餐同一天到期。</p>
+            <p className="text-sm text-default-600">已有个人套餐？请先用完剩余时长，再创建或加入团队。</p>
             {canCreate ? (
-              <Button className="mt-6" color="primary" startContent={<Crown className="h-4 w-4" />} isDisabled={!paymentsOpen} onPress={() => openOrder('initial')}>
-                创建团队
+              <Button className="community-touch self-stretch sm:self-start" color="primary" startContent={<Crown className="h-4 w-4" />} isDisabled={!paymentsOpen} onPress={() => openOrder('initial')}>
+                选人数，查看价格
               </Button>
             ) : (
-              <Chip className="mt-6" variant="flat">当前暂未开放新建团队</Chip>
+              <Chip variant="flat">当前暂未开放新建团队</Chip>
             )}
           </CardBody>
         </Card>
+        <TeamQuestions />
+        </>
       ) : (
         <>
           {team.status === 'pending' && (
@@ -655,7 +635,9 @@ export const TeamTab: React.FC = () => {
                     <h2 className="team-name text-xl font-bold">{team.team_name}</h2>
                     {team.is_owner && <Chip size="sm" variant="flat" color="primary">所有者</Chip>}
                   </div>
-                  <p className="mt-1 text-sm text-default-500">团队编号 #{team.id}</p>
+                  {team.status === 'active' && <p className="mt-1 text-sm text-default-600">{team.is_owner
+                    ? `还可邀请 ${availableSeats} 人 · ${outgoing.length} 人待接受`
+                    : suspended ? '你的团队使用权限已暂停，请联系创建者恢复。' : '你已加入团队，使用次数按自己的账号计算。由创建者统一续费，你不用另付费。'}</p>}
                 </div>
                 <div className="team-overview-actions flex flex-wrap gap-2">
                   {team.is_owner ? (
@@ -681,6 +663,10 @@ export const TeamTab: React.FC = () => {
                       退出团队
                     </Button>
                   ) : null}
+                  {!team.is_owner && team.status === 'active' && !suspended && <>
+                    <Button size="sm" color="primary" onPress={() => navigate('/jumpns')}>{isAgentStorefront ? '进入服务' : '进入聊天'}</Button>
+                    <Button size="sm" variant="flat" onPress={() => navigate(isMobileDevice ? '?tab=usage' : '?tab=profile')}>查看我的额度</Button>
+                  </>}
                 </div>
               </div>
 
@@ -693,9 +679,8 @@ export const TeamTab: React.FC = () => {
                   {team.package_level && <p className="mt-1 text-xs text-default-400">{team.package_level}</p>}
                 </div>
                 <div>
-                  <p className="text-xs text-default-500">席位使用</p>
-                  <p className="mt-1 font-semibold">{occupiedSeats} / {team.seat_count}</p>
-                  <p className="mt-1 text-xs text-default-400">含 {outgoing.length} 个待接受邀请</p>
+                  <p className="text-xs text-default-500">{team.is_owner ? '已用及预留名额' : '团队成员'}</p>
+                  <p className="mt-1 font-semibold">{team.is_owner ? occupiedSeats : activeMembers.length} / {team.seat_count} 人</p>
                 </div>
                 <div>
                   <p className="text-xs text-default-500">有效期至</p>
@@ -714,7 +699,7 @@ export const TeamTab: React.FC = () => {
             </CardBody>
           </Card>
 
-          {isMobileDevice && pendingInvitations}
+          {pendingInvitations}
 
           {(team.status === 'active' || team.status === 'expired') && (
             <>
@@ -723,7 +708,7 @@ export const TeamTab: React.FC = () => {
                   <CardBody className="community-card-body gap-4 p-5 sm:p-6">
                     <div>
                       <h2 className="font-semibold">邀请成员</h2>
-                      <p className="mt-1 text-sm text-default-500">填写已注册用户的邮箱；邀请 7 天内有效并预留一个席位，对方在「组织团队」页接受后即加入</p>
+                      <p className="mt-1 text-sm text-default-500">填写对方的注册邮箱。邀请会保留一个名额，对方需在 7 天内到「组织团队」接受。</p>
                     </div>
                     <div className="team-invite-form flex flex-col gap-2 sm:flex-row">
                       <Input
@@ -770,10 +755,10 @@ export const TeamTab: React.FC = () => {
                     <div>
                       <h2 className="font-semibold">团队成员</h2>
                       <p className="mt-1 text-sm text-default-500">
-                        {activeMembers.length} 名成员{!team.is_owner ? ' · 仅团队所有者可以邀请新成员' : ''}
+                        {activeMembers.length} 名成员{team.is_owner ? ' · 暂停保留名额，移除释放名额' : ' · 仅创建者可以邀请新成员'}
                       </p>
                     </div>
-                    <Chip size="sm" variant="flat">剩余 {availableSeats} 席</Chip>
+                    {team.is_owner && <Chip size="sm" variant="flat">剩余 {availableSeats} 个名额</Chip>}
                   </div>
                   <Divider />
                   {activeMembers.map((member) => (
@@ -812,10 +797,9 @@ export const TeamTab: React.FC = () => {
         </>
       )}
 
-      {!isMobileDevice && pendingInvitations}
-      {isMobileDevice && guide}
+      {team?.is_owner && team.status === 'active' && <TeamQuestions owner />}
 
-      <Modal isOpen={orderModal.isOpen} onClose={orderModal.onClose} size="lg" placement="center">
+      <Modal isOpen={orderModal.isOpen} onClose={orderModal.onClose} size="lg" placement="center" scrollBehavior="inside">
         <ModalContent>
           <ModalHeader>
             {orderAction === 'initial' ? (team?.status === 'pending' ? '重新生成支付订单' : '创建组织团队') : orderAction === 'renewal' ? '续费团队' : orderAction === 'expand' ? '增加席位' : '更换套餐或减席'}
@@ -843,21 +827,18 @@ export const TeamTab: React.FC = () => {
                   Math.min(plan.max_seats, current),
                 ));
               }}
-              renderValue={(items) => items.map((item) => {
-                const plan = item.data as TeamPlan | undefined;
-                return plan ? `${plan.package_name} · ${plan.level} · ${formatDiscount(plan.discount_rate)}` : item.textValue;
-              })}
+              renderValue={() => selectedPlan ? `${selectedPlan.package_name} · ${selectedPlan.duration} 天` : ''}
             >
               {plans.map((plan) => (
                 <SelectItem key={String(plan.package_id)} textValue={plan.package_name}>
-                  <div className="flex items-center justify-between gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="font-medium">{plan.package_name}</p>
-                      <p className="text-xs text-default-500">{plan.level} · {plan.duration} 天 · {plan.min_seats}-{plan.max_seats} 个席位</p>
+                      <p className="text-xs text-default-500">{plan.duration} 天 · {plan.min_seats}–{plan.max_seats} 人</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      <Chip size="sm" color="success" variant="flat">{formatDiscount(plan.discount_rate)}</Chip>
-                      <p className="text-sm font-semibold">¥{plan.discounted_unit_price}/席</p>
+                      {plan.discount_rate < 1 && <Chip size="sm" color="success" variant="flat">{formatDiscount(plan.discount_rate)}</Chip>}
+                      <p className="text-sm font-semibold">¥{plan.discounted_unit_price}/人</p>
                     </div>
                   </div>
                 </SelectItem>
@@ -876,14 +857,14 @@ export const TeamTab: React.FC = () => {
               />
             ) : (
               <NumberInput
-                label="席位数量"
+                label="使用人数"
                 value={seats}
                 onValueChange={(value) => setSeats(Math.max(seatFloor, Math.trunc(value || 0)))}
                 minValue={seatFloor}
                 maxValue={orderAction === 'change' && team ? Math.min(selectedPlan?.max_seats || 200, team.seat_count) : selectedPlan?.max_seats || 200}
                 step={1}
                 isDisabled={creatingOrder || (orderAction === 'renewal' && team?.status === 'active')}
-                description={orderAction === 'change' ? `总席位包含所有者；不能少于已占用和预留的 ${occupiedSeats} 席。` : '总席位包含团队所有者。'}
+                description={orderAction === 'initial' ? `含你自己，还可邀请 ${seats - 1} 人` : `包含创建者，至少保留已占用和预留的 ${occupiedSeats} 个名额。`}
               />
             )}
             {orderAction === 'expand' ? (
@@ -894,17 +875,20 @@ export const TeamTab: React.FC = () => {
                 <div className="sm:col-span-2"><p className="text-xs text-default-500">周期有效期</p><p className="mt-1 font-semibold">保持至 {formatDate(expansionEstimate?.cycle_expires_at || team?.expires_at)}</p></div>
                 <div><p className="text-xs text-default-500">本次按剩余周期计费</p><p className="mt-1 font-semibold text-danger">{expansionEstimateLoading ? '正在获取报价…' : expansionEstimate ? `¥${expansionEstimate.base_amount}` : '--'}</p></div>
               </div>
-            ) : selectedPlan && (
-              <div className="grid gap-3 rounded-lg bg-default-50 p-4 sm:grid-cols-3">
-                <div><p className="text-xs text-default-500">套餐周期</p><p className="mt-1 font-semibold">{selectedPlan.duration} 天</p></div>
-                <div><p className="text-xs text-default-500">团队单价（{formatDiscount(selectedPlan.discount_rate)}）</p><p className="mt-1 font-semibold">¥{selectedPlan.discounted_unit_price}/席</p></div>
-                <div><p className="text-xs text-default-500">预计应付</p><p className="mt-1 font-semibold text-danger">¥{estimatedTotal.toFixed(2)}</p></div>
+            ) : selectedPlan && quote && (
+              <div className="space-y-2 rounded-xl bg-default-50 p-4 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-1"><span>每人约 ¥{selectedPlan.discounted_unit_price} / {selectedPlan.duration} 天</span>
+                  {quote.saved > 0 && <span className="text-success-700">团队 {formatDiscount(selectedPlan.discount_rate)}</span>}
+                </div>
+                {quote.saved > 0 && <p className="text-success-700">比 {seats} 人分别购买共省 ¥{quote.saved.toFixed(2)}</p>}
+                <p className="flex flex-wrap items-center justify-between gap-1 border-t border-default-200 pt-2">{seats} 人合计<strong className="text-xl">¥{quote.total}</strong></p>
               </div>
             )}
             {expansionEstimateError && <Alert color="warning" variant="flat" title="无法获取加席报价" description={expansionEstimateError} />}
             {orderAction === 'renewal' && (
               <Alert color="primary" variant="flat" title={team?.status === 'expired' ? '到期后续费' : '续费有效期'} description={team?.status === 'expired' ? '付款完成后立即恢复服务，并从付款时间开始新的套餐周期。' : `北京时间 ${formatDate(team?.expires_at)} → ${formatDate(renewalExpiry)}（预计）；续费不改变当前席位。`} />
             )}
+            {orderAction === 'change' && !isChangeNoop && <p className="text-sm text-default-600">减少人数或降低套餐等级，下期生效；其他套餐变更付款后立即生效，并从付款时重新计算有效期。</p>}
             {orderAction === 'change' && isChangeNoop && (
               <Alert color="warning" variant="flat" title="未发生变更" description="请减少席位或更换套餐；若只是延长有效期，请使用“续费团队”。" endContent={<Button size="sm" color="warning" variant="flat" onPress={() => openOrder('renewal')}>改为续费</Button>} />
             )}
@@ -913,7 +897,7 @@ export const TeamTab: React.FC = () => {
           <ModalFooter>
             <Button variant="light" onPress={orderModal.onClose}>取消</Button>
             <Button color="primary" isLoading={creatingOrder} isDisabled={!selectedPlan || isChangeNoop || (isExpansion && !expansionReady) || (isAgreementRequired && !agreementAccepted)} onPress={() => void createOrder()}>
-              {isExpansion ? '确认新增席位并下单' : orderAction === 'renewal' ? '确认续费并下单' : '创建支付订单'}
+              {isExpansion ? '确认新增席位并下单' : orderAction === 'renewal' ? '确认续费并下单' : orderAction === 'initial' ? '创建团队并支付' : '创建支付订单'}
             </Button>
           </ModalFooter>
         </ModalContent>
