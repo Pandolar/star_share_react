@@ -268,8 +268,7 @@ export function MobileOrderHistory({ orders, loading, error, onRefresh }: Props)
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-lg space-y-3">
-      <header className="flex flex-wrap items-center justify-between gap-x-2">
-        <h1 className="text-[22px] font-bold text-default-900">我的订单</h1>
+      <header className="flex flex-wrap items-center justify-end gap-x-2">
         <div className="flex items-center">
           <Button variant="light" isIconOnly aria-label="刷新订单" isLoading={loading} className="h-11 w-11 min-w-11" onPress={onRefresh}>
             <RefreshCw size={18} aria-hidden="true" />

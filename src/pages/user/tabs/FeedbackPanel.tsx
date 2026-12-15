@@ -56,7 +56,7 @@ const FeedbackImage: React.FC<{ attachment: FeedbackAttachment }> = ({ attachmen
   return source ? <img src={source} alt="反馈截图" className="feedback-image max-h-32 rounded border border-default-200" /> : <Chip size="sm">截图加载中</Chip>;
 };
 
-export const FeedbackPanel: React.FC = () => {
+export const FeedbackPanel: React.FC<{ mobileConfig?: UserFeedbackConfig }> = ({ mobileConfig }) => {
   const [config, setConfig] = useState<UserFeedbackConfig | null>(null);
   const [tickets, setTickets] = useState<FeedbackTicket[]>([]);
   const [loading, setLoading] = useState(true);
@@ -66,27 +66,26 @@ export const FeedbackPanel: React.FC = () => {
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [attachments, setAttachments] = useState<FeedbackAttachment[]>([]);
-  const [badgeData, setBadgeData] = useState<UserBadgeData | null>(null);
-  const [badgeSaving, setBadgeSaving] = useState(false);
 
   const categories = useMemo(() => config?.categories.filter((item) => item.enabled) || [], [config]);
-  const load = async () => {
+  const load = React.useCallback(async () => {
     setLoading(true);
     try {
-      const [configResponse, ticketResponse, badgeResponse] = await Promise.all([feedbackApi.getConfig(), feedbackApi.getTickets(), feedbackApi.getBadges()]);
+      const [configResponse, ticketResponse] = await Promise.all([
+        mobileConfig ? { code: 20000, data: mobileConfig, msg: '' } : feedbackApi.getConfig(), feedbackApi.getTickets(),
+      ]);
       if (configResponse.code !== 20000) throw new Error(configResponse.msg || '获取反馈配置失败');
       setConfig(configResponse.data);
-      if (ticketResponse.code === 20000) setTickets(ticketResponse.data || []);
-      if (badgeResponse.code === 20000) setBadgeData(badgeResponse.data);
-      await feedbackApi.markRead();
-      window.dispatchEvent(new Event('feedbackRead'));
+      if (ticketResponse.code !== 20000) throw new Error(ticketResponse.msg || '获取工单失败');
+      setTickets(ticketResponse.data || []);
+      if (configResponse.data.enabled && (await feedbackApi.markRead()).code === 20000) window.dispatchEvent(new Event('feedbackRead'));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : '加载工单失败');
     } finally {
       setLoading(false);
     }
-  };
-  useEffect(() => { void load(); }, []);
+  }, [mobileConfig]);
+  useEffect(() => { void load(); }, [load]);
 
   const uploadFiles = async (files: FileList | null) => {
     if (!files || !config) return;
@@ -128,6 +127,41 @@ export const FeedbackPanel: React.FC = () => {
     } catch (error) { toast.error(error instanceof Error ? error.message : '关闭工单失败'); }
   };
 
+
+  if (loading || !config?.enabled) return mobileConfig ? <p role="status">{loading ? '加载中…' : '暂时无法获取工单'}</p> : null;
+  return <>
+    <Card className="community-card feedback-panel border border-primary/20">
+      <CardBody className="community-card-body gap-4 p-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            {(!mobileConfig || config.entry_title !== '问题反馈') && <div className="flex items-center gap-2 font-semibold"><MessageSquarePlus className="h-5 w-5 text-primary" />{config.entry_title}</div>}
+            {config.entry_description && <p className="mt-1 text-sm text-default-500">{config.entry_description}</p>}
+          </div>
+          <Button className="community-touch" color="primary" onPress={() => setOpen(true)}>提交反馈</Button>
+        </div>
+        {config.notice && <p className="rounded-lg bg-warning/10 px-3 py-2 text-xs text-default-600">{config.notice}</p>}
+        <Divider />
+        <div className="space-y-3"><div className="text-sm font-medium">我的工单</div>{tickets.length === 0 ? <p className="text-sm text-default-500">暂无反馈工单。</p> : tickets.map((ticket) => <div key={ticket.id} className="rounded-lg border border-default-200 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><span className="font-medium">{ticket.title}</span><span className="ml-2 text-xs text-default-400">#{ticket.id}</span></div><Chip size="sm" color={statusColor[ticket.status]} variant="flat">{statusLabel[ticket.status] || ticket.status}</Chip></div><div className="mt-2 space-y-2">{ticket.messages.map((message) => <div key={message.id} className={message.role === 'admin' ? 'rounded bg-primary/5 p-2 text-sm' : 'text-sm'}><span className="mr-2 text-xs text-default-500">{message.role === 'admin' ? '管理员' : '我'}</span>{message.content}{message.attachments.length > 0 && <div className="mt-2 flex flex-wrap gap-2">{message.attachments.map((attachment) => <FeedbackImage key={attachment.id} attachment={attachment} />)}</div>}</div>)}</div>{['open', 'processing'].includes(ticket.status) && <Button size="sm" variant="light" color="danger" className="mt-2" onPress={() => void closeTicket(ticket)}>关闭工单</Button>}</div>)}</div>
+        {!mobileConfig && <><Divider /><BadgePreferences /></>}
+      </CardBody>
+    </Card>
+    <Modal isOpen={open} onClose={() => setOpen(false)} size="2xl" scrollBehavior="inside"><ModalContent className="feedback-modal"><ModalHeader>提交工单反馈</ModalHeader><ModalBody className="gap-4"><Select label="问题分类" selectedKeys={categoryId ? [categoryId] : []} onSelectionChange={(keys) => setCategoryId(String(Array.from(keys)[0] || ''))}>{categories.map((item) => <SelectItem key={String(item.id)} description={item.description}>{item.name}</SelectItem>)}</Select><Input label="标题" value={title} onValueChange={setTitle} maxLength={config.limits.max_title_length} /><Textarea label="问题描述" value={content} onValueChange={setContent} minRows={5} maxLength={config.limits.max_content_length} />{config.attachments.enabled && <div><input id="feedback-images" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(event) => void uploadFiles(event.target.files)} /><Button className="feedback-upload" as="label" htmlFor="feedback-images" variant="flat" startContent={<Paperclip className="h-4 w-4" />}>上传截图（最多 {config.attachments.max_count} 张，压缩后单张 {config.attachments.max_compressed_mb} MiB）</Button><div className="mt-2 flex flex-wrap gap-2">{attachments.map((item) => <Chip key={item.id} onClose={() => setAttachments((current) => current.filter((entry) => entry.id !== item.id))}>{Math.ceil(item.bytes / 1024)} KiB</Chip>)}</div></div>}</ModalBody><ModalFooter><Button variant="light" onPress={() => setOpen(false)}>取消</Button><Button color="primary" isLoading={submitting} startContent={!submitting && <Send className="h-4 w-4" />} onPress={() => void submit()}>提交工单</Button></ModalFooter></ModalContent></Modal>
+  </>;
+};
+
+export function BadgePreferences({ tabs }: { tabs?: Array<{ key: string; label: string }> }) {
+  const [badgeData, setBadgeData] = useState<UserBadgeData | null>(null);
+  const [badgeSaving, setBadgeSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    feedbackApi.getBadges().then(response => {
+      if (cancelled) return;
+      if (response.code === 20000) setBadgeData(response.data);
+      else setFailed(true);
+    }).catch(() => { if (!cancelled) setFailed(true); });
+    return () => { cancelled = true; };
+  }, []);
   const saveBadge = async (tabKey: string, emoji: string) => {
     if (!badgeData) return;
     const next = { ...badgeData.overrides };
@@ -138,25 +172,26 @@ export const FeedbackPanel: React.FC = () => {
       const response = await feedbackApi.setTabBadges(next);
       if (response.code !== 20000) throw new Error(response.msg || '保存角标失败');
       setBadgeData((current) => current ? { ...current, overrides: response.data.tab_badges } : current);
-      toast.success('Tab角标已保存');
+      toast.success('导航角标已保存');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : '保存角标失败');
     } finally {
       setBadgeSaving(false);
     }
   };
-
-  if (loading || !config?.enabled) return null;
-  return <>
-    <Card className="community-card feedback-panel border border-primary/20">
-      <CardBody className="community-card-body gap-4 p-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><div className="flex items-center gap-2 font-semibold"><MessageSquarePlus className="h-5 w-5 text-primary" />{config.entry_title}</div><p className="mt-1 text-sm text-default-500">{config.entry_description}</p></div><Button className="community-touch" color="primary" onPress={() => setOpen(true)}>提交反馈</Button></div>
-        <p className="rounded-lg bg-warning/10 px-3 py-2 text-xs text-default-600">{config.notice}</p>
-        <Divider />
-        <div className="space-y-3"><div className="text-sm font-medium">我的工单</div>{tickets.length === 0 ? <p className="text-sm text-default-500">暂无反馈工单。</p> : tickets.map((ticket) => <div key={ticket.id} className="rounded-lg border border-default-200 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><span className="font-medium">{ticket.title}</span><span className="ml-2 text-xs text-default-400">#{ticket.id}</span></div><Chip size="sm" color={statusColor[ticket.status]} variant="flat">{statusLabel[ticket.status] || ticket.status}</Chip></div><div className="mt-2 space-y-2">{ticket.messages.map((message) => <div key={message.id} className={message.role === 'admin' ? 'rounded bg-primary/5 p-2 text-sm' : 'text-sm'}><span className="mr-2 text-xs text-default-500">{message.role === 'admin' ? '管理员' : '我'}</span>{message.content}{message.attachments.length > 0 && <div className="mt-2 flex flex-wrap gap-2">{message.attachments.map((attachment) => <FeedbackImage key={attachment.id} attachment={attachment} />)}</div>}</div>)}</div>{['open', 'processing'].includes(ticket.status) && <Button size="sm" variant="light" color="danger" className="mt-2" onPress={() => void closeTicket(ticket)}>关闭工单</Button>}</div>)}</div>
-        {badgeData && <><Divider /><div className="space-y-2"><div className="text-sm font-medium">导航角标</div><p className="text-xs text-default-500">默认不显示。设置后只修改 preferences.tab_badges，不影响账户的其他偏好；工单未读数字优先显示。</p><div className="grid gap-2 sm:grid-cols-2">{TAB_OPTIONS.map((tab) => <div key={tab.key} className="rounded-lg border border-default-200 p-2"><div className="mb-2 text-sm">{tab.label}</div><div className="feedback-badge-actions flex flex-wrap gap-1"><Button size="sm" variant={badgeData.overrides[tab.key] ? 'light' : 'flat'} isDisabled={badgeSaving} onPress={() => void saveBadge(tab.key, 'none')}>无</Button>{EMOJI_OPTIONS.map((emoji) => <Button key={emoji} isIconOnly size="sm" variant={badgeData.overrides[tab.key] === emoji ? 'flat' : 'light'} isDisabled={badgeSaving} onPress={() => void saveBadge(tab.key, emoji)}>{emoji}</Button>)}</div></div>)}</div></div></>}
-      </CardBody>
-    </Card>
-    <Modal isOpen={open} onClose={() => setOpen(false)} size="2xl" scrollBehavior="inside"><ModalContent className="feedback-modal"><ModalHeader>提交工单反馈</ModalHeader><ModalBody className="gap-4"><Select label="问题分类" selectedKeys={categoryId ? [categoryId] : []} onSelectionChange={(keys) => setCategoryId(String(Array.from(keys)[0] || ''))}>{categories.map((item) => <SelectItem key={String(item.id)} description={item.description}>{item.name}</SelectItem>)}</Select><Input label="标题" value={title} onValueChange={setTitle} maxLength={config.limits.max_title_length} /><Textarea label="问题描述" value={content} onValueChange={setContent} minRows={5} maxLength={config.limits.max_content_length} />{config.attachments.enabled && <div><input id="feedback-images" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(event) => void uploadFiles(event.target.files)} /><Button className="feedback-upload" as="label" htmlFor="feedback-images" variant="flat" startContent={<Paperclip className="h-4 w-4" />}>上传截图（最多 {config.attachments.max_count} 张，压缩后单张 {config.attachments.max_compressed_mb} MiB）</Button><div className="mt-2 flex flex-wrap gap-2">{attachments.map((item) => <Chip key={item.id} onClose={() => setAttachments((current) => current.filter((entry) => entry.id !== item.id))}>{Math.ceil(item.bytes / 1024)} KiB</Chip>)}</div></div>}</ModalBody><ModalFooter><Button variant="light" onPress={() => setOpen(false)}>取消</Button><Button color="primary" isLoading={submitting} startContent={!submitting && <Send className="h-4 w-4" />} onPress={() => void submit()}>提交工单</Button></ModalFooter></ModalContent></Modal>
-  </>;
-};
+  if (!badgeData) return <p role="status">{failed ? '暂时无法获取角标设置' : '加载中…'}</p>;
+  const options = tabs ? tabs.filter(tab => TAB_OPTIONS.some(option => option.key === tab.key)) : TAB_OPTIONS;
+  return <div className="space-y-2">
+    <h2 className="text-sm font-medium">导航角标</h2>
+    <p className="text-xs text-default-500">为常用入口添加标记。选择“默认”可恢复站点设置，未读消息优先显示。</p>
+    <div className="grid gap-2 sm:grid-cols-2">{options.map(tab => (
+      <div key={tab.key} className="rounded-lg border border-default-200 bg-content1 p-2">
+        <div className="mb-2 text-sm">{tabs && tab.key === 'profile' ? '我的' : tab.label}</div>
+        <div className="feedback-badge-actions flex flex-wrap gap-1">
+          <Button size="sm" variant={badgeData.overrides[tab.key] ? 'light' : 'flat'} isDisabled={badgeSaving} onPress={() => void saveBadge(tab.key, 'none')}>默认</Button>
+          {EMOJI_OPTIONS.map(emoji => <Button key={emoji} isIconOnly size="sm" variant={badgeData.overrides[tab.key] === emoji ? 'flat' : 'light'} isDisabled={badgeSaving} onPress={() => void saveBadge(tab.key, emoji)}>{emoji}</Button>)}
+        </div>
+      </div>
+    ))}</div>
+  </div>;
+}

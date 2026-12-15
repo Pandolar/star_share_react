@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Button } from '@heroui/react';
-import { Bell, ChevronRight, Headphones, MessageCircle, RefreshCw, Ticket, UserPlus, Users } from 'lucide-react';
+import { ChevronRight, Headphones, MessageCircle, RefreshCw, Ticket, Users } from 'lucide-react';
+import MobileNotice from './MobileNotice';
 import { useNavigate } from 'react-router-dom';
 import { useWhiteLabel } from '../../contexts/WhiteLabelContext';
 import { useLimitUsage } from '../../hooks/useLimitUsage';
@@ -93,7 +94,7 @@ function Compensation({ onSuccess }: { onSuccess: () => void }) {
 
 export default function MobileOverview({ brand, team, open, contact, unread }: OverviewProps) {
   const { user, status, reload } = useMember();
-  const { features, isAgentStorefront, notice } = useWhiteLabel();
+  const { features, isAgentStorefront, notice, notice_id: noticeId } = useWhiteLabel();
   const usage = useLimitUsage();
   const navigate = useNavigate();
   const [now, setNow] = useState(Date.now);
@@ -119,31 +120,30 @@ export default function MobileOverview({ brand, team, open, contact, unread }: O
   const visible = urgent.length === 2 ? urgent : urgent.concat(cards.filter(c => c !== urgent[0]).slice(0, 2 - urgent.length));
   const actions = [
     ...(redeem && online ? [{ label: '兑换激活码', icon: Ticket, click: () => open('redeem') }] : []),
-    ...(features.invite ? [{ label: '邀请好友', icon: UserPlus, click: () => open('invite') }] : []),
     ...(contact ? [{ label: '在线客服', icon: Headphones, click: contact }] : []),
     ...(team?.plan_config.enabled || showTeam ? [{ label: '我的团队', icon: Users, click: () => open('team') }] : []),
   ];
   return (
-    <div className="space-y-4">
-      <header className="flex items-center justify-between gap-3">
+    <div className="space-y-3">
+      <header className="flex min-h-8 items-center justify-between gap-3">
         <h1 className="min-w-0 truncate text-xl font-bold">{brand || '个人中心'}</h1>
-        <button className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-content1 text-default-600" onClick={() => open('announcements')} aria-label="公告通知"><Bell size={20} /></button>
+        {brand && <span className="shrink-0 text-sm text-default-500">个人中心</span>}
       </header>
-      {status || (user && <section className="rounded-2xl border border-primary-100 bg-primary-50 px-4 py-5">
+      {notice?.trim() && <MobileNotice key={`${getCookie('xuserid')}:${noticeId}:${notice}`} notice={notice} version={noticeId} />}
+      {status || (user && <section className="rounded-2xl border border-primary-100 bg-primary-50 p-3.5">
         <div className="flex items-start justify-between gap-2">
           <h2 className="min-w-0 font-semibold text-primary-900">{name || (expired ? '套餐已到期' : '暂未开通套餐')}</h2>
-          <span className="shrink-0 rounded-full bg-content1 px-2.5 py-1 text-xs font-medium text-primary-700">{user.status !== 1 ? '账号停用' : activeTeam ? '团队权益' : active ? '生效中' : frozen ? '待生效' : expired ? '已过期' : '未开通'}</span>
+          <span className={`max-w-[55%] shrink-0 text-right text-sm font-semibold ${expired || (active && !remaining.includes('天')) ? 'text-warning-800' : 'text-primary-700'}`}>{user.status !== 1 ? '账号停用' : active ? remaining || '生效中' : frozen ? '待生效' : expired ? '已过期' : '未开通'}</span>
         </div>
-        {active && <p className="mt-3 text-2xl font-bold tracking-tight">{remaining || '当前套餐有效'}</p>}
-        <p className="mt-1 text-sm text-default-600">{expiry ? `${expiry.replace('T', ' ').slice(0, 16)} 到期` : frozen ? `冻结时长：${plan.remaining_text}` : !active && !online && redeem ? '输入激活码即可开通对应套餐' : null}</p>
-        {user.status === 1 && <div className="mt-5 flex flex-wrap gap-2">
-          {canUse && <Button color="primary" className="h-12 flex-1 font-semibold" startContent={<MessageCircle size={18} />} onPress={() => navigate('/jumpns')}>{isAgentStorefront ? '进入服务' : '进入聊天'}</Button>}
-          {showTeam ? <Button color="primary" variant={canUse ? 'flat' : 'solid'} className="h-12" onPress={() => open('team')}>查看团队</Button>
-            : online ? <Button color="primary" variant={canUse ? 'flat' : 'solid'} className={`h-12 ${canUse ? 'min-w-24' : 'flex-1'}`} onPress={() => open('subscription', plan?.package_id ? { renew: String(plan.package_id) } : {})}>{canUse ? '续费' : expired ? '重新开通' : '查看套餐'}</Button>
-            : redeem && <Button color="primary" className={`h-12 ${canUse ? '' : 'flex-1'}`} variant={canUse ? 'flat' : 'solid'} onPress={() => open('redeem')}>兑换激活码</Button>}
+        <p className="mt-1 text-sm text-default-600">{activeTeam && '团队权益 · '}{expiry ? `${expiry.replace('T', ' ').slice(0, 16)} 到期` : frozen ? `冻结时长：${plan.remaining_text}` : !active && !online && redeem ? '输入激活码即可开通对应套餐' : null}</p>
+        {user.status === 1 && <div className="mt-3 flex flex-wrap gap-2">
+          {canUse && <Button color="primary" className="h-11 flex-1 font-semibold" startContent={<MessageCircle size={18} />} onPress={() => navigate('/jumpns')}>{isAgentStorefront ? '进入服务' : '进入聊天'}</Button>}
+          {showTeam ? <Button color="primary" variant={canUse ? 'flat' : 'solid'} className="h-11" onPress={() => open('team')}>查看团队</Button>
+            : online ? <Button color="primary" variant={canUse ? 'flat' : 'solid'} className={`h-11 ${canUse ? 'min-w-24' : 'flex-1'}`} onPress={() => open('subscription', plan?.package_id ? { renew: String(plan.package_id) } : {})}>{canUse ? '续费' : expired ? '重新开通' : '查看套餐'}</Button>
+            : redeem && <Button color="primary" className={`h-11 ${canUse ? '' : 'flex-1'}`} variant={canUse ? 'flat' : 'solid'} onPress={() => open('redeem')}>兑换激活码</Button>}
         </div>}
-        {!!user.frozen_packages?.length && <details className="mt-3 text-sm text-primary-900">
-          <summary className="cursor-pointer py-2">另有 {user.frozen_packages.length} 个待生效套餐</summary>
+        {!!user.frozen_packages?.length && <details className="mt-1 text-sm text-primary-900">
+          <summary className="cursor-pointer pt-2">另有 {user.frozen_packages.length} 个待生效套餐</summary>
           <p className="mb-1 text-xs">冻结期间保留剩余时间，按套餐优先级自动生效。</p>
           {user.frozen_packages.map((pkg, i) => <p key={i} className="py-1">{pkg.package_name} · {pkg.remaining_text}</p>)}
         </details>}
@@ -166,10 +166,9 @@ export default function MobileOverview({ brand, team, open, contact, unread }: O
       {!!team?.invitations.incoming.length && <button className="center-panel w-full p-4 text-left text-sm text-primary" onClick={() => open('team')}>有 {team.invitations.incoming.length} 条团队邀请待处理 ›</button>}
       {contact && unread > 0 && <button className="center-panel w-full p-4 text-left text-sm text-primary" onClick={contact}>客服有 {unread} 条新消息 ›</button>}
       {features.activity && <Compensation onSuccess={() => { reload(); void usage.refetch(); }} />}
-      {!!actions.length && <div className="center-panel grid gap-y-3 px-1 py-4" style={{ gridTemplateColumns: `repeat(${actions.length === 4 ? 2 : actions.length}, minmax(0, 1fr))` }}>
+      {!!actions.length && <div className="center-panel grid grid-flow-col auto-cols-fr px-1 py-4">
         {actions.map(({ label, icon: Icon, click }) => <button key={label} className="flex min-h-14 flex-col items-center justify-center gap-2 text-sm" onClick={click}><Icon size={21} className="text-primary" />{label}</button>)}
       </div>}
-      {notice && <button className="center-panel flex min-h-12 w-full items-center gap-2 px-4 text-sm" onClick={() => open('announcements')}><span className="shrink-0 text-primary">公告</span><span className="min-w-0 flex-1 truncate text-left">{notice.split('\n')[0].replace(/^#+\s*/, '')}</span><ChevronRight size={16} /></button>}
     </div>
   );
 }

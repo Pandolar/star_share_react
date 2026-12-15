@@ -247,7 +247,7 @@ const UserCenter: React.FC = () => {
 
   useEffect(() => {
     let cancelled = false;
-    if (!isAuthenticated || siteLoading || !features.invite) return;
+    if (!isAuthenticated || siteLoading || siteError || (mobile ? siteId != null : !features.invite)) return;
     feedbackApi.getBadges().then((response) => {
       if (cancelled || response.code !== 20000) return;
       setInviteUnreadCount(Number(response.data?.tabs?.invite?.unread_count || 0));
@@ -259,7 +259,7 @@ const UserCenter: React.FC = () => {
       setTabBadges(next);
     }).catch(() => {});
     return () => { cancelled = true; };
-  }, [features.invite, isAuthenticated, siteLoading, currentTab]);
+  }, [features.invite, isAuthenticated, siteLoading, currentTab, siteId, siteError, mobile]);
 
   useEffect(() => {
     const clearInviteBadge = () => setInviteUnreadCount(0);
@@ -285,9 +285,10 @@ const UserCenter: React.FC = () => {
       setActiveTab('subscription');
       return;
     }
-    if (urlTab && ['overview', 'account', 'usage', 'redeem'].includes(urlTab)) {
+    if (urlTab && ['overview', 'account', 'usage', 'redeem', 'feedback', 'preferences'].includes(urlTab)) {
       const params = new URLSearchParams(searchParams);
-      params.set('tab', urlTab === 'redeem' ? 'subscription' : 'profile');
+      const feedbackTab = (urlTab === 'feedback' || urlTab === 'preferences') && features.invite;
+      params.set('tab', urlTab === 'redeem' ? 'subscription' : feedbackTab ? 'invite' : 'profile');
       setSearchParams(params, { replace: true });
       return;
     }
@@ -311,7 +312,7 @@ const UserCenter: React.FC = () => {
     if (!urlTab && searchParams.get('action') === 'reset_quota' && activeTab !== 'profile') {
       setActiveTab('profile');
     }
-  }, [searchParams, activeTab, tabConfigs, setSearchParams, aboutVisibilityResolved, customerServiceLoading, mobile, siteLoading, siteError]);
+  }, [searchParams, activeTab, tabConfigs, setSearchParams, aboutVisibilityResolved, customerServiceLoading, mobile, siteLoading, siteError, features.invite]);
 
   // 切换 Tab 并将 tab 写入 URL 查询参数
   const switchTab = (key: string) => {

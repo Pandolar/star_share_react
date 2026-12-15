@@ -18,9 +18,11 @@ import { useWhiteLabel } from '../../../contexts/WhiteLabelContext';
 import { toast } from '../../../utils/toast';
 import { FeedbackPanel } from './FeedbackPanel';
 import { useIsMobile } from '../../../hooks/useIsMobile';
+import MobileInvite from './MobileInvite';
 import './communityMobile.css';
 
-interface InviteOverviewData {
+export interface InviteOverviewData {
+  withdraw_account?: { complete: boolean };
   inviter_id: number;
   inviter_code: string;
   invite_link: string;
@@ -62,7 +64,7 @@ interface InviteOrderRecord {
   };
 }
 
-interface InviteeRecord {
+export interface InviteeRecord {
   user_id: number;
   masked: string;
   created_at: string;
@@ -103,6 +105,7 @@ export const InviteTab: React.FC = () => {
   const [overview, setOverview] = useState<InviteOverviewData | null>(null);
   const [optOutConfirmOpen, setOptOutConfirmOpen] = useState(false);
   const [optingOutCashback, setOptingOutCashback] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
   const [cashbackOverview, setCashbackOverview] = useState<InviteCashbackOverview | null>(null);
   const [invitees, setInvitees] = useState<InviteeRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -134,6 +137,7 @@ export const InviteTab: React.FC = () => {
       if (recordsResponse.code !== 20000) {
         throw new Error(recordsResponse.msg || '获取邀请记录失败');
       }
+      if (cashbackResponse && cashbackResponse.code !== 20000) throw new Error(cashbackResponse.msg || '获取返现信息失败');
 
       setOverview(overviewResponse.data || null);
       setInvitees(Array.isArray(recordsResponse.data?.invitees) ? recordsResponse.data.invitees : []);
@@ -206,6 +210,8 @@ export const InviteTab: React.FC = () => {
   };
 
   const withdrawCashback = async () => {
+    if (withdrawing) return;
+    setWithdrawing(true);
     try {
       const response = await inviteCashbackApi.withdraw();
       if (response.code !== 20000) throw new Error(response.msg || '提现申请失败');
@@ -213,6 +219,8 @@ export const InviteTab: React.FC = () => {
       await refreshCashback();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '提现申请失败');
+    } finally {
+      setWithdrawing(false);
     }
   };
 
@@ -267,8 +275,28 @@ export const InviteTab: React.FC = () => {
   const cashbackTotal = cashbackAvailable + (cashbackSummary?.reserved_amount ?? 0) + cashbackUsed;
   const inviteEligible = Boolean(overview?.invite_eligible);
   const historyPackageValue = overview?.history_package_value ?? 0;
-  const minHistoryPackageValue = overview?.min_history_package_value ?? 45;
+  const minHistoryPackageValue = overview?.min_history_package_value ?? 0;
   const rewardsEnabled = features.invite_rewards && overview?.rewards_enabled !== false;
+
+  const optOutDialog = (
+      <Modal isOpen={optOutConfirmOpen} onClose={() => setOptOutConfirmOpen(false)} placement="center">
+        <ModalContent>
+          <ModalHeader>关闭本期返现活动？</ModalHeader>
+          <ModalBody className="gap-3 text-sm text-default-700"><p>关闭后，本期后续订单不再计算现金返利，改按普通邀请规则返时长。</p><p>已入账和已提现的返现不受影响；本期关闭后不能重新开启。</p></ModalBody>
+          <ModalFooter><Button variant="light" onPress={() => setOptOutConfirmOpen(false)} isDisabled={optingOutCashback}>取消</Button><Button color="warning" isLoading={optingOutCashback} onPress={() => void optOutCashback()}>确认关闭返现</Button></ModalFooter>
+        </ModalContent>
+      </Modal>
+  );
+
+  if (isMobile && overview) return (
+    <>
+      <MobileInvite overview={overview} invitees={invitees} cashback={rewardsEnabled ? cashbackOverview : null}
+        rewardsEnabled={rewardsEnabled} copyText={copyText} refreshing={refreshing} refresh={() => fetchInviteData(true)}
+        activating={activatingCashback} activate={activateCashback} optOut={() => setOptOutConfirmOpen(true)}
+        withdrawing={withdrawing} withdraw={withdrawCashback} />
+      {optOutDialog}
+    </>
+  );
 
   const cashbackHistory = historicalCampaigns.length > 0 && (
     <>
@@ -358,7 +386,6 @@ export const InviteTab: React.FC = () => {
           <h2 className="flex items-center gap-2 font-semibold text-default-800">
             <LinkIcon className="h-4 w-4 text-primary" />分享给好友
           </h2>
-          {isMobile && refreshButton}
         </div>
 
         {!inviteEligible ? (
@@ -439,7 +466,7 @@ export const InviteTab: React.FC = () => {
   );
 
   return (
-    <motion.div initial={false} animate={{ opacity: 1 }} className={isMobile ? 'community-stack' : 'space-y-6'}>
+    <motion.div initial={false} animate={{ opacity: 1 }} className="space-y-6">
       <div className="community-desktop-heading flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
@@ -450,12 +477,11 @@ export const InviteTab: React.FC = () => {
             <p className="mt-1 text-sm text-default-500">分享专属链接，好友注册时会自动带上您的邀请码。</p>
           </div>
         </div>
-        {!isMobile && refreshButton}
+        {refreshButton}
       </div>
 
-      {!isMobile && invitationExplanation}
+      {invitationExplanation}
       {shareCard}
-      {isMobile && rewardTotals}
 
       {rewardsEnabled && cashbackOverview && (
         <details key={activeCashbackCampaign?.id || 'history'} open={Boolean(activeCashbackCampaign) && !cashbackOptedOut} className="invite-cashback overflow-hidden rounded-xl border border-default-200 bg-content1">
@@ -467,7 +493,7 @@ export const InviteTab: React.FC = () => {
         </details>
       )}
 
-      {isMobile ? invitationExplanation : rewardTotals}
+      {rewardTotals}
       <Card className="community-card">
         <CardBody className="community-card-body p-6 space-y-4">
           <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -540,13 +566,7 @@ export const InviteTab: React.FC = () => {
         </CardBody>
       </Card>
       <FeedbackPanel />
-      <Modal isOpen={optOutConfirmOpen} onClose={() => setOptOutConfirmOpen(false)} placement="center">
-        <ModalContent>
-          <ModalHeader>关闭本期返现活动？</ModalHeader>
-          <ModalBody className="gap-3 text-sm text-default-700"><p>关闭后，本期后续订单不再计算现金返利，改按普通邀请规则返时长。</p><p>已入账和已提现的返现不受影响；本期关闭后不能重新开启。</p></ModalBody>
-          <ModalFooter><Button variant="light" onPress={() => setOptOutConfirmOpen(false)} isDisabled={optingOutCashback}>取消</Button><Button color="warning" isLoading={optingOutCashback} onPress={() => void optOutCashback()}>确认关闭返现</Button></ModalFooter>
-        </ModalContent>
-      </Modal>
+      {optOutDialog}
     </motion.div>
   );
 };

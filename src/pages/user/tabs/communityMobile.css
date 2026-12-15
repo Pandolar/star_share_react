@@ -110,58 +110,6 @@
   height: 44px;
 }
 
-.mobile-center .invite-copy {
-  width: auto;
-  padding-inline: 10px;
-}
-
-.mobile-center .invite-totals {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.mobile-center .invite-cashback-body,
-.mobile-center .invite-record-body {
-  padding: 12px;
-}
-
-.mobile-center .invite-campaign-title {
-  font-size: 1.125rem;
-}
-
-.mobile-center .invite-cashback {
-  @apply rounded-2xl border-default-100;
-}
-
-.mobile-center .invite-balances {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.mobile-center .invite-balances > :first-child {
-  @apply bg-primary/5;
-  grid-column: 1 / -1;
-}
-
-.mobile-center .invite-cashback > .invite-details-summary {
-  padding-inline: 14px;
-}
-
-.mobile-center .invite-details-summary {
-  min-height: 44px;
-  align-content: center;
-}
-
-.mobile-center .invite-withdraw-actions {
-  flex-wrap: wrap;
-}
-
-.mobile-center .invite-order-row {
-  flex-direction: column;
-  align-items: flex-start;
-  padding-inline: 12px;
-}
-
 .mobile-center .community-article .community-card-body {
   padding: 16px;
 }

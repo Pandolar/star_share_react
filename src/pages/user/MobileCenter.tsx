@@ -1,10 +1,11 @@
 import React, { useEffect } from 'react';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Gauge, Headphones, House, LogOut, Package, ReceiptText, ShieldCheck, Ticket, UserRound, Wallet } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Gauge, Headphones, House, LogOut, MessageSquarePlus, Package, ReceiptText, Settings2, ShieldCheck, Ticket, UserPlus, UserRound, Wallet } from 'lucide-react';
 import { useWhiteLabel } from '../../contexts/WhiteLabelContext';
 import { useCustomerService } from '../../contexts/CustomerServiceContext';
 import { ChatwootWidget, toggleChatwoot } from '../../components/chat/ChatwootWidget';
-import type { TeamOverview } from '../../services/userApi';
+import { feedbackApi, type TeamOverview, type UserFeedbackConfig } from '../../services/userApi';
+import { FeedbackPanel, BadgePreferences } from './tabs/FeedbackPanel';
 import { siteBrand } from '../../utils/siteBrand';
 import { ProfileTab } from './tabs/ProfileTab';
 import RedeemPage from '../storefront/RedeemPage';
@@ -35,18 +36,33 @@ export default function MobileCenter({ tabs, team, publicInfoReady, inviteUnread
   const reset = params.get('action') === 'reset_quota';
   const online = features.online_purchase;
   const redeem = features.cdk_exchange;
+  const self = site.kind === 'self' || (!site.kind && site.mode === 'normal' && !site.isWhiteLabel && !site.isAgentStorefront);
+  const [feedback, setFeedback] = React.useState<UserFeedbackConfig | null>();
+  const needsFeedback = self && (tab === 'profile' || tab === 'feedback');
+  useEffect(() => {
+    if (!needsFeedback) return;
+    let cancelled = false;
+    feedbackApi.getConfig().then(result => {
+      if (!cancelled) setFeedback(result.code === 20000 ? result.data : null);
+    }).catch(() => { if (!cancelled) setFeedback(null); });
+    return () => { cancelled = true; };
+  }, [needsFeedback]);
   const primary = [
     { key: 'overview', title: '概览', Icon: House },
-    ...(online ? [{ key: 'subscription', title: '套餐', Icon: Package }, { key: 'orders', title: '订单', Icon: ReceiptText }]
+    ...(online ? [{ key: 'subscription', title: '套餐', Icon: Package }]
       : redeem ? [{ key: 'redeem', title: '兑换', Icon: Ticket }] : []),
+    ...(self && features.invite ? [{ key: 'invite', title: '邀请', Icon: UserPlus }] : []),
     { key: 'profile', title: '我的', Icon: UserRound },
   ];
   const isRoot = primary.some(item => item.key === tab);
   const current = tabs.find(t => t.key === tab);
   const support = features.customer_service && (site.customer_service_url || provider === 'chatwoot' || tabs.some(t => t.key === 'support'));
-  const title = tab === 'usage' ? '使用额度' : tab === 'account' ? '账号与安全' : tab === 'redeem' ? '兑换激活码' : current?.label;
-  const tabAvailable = isRoot || tab === 'account' || tab === 'usage' || (tab === 'redeem' && redeem) || (current && tab !== 'subscription');
-  const waiting = (tab === 'support' && supportLoading) || (['activity', 'about'].includes(tab) && !publicInfoReady);
+  const titles: Record<string, string> = { usage: '使用额度', account: '账号与安全', redeem: '兑换激活码', feedback: '问题反馈', preferences: '偏好设置', orders: '我的订单' };
+  const title = titles[tab] || current?.label;
+  const tabAvailable = isRoot || tab === 'account' || tab === 'usage' || (tab === 'redeem' && redeem)
+    || (self && (tab === 'preferences' || (tab === 'feedback' && feedback?.enabled)))
+    || (current && tab !== 'subscription' && tab !== 'invite');
+  const waiting = (tab === 'feedback' && self && feedback === undefined) || (tab === 'support' && supportLoading) || (['activity', 'about'].includes(tab) && !publicInfoReady);
   const showNav = isRoot;
 
   useEffect(() => { window.scrollTo(0, 0); }, [tab]);
@@ -76,7 +92,7 @@ export default function MobileCenter({ tabs, team, publicInfoReady, inviteUnread
     else open('support');
   };
   const badge = (key: string) => {
-    const count = key === 'invite' ? inviteUnread : key === 'support' ? unread : 0;
+    const count = key === 'feedback' ? inviteUnread : key === 'support' ? unread : 0;
     return count > 0 ? <span className="rounded-full bg-danger px-2 text-xs leading-5 text-white">{count > 99 ? '99+' : count}</span> : badges[key];
   };
   const row = (key: string, label: string, icon: React.ReactNode, action: () => void) => (
@@ -97,6 +113,8 @@ export default function MobileCenter({ tabs, team, publicInfoReady, inviteUnread
     switch (tab) {
       case 'overview': return <MobileOverview brand={siteBrand(site)} team={features.team ? team : null} open={open} contact={support ? contact : undefined} unread={unread} />;
       case 'account': return <ProfileTab />;
+      case 'feedback': return <FeedbackPanel mobileConfig={feedback ?? undefined} />;
+      case 'preferences': return <BadgePreferences tabs={tabs} />;
       case 'usage': return <UsageSection />;
       case 'subscription': return <SubscriptionTab onPaymentOpenChange={onPaymentOpenChange} />;
       case 'redeem': return <RedeemPage embedded />;
@@ -104,14 +122,21 @@ export default function MobileCenter({ tabs, team, publicInfoReady, inviteUnread
         <div className="space-y-4">
           <h1 className="text-xl font-bold">我的</h1>
           <AccountSummary onClick={() => open('account')} />
+          {online && <button className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-primary-100 bg-primary-50 px-4 text-left" onClick={() => open('orders')}>
+            <ReceiptText size={20} className="text-primary" /><strong className="flex-1 text-[15px]">我的订单</strong>{badge('orders')}
+            <span className="text-sm text-primary">查看全部</span><ChevronRight size={16} className="text-primary" />
+          </button>}
           <div className="center-panel divide-y divide-default-100 px-4">
             {row('account', '账号与安全', <ShieldCheck size={20} />, () => open('account'))}
             {row('usage', '使用额度', <Gauge size={20} />, () => open('usage'))}
             {features.invoice && row('billing', '开票资料', <ReceiptText size={20} />, () => open('account', { openEdit: 'billing_profile' }))}
             {features.invite && row('payment', '收款资料', <Wallet size={20} />, () => open('account', { openEdit: 'payment_info' }))}
           </div>
-          {group(['team', 'invite'])}
-          {group(['announcements', 'activity', 'support', 'about'])}
+          {group(['team', 'announcements', 'activity', 'support', 'about'])}
+          {self && <div className="center-panel divide-y divide-default-100 px-4">
+            {feedback?.enabled && row('feedback', '问题反馈', <MessageSquarePlus size={20} />, () => open('feedback'))}
+            {row('preferences', '偏好设置', <Settings2 size={20} />, () => open('preferences'))}
+          </div>}
           <button type="button" onClick={onLogout} className="center-panel flex min-h-12 w-full items-center justify-center gap-2 text-sm text-danger"><LogOut size={17} />退出登录</button>
         </div>
       );
@@ -132,7 +157,9 @@ export default function MobileCenter({ tabs, team, publicInfoReady, inviteUnread
             <button type="button" key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => tab === key ? window.scrollTo(0, 0) : open(key)}
               className={`relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-xs ${tab === key ? 'font-semibold text-primary' : 'text-default-500'}`}>
               <Icon size={21} strokeWidth={tab === key ? 2.3 : 1.8} />{label}
-              {key === 'profile' && (inviteUnread > 0 || (support && unread > 0)) && <span className="absolute left-[60%] top-2 h-2 w-2 rounded-full bg-danger" aria-label="有未读消息" />}
+              {key === 'profile' && ((self && inviteUnread > 0) || (support && unread > 0))
+                ? <span className="absolute left-[60%] top-2 h-2 w-2 rounded-full bg-danger" aria-label="有未读消息" />
+                : badges[key] && <span className="absolute left-[61%] top-1 text-xs" aria-hidden="true">{badges[key]}</span>}
             </button>
           ))}
         </div>

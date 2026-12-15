@@ -73,6 +73,8 @@ const centerPages = {
   team: '组织团队',
   activity: '限时活动',
   invite: '邀请好友',
+  feedback: '问题反馈',
+  preferences: '偏好设置',
   support: '在线客服',
   about: '关于我们',
 };
