@@ -1,9 +1,8 @@
 import axios from 'axios';
 import type { AxiosInstance } from 'axios';
 import { storage } from '../config';
-import type { CommissionLedger, CommissionSummary, CommissionTransferAvailability, CommissionTransferResult, DistributorOption, DistributorOverview, PackageEarning, DistributorSite, DistributorSiteStats, PageQuery, SiteAuditLog, SiteOrder, SitePackagePatch, SitePackagesPayload, DomainReviewPayload } from '../types/site';
+import type { CommissionLedger, CommissionSummary, CommissionTransferAvailability, CommissionTransferResult, DistributorOption, DistributorDashboard, PackageEarning, DistributorSite, DistributorSiteStats, PageQuery, SiteAuditLog, SiteOrder, SitePackagePatch, SitePackagesPayload, DomainReviewPayload } from '../types/site';
 import type { ImpactPreview, PriceNotice, SpreadQuote } from '../types/site';
-import { confirmPriceImpact } from '../utils/confirmPriceImpact';
 
 export interface SiteApiResponse<T> { code: number; msg?: string; data?: T; total?: number; }
 export function siteData<T>(response: SiteApiResponse<T>): T { if (response.code !== 20000 || response.data === undefined) throw new Error(response.msg || '操作失败'); return response.data; }
@@ -18,33 +17,68 @@ class SiteApiService {
   private async post<T>(client: AxiosInstance, url: string, data: object): Promise<SiteApiResponse<T>> { return (await client.post<SiteApiResponse<T>>(url, data)).data; }
   private async put<T>(client: AxiosInstance, url: string, data: object): Promise<SiteApiResponse<T>> { return (await client.put<SiteApiResponse<T>>(url, data)).data; }
   private async delete<T>(client: AxiosInstance, url: string): Promise<SiteApiResponse<T>> { return (await client.delete<SiteApiResponse<T>>(url)).data; }
-  private async confirmedUpdate<T>(url: string, data: object): Promise<SiteApiResponse<T>> {
-    const impact = siteData(await this.put<ImpactPreview>(this.admin, url, { ...data, preview_only: true }));
-    if (!await confirmPriceImpact(impact)) throw new Error('已取消修改');
-    return this.put<T>(this.admin, url, { ...data, impact_token: impact.impact_token });
+  private siteList?: { token: string; key: string; expires: number; request: Promise<SiteApiResponse<DistributorSite[]>> };
+  invalidateDistributorSites() { this.siteList = undefined; }
+  private async saveDistributor<T>(url: string, data: object) {
+    const result = await this.put<T>(this.distributor, url, data);
+    if (result.code === 20000) this.invalidateDistributorSites();
+    return result;
   }
   quote(data: {main_price: string; price: string; rate: string; min_profit_amount: string; premium_fee_rate: string; extra_min_price?: string; max_price?: string | null}) {
     return this.post<SpreadQuote>(this.admin, '/star/price_preview', data);
   }
-  getPriceNotices(site_id?: number) { return this.get<PriceNotice[]>(this.distributor, '/my/price-notices', { site_id }); }
+  quoteBatch(items: Parameters<SiteApiService['quote']>[0][]) {
+    return this.post<SpreadQuote[]>(this.admin, '/star/price_preview', { items });
+  }
+  getPriceNotices(site_id: number, current_page: number, summary: boolean, focus_id?: number) {
+    return this.get<{ unread: number; items: PriceNotice[]; has_more: boolean }>(this.distributor, '/my/price-notices', {
+      site_id, current_page, page_size: 10, summary_only: summary ? 1 : undefined, focus_id,
+    });
+  }
   ackPriceNotice(id: number) { return this.post<{ id: number }>(this.distributor, '/my/price-notices', { id }); }
   listSites(params?: PageQuery) { return this.get<DistributorSite[]>(this.admin, '/star/sites', params); }
   listDistributorOptions() { return this.get<DistributorOption[]>(this.admin, '/star/sites', { distributor_options: true }); }
   getSite(id: number) { return this.get<DistributorSite>(this.admin, `/star/sites/${id}`); }
   createSite(data: Partial<DistributorSite>) { return this.post<DistributorSite>(this.admin, '/star/sites', pickFields(data, adminWritable)); }
-  updateSite(data: Partial<DistributorSite> & Pick<DistributorSite, 'id' | 'revision'>) { return this.confirmedUpdate<DistributorSite>('/star/sites', { id: data.id, revision: data.revision, ...pickFields(data, adminUpdateWritable) }); }
+  previewSite(data: Partial<DistributorSite> & Pick<DistributorSite, 'id' | 'revision'>) {
+    return this.put<ImpactPreview>(this.admin, '/star/sites', { id: data.id, revision: data.revision, ...pickFields(data, adminUpdateWritable), preview_only: true });
+  }
+  updateSite(data: Partial<DistributorSite> & Pick<DistributorSite, 'id' | 'revision'>, impact_token?: string) {
+    return this.put<DistributorSite>(this.admin, '/star/sites', { id: data.id, revision: data.revision, ...pickFields(data, adminUpdateWritable), impact_token });
+  }
   deleteSite(id: number) { return this.delete<{ id: number }>(this.admin, `/star/sites/${id}`); }
   getSitePackages(site_id: number) { return this.get<SitePackagesPayload>(this.admin, `/star/sites/${site_id}/packages`); }
-  updateSitePackages(site_id: number, revision: number, items: SitePackagePatch[]) { return this.confirmedUpdate<SitePackagesPayload>(`/star/sites/${site_id}/packages`, { revision, items }); }
+  previewSitePackages(id: number, revision: number, items: SitePackagePatch[]) {
+    return this.put<ImpactPreview>(this.admin, `/star/sites/${id}/packages`, { revision, items, preview_only: true });
+  }
+  updateSitePackages(id: number, revision: number, items: SitePackagePatch[], impact_token?: string) {
+    return this.put<SitePackagesPayload>(this.admin, `/star/sites/${id}/packages`, { revision, items, impact_token });
+  }
   getSiteAudit(site_id: number, params?: PageQuery) { return this.get<SiteAuditLog[]>(this.admin, `/star/sites/${site_id}/audit`, params); }
-  listDistributorSites(params?: PageQuery) { return this.get<DistributorSite[]>(this.distributor, '/my/sites', params); }
+  listDistributorSites({ force, ...params }: PageQuery & { force?: boolean } = {}) {
+    const token = localStorage.getItem('dtoken') || '';
+    const key = JSON.stringify(params);
+    const now = Date.now();
+    const cached = this.siteList;
+    if (!force && token && cached && cached.token === token && cached.key === key && cached.expires > now) return cached.request;
+    const request = this.get<DistributorSite[]>(this.distributor, '/my/sites', params);
+    this.siteList = { token, key, expires: now + 30000, request };
+    const discard = () => { if (this.siteList?.request === request) this.invalidateDistributorSites(); };
+    void request.then(response => { if (response.code !== 20000) discard(); }, discard);
+    return request;
+  }
   getDistributorSite(id: number) { return this.get<DistributorSite>(this.distributor, `/my/sites/${id}`); }
-  updateDistributorSite(data: Partial<DistributorSite> & Pick<DistributorSite, 'id' | 'revision'>) { return this.put<DistributorSite>(this.distributor, `/my/sites/${data.id}`, { revision: data.revision, ...pickFields(data, distributorWritable) }); }
+  updateDistributorSite(data: Partial<DistributorSite> & Pick<DistributorSite, 'id' | 'revision'>) { return this.saveDistributor<DistributorSite>(`/my/sites/${data.id}`, { revision: data.revision, ...pickFields(data, distributorWritable) }); }
   getDistributorSitePackages(site_id: number) { return this.get<SitePackagesPayload>(this.distributor, `/my/sites/${site_id}/packages`); }
-  updateDistributorSitePackages(site_id: number, revision: number, items: SitePackagePatch[]) { return this.put<SitePackagesPayload>(this.distributor, `/my/sites/${site_id}/packages`, { revision, items }); }
+  updateDistributorSitePackages(site_id: number, revision: number, items: SitePackagePatch[]) { return this.saveDistributor<SitePackagesPayload>(`/my/sites/${site_id}/packages`, { revision, items }); }
   getDistributorSiteAudit(site_id: number, params?: PageQuery) { return this.get<SiteAuditLog[]>(this.distributor, `/my/sites/${site_id}/audit`, params); }
-  getDistributorOverview() { return this.get<DistributorOverview>(this.distributor, '/my/overview'); }
-  previewEarning(site_id: number, package_id: number, price: string) { return this.post<PackageEarning>(this.distributor, `/my/sites/${site_id}/preview`, { package_id, price }); }
+  getDistributorOverview(params: { period: 'today' | 'yesterday' | 'week' | 'month'; site_id?: number; scope: 'self' | 'team' }) {
+    return this.get<DistributorDashboard>(this.distributor, '/my/overview', params);
+  }
+  previewEarnings(siteId: number, revision: number, items: { package_id: number; price?: string | null; target_profit?: string }[]) {
+    return this.post<{ site_revision: number; items: { package_id: number; price: string | null; earning?: PackageEarning; error?: string }[] }>(
+      this.distributor, `/my/sites/${siteId}/preview`, { revision, items });
+  }
   getDomainReview(id: number) { return this.get<DomainReviewPayload>(this.admin, `/sites/${id}/domain_review`); }
   decideDomainReview(id: number, action: 'approve' | 'reject') { return this.post<DomainReviewPayload>(this.admin, `/sites/${id}/domain_review`, { action }); }
   getDistributorSiteStats() { return this.get<DistributorSiteStats>(this.distributor, '/distributor/site_stats'); }

@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Chip, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Switch } from '@heroui/react';
+import { usePriceReview } from '../../utils/confirmPriceImpact';
+import siteApi from '../../services/siteApi';
 import type { DistributorSite, SitePackage, SitePackagePatch } from '../../types/site';
 import { AdminQuote, QuoteResult, RateInput } from './AdminSpread';
 import { percent } from './distributorPricing';
@@ -10,7 +12,7 @@ interface Props {
   canManage: boolean;
   canFinancial: boolean;
   busy: boolean;
-  onSave: (items: SitePackagePatch[]) => Promise<boolean>;
+  onSave: (items: SitePackagePatch[], impactToken?: string) => Promise<boolean>;
 }
 
 const money = (value: string | number | null | undefined) => Number(value ?? 0).toFixed(2);
@@ -23,6 +25,7 @@ export default function AdminPricingTable({ site, items, canManage, canFinancial
   const [draft, setDraft] = useState(items);
   const [search, setSearch] = useState('');
   const [confirm, setConfirm] = useState(false);
+  const review = usePriceReview();
   useEffect(() => { setDraft(items); }, [items]);
 
   const visible = useMemo(
@@ -61,7 +64,7 @@ export default function AdminPricingTable({ site, items, canManage, canFinancial
       <Button size="sm" variant="light" isDisabled={!canManage || busy} onPress={() => bulk({ allowed: true }, false)}>授权筛选结果</Button>
       <div className="ml-auto flex gap-2">
         <Button size="sm" variant="light" isDisabled={busy || !patches.length} onPress={() => setDraft(items)}>放弃修改</Button>
-        <Button size="sm" color="primary" isDisabled={busy || !patches.length} onPress={() => setConfirm(true)}>发布修改{patches.length ? `（${patches.length}）` : ''}</Button>
+        <Button size="sm" color="primary" isDisabled={busy || !patches.length} onPress={() => { review.start(() => siteApi.previewSitePackages(site.id, site.revision, patches)); setConfirm(true); }}>发布修改{patches.length ? `（${patches.length}）` : ''}</Button>
       </div>
     </div>
 
@@ -99,6 +102,8 @@ export default function AdminPricingTable({ site, items, canManage, canFinancial
     <Modal isOpen={confirm} onClose={() => !busy && setConfirm(false)} isDismissable={!busy} scrollBehavior="inside"><ModalContent>
       <ModalHeader>确认发布 {patches.length} 项修改</ModalHeader>
       <ModalBody>
+        <p>{site.name} · {site.domains.join('、')}</p>
+        {review.content}
         <ul className="space-y-2 text-sm">{patches.map((patch) => {
           const row = draft.find((item) => item.package_id === patch.package_id)!;
           const original = items.find((item) => item.package_id === patch.package_id)!;
@@ -113,7 +118,7 @@ export default function AdminPricingTable({ site, items, canManage, canFinancial
         })}</ul>
         <p className="text-xs text-default-500">只影响之后的新订单；已下单、已售卡密和有效期内的订阅不受影响。</p>
       </ModalBody>
-      <ModalFooter><Button variant="flat" isDisabled={busy} onPress={() => setConfirm(false)}>返回</Button><Button color="primary" isLoading={busy} onPress={async () => { if (await onSave(patches)) setConfirm(false); }}>确认发布</Button></ModalFooter>
+      <ModalFooter><Button variant="flat" isDisabled={busy} onPress={() => setConfirm(false)}>返回</Button><Button color="primary" isLoading={busy} isDisabled={review.blocked} onPress={async () => { if (await onSave(patches, review.token)) setConfirm(false); }}>确认发布</Button></ModalFooter>
     </ModalContent></Modal>
     {patches.length > 0 && <Chip size="sm" color="primary" variant="flat">有 {patches.length} 个套餐待发布</Chip>}
   </div>;

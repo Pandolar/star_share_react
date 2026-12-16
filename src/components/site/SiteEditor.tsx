@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Button, Card, CardBody, Chip, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Select, SelectItem, Switch, Tab, Tabs, Textarea } from '@heroui/react';
+import { usePriceReview } from '../../utils/confirmPriceImpact';
+import siteApi from '../../services/siteApi';
 import type { DistributorSite, SiteEditPermission } from '../../types/site';
 import { siteFeatureLabels, sitePermissionLabels } from '../../types/site';
 import { UserMarkdown } from '../UserMarkdown';
@@ -12,7 +14,7 @@ interface Props {
   canManage?: boolean;
   canFinancial?: boolean;
   busy: boolean;
-  onSave: (changes: Partial<DistributorSite>) => Promise<boolean>;
+  onSave: (changes: Partial<DistributorSite>, impactToken?: string) => Promise<boolean>;
 }
 
 const fieldLabels: Record<string, string> = {
@@ -26,6 +28,7 @@ export default function SiteEditor({ site, distributor = false, canManage = true
   const [draft, setDraft] = useState<DistributorSite>(site);
   const [domainText, setDomainText] = useState(site.domains.join('\n'));
   const [confirm, setConfirm] = useState(false);
+  const review = usePriceReview();
   useEffect(() => { setDraft(site); setDomainText(site.domains.join('\n')); }, [site]);
   const allowed = (permission: SiteEditPermission) => canManage && (!distributor || site.permissions[permission] === true);
   const patch = (change: Partial<DistributorSite>) => setDraft((current) => ({ ...current, ...change }));
@@ -39,11 +42,17 @@ export default function SiteEditor({ site, distributor = false, canManage = true
   const domains = Array.from(new Set(domainText.split(/[\n,，]+/).map((value) => value.trim().toLowerCase()).filter(Boolean)));
   if (!distributor && JSON.stringify(domains) !== JSON.stringify(site.domains)) changed.domains = domains;
   const hasChanges = Object.keys(changed).length > 0;
+  const financial = !distributor && ['commission_enabled', 'commission_rate', 'premium_fee_rate', 'min_profit_amount', 'sales_mode', 'allow_reward_stacking'].some(key => key in changed);
+  const submit = () => {
+    if (!financial && !('status' in changed || 'permissions' in changed || 'domains' in changed)) { void onSave(changed); return; }
+    review.start(financial ? () => siteApi.previewSite({ id: site.id, revision: site.revision, ...changed }) : undefined);
+    setConfirm(true);
+  };
 
   return <div className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex flex-wrap gap-2"><Chip variant="flat">版本 {site.revision}</Chip><Chip color={site.status === 'active' ? 'success' : 'warning'} variant="flat">{site.status === 'active' ? '正常经营' : '暂停新销售'}</Chip>{site.domains.map((domain) => <Chip key={domain} size="sm" variant="bordered">{domain}</Chip>)}</div>
-      <Button color="primary" isDisabled={!hasChanges || !canManage || busy || (!distributor && draft.commission_enabled && !validRule(rule))} onPress={() => setConfirm(true)}>预览并发布变更</Button>
+      <div className="flex flex-wrap gap-2"><Chip color={site.status === 'active' ? 'success' : 'warning'} variant="flat">{site.status === 'active' ? '正常经营' : site.status === 'pending_approval' ? '待开通' : '暂停新销售'}</Chip>{site.domains.map((domain) => <Chip key={domain} size="sm" variant="bordered">{domain}</Chip>)}</div>
+      <Button color="primary" isDisabled={!hasChanges || !canManage || busy || (!distributor && draft.commission_enabled && !validRule(rule))} isLoading={busy} onPress={submit}>{financial ? '预览并发布变更' : '保存修改'}</Button>
     </div>
     {distributor && <div className="flex flex-wrap gap-2">{Object.entries(sitePermissionLabels).map(([key, label]) => <Chip key={key} size="sm" variant="flat" color={site.permissions[key as SiteEditPermission] ? 'success' : 'default'}>{label}：{site.permissions[key as SiteEditPermission] ? '可编辑' : '管理员锁定'}</Chip>)}</div>}
     <Tabs aria-label="站点配置分类" variant="underlined">
@@ -83,8 +92,8 @@ export default function SiteEditor({ site, distributor = false, canManage = true
         </>}
       </CardBody></Card></Tab>]}
     </Tabs>
-    <Modal isOpen={confirm} onClose={() => !busy && setConfirm(false)} isDismissable={!busy}>
-      <ModalContent><ModalHeader>确认发布站点变更</ModalHeader><ModalBody><p>站点：{site.name} · 基于版本 {site.revision}</p><ul className="list-inside list-disc space-y-2">{Object.keys(changed).map((key) => <li key={key}>{fieldLabels[key] || key}</li>)}</ul><p className="text-sm text-default-500">保存后立即生效并记录修改前后值，历史订单不重新计价。</p></ModalBody><ModalFooter><Button variant="flat" isDisabled={busy} onPress={() => setConfirm(false)}>返回检查</Button><Button color="primary" isLoading={busy} onPress={async () => { if (await onSave(changed)) setConfirm(false); }}>确认发布</Button></ModalFooter></ModalContent>
+    <Modal isOpen={confirm} scrollBehavior="inside" size="3xl" onClose={() => !busy && setConfirm(false)} isDismissable={!busy}>
+      <ModalContent><ModalHeader>确认发布站点变更</ModalHeader><ModalBody><p>站点：{site.name} · {site.domains.join('、')}</p><ul className="list-inside list-disc space-y-2">{Object.keys(changed).map((key) => <li key={key}>{fieldLabels[key] || key}{key === 'commission_rate' || key === 'premium_fee_rate' ? `：${Number((Number(site[key]) * 100).toFixed(4))}% → ${Number((Number(draft[key]) * 100).toFixed(4))}%` : key === 'min_profit_amount' ? `：¥${site[key]} → ¥${draft[key]}` : ''}</li>)}</ul>{review.content}<p className="text-sm text-default-500">保存后立即生效并记录修改前后值，历史订单不重新计价。</p></ModalBody><ModalFooter><Button variant="flat" isDisabled={busy} onPress={() => setConfirm(false)}>返回检查</Button><Button color="primary" isLoading={busy} isDisabled={review.blocked} onPress={async () => { if (await onSave(changed, review.token)) setConfirm(false); }}>确认发布</Button></ModalFooter></ModalContent>
     </Modal>
   </div>;
 }

@@ -32,7 +32,7 @@ const csvCell = (value: unknown) => {
 const readable = (key: string, value: unknown, names: Record<string, string>) => {
   if (key === 'status' || key === 'kind') return names[String(value)] || value;
   if (key === 'seller_is_sub_distributor') return value ? '是' : '否';
-  if (key === 'commission_mode') return value === 'margin' ? '成本价模式' : value === 'rate' ? '比例分成' : value;
+  if (key === 'commission_mode') return value === 'spread' ? '自主定价' : value === 'margin' ? '成本价模式' : value === 'rate' ? '比例分成' : value;
   if (key === 'commission_rate') return value === null || value === undefined || value === '' ? value : `${Number((Number(value) * 100).toFixed(2))}%`;
   return value;
 };
@@ -45,9 +45,15 @@ function downloadCsv(rows: Array<Record<string, unknown>>, filename: string, col
 }
 
 export default function CommissionWorkspace({ distributor = false, fixedSiteId, initialSiteId = null }: Props) {
-  const [tab, setTab] = useState<Section>('orders'); const [page, setPage] = useState(1); const [total, setTotal] = useState(0);
+  const [initial] = useState(() => new URLSearchParams(distributor ? window.location.search : ''));
+  const start = initial.get('from_date') || '';
+  const end = initial.get('to_date') || '';
+  const [ownOnly, setOwnOnly] = useState(initial.get('scope') === 'self');
+  const [tab, setTab] = useState<Section>(start && end ? 'ledger' : 'orders'); const [page, setPage] = useState(1); const [total, setTotal] = useState(0);
   const [owner, setOwner] = useState<number | null>(null); const [siteId, setSiteId] = useState(initialSiteId ? String(initialSiteId) : ''); const [status, setStatus] = useState('');
-  const [month, setMonth] = useState(shanghaiMonth); const [customRange, setCustomRange] = useState(false); const [fromDate, setFromDate] = useState(''); const [toDate, setToDate] = useState('');
+  const [month, setMonth] = useState(shanghaiMonth);
+  const [customRange, setCustomRange] = useState(Boolean(start && end));
+  const [fromDate, setFromDate] = useState(start); const [toDate, setToDate] = useState(end);
   const [summary, setSummary] = useState<CommissionSummary>(emptySummary); const [orders, setOrders] = useState<SiteOrder[]>([]); const [ledger, setLedger] = useState<CommissionLedger[]>([]);
   const [sites, setSites] = useState<DistributorSite[]>([]);
   const [loading, setLoading] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
@@ -65,7 +71,7 @@ export default function CommissionWorkspace({ distributor = false, fixedSiteId, 
   }, [distributor, fixedSiteId]);
 
   const range = useMemo(() => (rangeActive ? { from_date: fromDate, to_date: toDate } : { month }), [rangeActive, month, fromDate, toDate]);
-  const query = useCallback((): PageQuery => ({ ...range, distributor_id: !distributor && owner ? owner : undefined, site_id: fixedSiteId ?? (siteId ? Number(siteId) : undefined) }), [range, distributor, owner, fixedSiteId, siteId]);
+  const query = useCallback((): PageQuery => ({ ...range, ...(distributor && ownOnly ? { scope: 'self' } : {}), distributor_id: !distributor && owner ? owner : undefined, site_id: fixedSiteId ?? (siteId ? Number(siteId) : undefined) }), [range, ownOnly, distributor, owner, fixedSiteId, siteId]);
   const scope = JSON.stringify(query());
   const load = useCallback(async () => {
     const sequence = ++requestSequence.current;
@@ -138,6 +144,7 @@ export default function CommissionWorkspace({ distributor = false, fixedSiteId, 
   </div>;
 
   const filters = <div className="flex flex-wrap items-end gap-3">
+    {distributor && (ownOnly || summary.sales_scope === 'self_and_direct_children') && <Button size="sm" variant="flat" onPress={() => { setOwnOnly(!ownOnly); resetPage(); }}>{ownOnly ? '仅本人 · 切换全部' : '含直属下级 · 仅看本人'}</Button>}
     {!distributor && <div className="w-64"><AdminDistributorSelect value={owner} label="代理" emptyLabel="全部代理" description="" onChange={(value) => { setOwner(value); resetPage(); }} /></div>}
     {!fixedSiteId && (distributor
       ? <Select size="sm" className="w-56" label="站点" selectedKeys={[siteId || 'all']} onChange={(event) => { setSiteId(event.target.value === 'all' ? '' : event.target.value); resetPage(); }}>{[<SelectItem key="all">全部站点</SelectItem>, ...sites.map((site) => <SelectItem key={String(site.id)}>{site.name}</SelectItem>)]}</Select>

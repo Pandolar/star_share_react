@@ -85,3 +85,39 @@ export function TrialPrice({ rule }: { rule: SpreadRule }) {
     {validRule(rule) && <AdminQuote main_price={reference} price={price} rate={rule.commission_rate} min_profit_amount={rule.min_profit_amount} premium_fee_rate={rule.premium_fee_rate} />}
   </div>;
 }
+
+
+type SelectedProduct = { id: number; package_name: string; price?: string | number };
+export function AdminQuoteList({ rule, products }: { rule: SpreadRule; products: SelectedProduct[] }) {
+  const prices = JSON.stringify(products.map(p => [p.id, String(p.price)]));
+  const { commission_rate: rate, min_profit_amount, premium_fee_rate } = rule;
+  const key = JSON.stringify([prices, rate, min_profit_amount, premium_fee_rate]);
+  const [state, setState] = useState<{ key: string; quotes?: SpreadQuote[]; error?: string }>();
+  const [retry, setRetry] = useState(0);
+  const valid = validRule(rule) && products.length > 0;
+  useEffect(() => {
+    if (!valid) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      const selected: [number, string][] = JSON.parse(prices);
+      try {
+        const quotes: SpreadQuote[] = [];
+        for (let start = 0; active && start < selected.length; start += 100) {
+          const batch = selected.slice(start, start + 100).map(([, price]) => ({ main_price: price, price, rate, min_profit_amount, premium_fee_rate }));
+          quotes.push(...siteData(await siteApi.quoteBatch(batch)));
+        }
+        if (active) setState({ key, quotes });
+      } catch (e) {
+        if (active) setState({ key, error: e instanceof Error ? e.message : '暂时无法试算' });
+      }
+    }, 300);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [valid, key, prices, rate, min_profit_amount, premium_fee_rate, retry]);
+  if (!valid) return null;
+  if (!state || state.key !== key) return <p role="status">正在试算 {products.length} 个商品…</p>;
+  if (state.error) return <p className="text-danger">{state.error}<Button size="sm" onPress={() => { setState(undefined); setRetry(n => n + 1); }}>重试</Button></p>;
+  return <div className="space-y-2">{products.map((product, i) => <div key={product.id} className="rounded-lg border border-default-200 p-3">
+    <p>{product.package_name} · 参考价 ¥{product.price}</p>
+    {state.quotes && <QuoteResult quote={state.quotes[i]} />}
+  </div>)}</div>;
+}

@@ -400,6 +400,14 @@ export const packageUserApi = {
             method: 'GET',
         });
     },
+    getLatestPackage: async (packageId: number): Promise<PackageInfoResponse | undefined> => {
+        const response = await createUserRequest<PackageInfoResponse[]>(getUserApiUrl('/u/package'), {
+            method: 'GET',
+            cache: 'no-store',
+        });
+        if (response.code !== 20000) throw new Error(response.msg || '获取最新套餐价格失败');
+        return response.data.find((pkg) => pkg.id === packageId);
+    },
 };
 
 export type PaymentMethod = 'wxpay' | 'alipay';
@@ -430,6 +438,8 @@ export interface CreateOrderOptions {
     use_cashback_credit?: boolean;
     expected_price?: string;
 }
+
+type CheckoutQuoteErrorCode = 'package_price_changed' | 'package_unavailable';
 
 export interface PromotionOrderSnapshot {
     code: string;
@@ -486,7 +496,7 @@ export const orderUserApi = {
         settled?: boolean;
         expires_at?: string | null;
         expires_in_seconds?: number;
-    }>> => {
+    }> & { error_code?: CheckoutQuoteErrorCode }> => {
         return createUserRequest(getUserApiUrl('/u/pay_order'), {
             method: 'POST',
             body: JSON.stringify({ package_id, ...extraData }),

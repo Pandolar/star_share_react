@@ -3,10 +3,10 @@
  * 显示用户当前订阅和可用套餐
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Card, CardBody, Button, Chip, Input, Spinner, Tab, Tabs, Tooltip } from '@heroui/react';
+import { Alert, Card, CardBody, Button, Chip, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Spinner, Tab, Tabs, Tooltip } from '@heroui/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Package, Star, Crown, AlertCircle, Calendar, Timer, ChevronDown, Info } from 'lucide-react';
-import { packageUserApi, orderUserApi, teamUserApi, userInfoApi, type PaymentMethod } from '../../../services/userApi';
+import { packageUserApi, orderUserApi, teamUserApi, userInfoApi, type PackageInfoResponse, type PaymentMethod } from '../../../services/userApi';
 import { toast } from '../../../utils/toast';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { useWhiteLabel } from '../../../contexts/WhiteLabelContext';
@@ -33,19 +33,35 @@ const isSupremePackage = (pkg: PackageInfo) => pkg.level.toLowerCase() === 'supr
 const getPackageCategory = (pkg: PackageInfo): SubscriptionType =>
   isSupremePackage(pkg) ? 'more' : categorizePackage(pkg.duration);
 
+const packageUnavailableMessage = '该套餐已下架或暂不可购买，请选择其他套餐';
+type PurchasablePackage = PackageInfoResponse & { price: number };
+const isPurchasablePackage = (pkg: PackageInfoResponse | undefined): pkg is PurchasablePackage =>
+  pkg?.status === 1 && pkg.purchasable && typeof pkg.price === 'number' && Number.isFinite(pkg.price) && pkg.price > 0;
+type SubscriptionTabProps = { onPaymentOpenChange?: (open: boolean) => void };
 
-export const SubscriptionTab: React.FC<{ onPaymentOpenChange?: (open: boolean) => void }> = ({ onPaymentOpenChange }) => {
-  const [packages, setPackages] = useState<PackageInfo[]>([]);
+
+export const SubscriptionTab: React.FC<SubscriptionTabProps> = (props) => {
+  const { site_id: siteId, loading } = useWhiteLabel();
+  if (loading) return <div className="flex min-h-64 items-center justify-center"><Spinner label="正在确认站点配置..." /></div>;
+  return <SubscriptionCheckout key={siteId ?? 'self'} {...props} />;
+};
+
+const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenChange }) => {
+  const [packages, setPackages] = useState<PackageInfoResponse[]>([]);
   const [loading, setLoading] = useState(true);
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [error, setError] = useState('');
   const [selectedPackage, setSelectedPackage] = useState<PackageInfo | null>(null);
   const [ordinaryOrder, setOrdinaryOrder] = useState<OrderInfo | null>(null);
   const [invoiceOrder, setInvoiceOrder] = useState<OrderInfo | null>(null);
   const [orderLoading, setOrderLoading] = useState(false);
+  const [firstOrderPackageId, setFirstOrderPackageId] = useState<number | null>(null);
+  const firstOrderAttempt = React.useRef<symbol | null>(null);
+  const [priceChange, setPriceChange] = useState<{ previousPrice: number; package: PurchasablePackage } | null>(null);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<PaymentMethod>('wxpay');
   const activeCheckoutIdRef = React.useRef<string | undefined>(undefined);
-  const [selectedCategory, setSelectedCategory] = useState<SubscriptionType>('yearly');
+  const [categoryPreference, setSelectedCategory] = useState<SubscriptionType>('yearly');
   const [showSubscriptionGuide, setShowSubscriptionGuide] = useState(false);
   const [redeemModalOpen, setRedeemModalOpen] = useState(false);
   const [agreementAccepted, setAgreementAccepted] = useState(true);
@@ -56,20 +72,24 @@ export const SubscriptionTab: React.FC<{ onPaymentOpenChange?: (open: boolean) =
   const [subscriptionLoading, setSubscriptionLoading] = useState(true);
   const [subscriptionError, setSubscriptionError] = useState('');
   activeCheckoutIdRef.current = ordinaryOrder?.checkout_id;
-  useEffect(() => { onPaymentOpenChange?.(paymentModalOpen || orderLoading); }, [onPaymentOpenChange, paymentModalOpen, orderLoading]);
+  React.useLayoutEffect(() => () => { firstOrderAttempt.current = null; }, []);
 
 
   const isMobileDevice = useIsMobile();
-  const { loading: siteLoading, subscription_notice: subscriptionNotice, features, payment_methods: paymentMethods, isAgentStorefront } = useWhiteLabel();
+  const { subscription_notice: subscriptionNotice, features, payment_methods: paymentMethods, isAgentStorefront } = useWhiteLabel();
   const canPurchaseOnline = features.online_purchase;
   const canExchangeCdk = features.cdk_exchange;
   const canUseTeam = features.team;
   const firstPaymentMethod = paymentMethods[0];
+  const paymentFlowOpen = paymentModalOpen || orderLoading || firstOrderPackageId !== null || (priceChange !== null && canPurchaseOnline);
+  useEffect(() => { onPaymentOpenChange?.(paymentFlowOpen); }, [onPaymentOpenChange, paymentFlowOpen]);
+  useEffect(() => { if (!canPurchaseOnline && priceChange) setPriceChange(null); }, [canPurchaseOnline, priceChange]);
   const { isRequired: isAgreementRequired } = useUserAgreementRequirement();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileSelectedPackageId, setMobileSelectedPackageId] = useState<number | null>(null);
-  const renewNoticeShown = React.useRef(false);
+  const renewId = new URLSearchParams(location.search).get('renew');
+  const handledRenewId = React.useRef<string | null>(null);
   const { data: limitUsage } = useLimitUsage();
 
   const [cdkCode, setCdkCode] = useState('');
@@ -99,7 +119,7 @@ export const SubscriptionTab: React.FC<{ onPaymentOpenChange?: (open: boolean) =
   );
 
   const groupedPackages = useMemo(() => {
-    const groups: Record<SubscriptionType, PackageInfo[]> = {
+    const groups: Record<SubscriptionType, PackageInfoResponse[]> = {
       weekly: [],
       monthly: [],
       quarterly: [],
@@ -109,9 +129,7 @@ export const SubscriptionTab: React.FC<{ onPaymentOpenChange?: (open: boolean) =
     packages.forEach((pkg) => {
       groups[getPackageCategory(pkg)].push(pkg);
     });
-    Object.keys(groups).forEach((key) => {
-      groups[key as SubscriptionType].sort((a, b) => a.priority - b.priority);
-    });
+    for (const group of Object.values(groups)) group.sort((a, b) => a.priority - b.priority);
     return groups;
   }, [packages]);
 
@@ -120,45 +138,37 @@ export const SubscriptionTab: React.FC<{ onPaymentOpenChange?: (open: boolean) =
     [groupedPackages, subscriptionCategories]
   );
 
-  const fetchPackages = React.useCallback(async () => {
-    if (siteLoading) return;
-    try {
-      setLoading(true);
-      setError('');
-      const response = await packageUserApi.getPackages();
-      if (response.code === 20000) {
-        const sortedPackages = (response.data || []).sort((a, b) => a.priority - b.priority);
-        setPackages(sortedPackages);
-        const firstAvailableCategory = subscriptionCategories.find((c) => sortedPackages.some((p) => getPackageCategory(p) === c.key));
-        const renewId = isMobileDevice && new URLSearchParams(location.search).get('renew');
-        const renewPackage = renewId ? sortedPackages.find((pkg) => String(pkg.id) === renewId) : undefined;
-        if (renewPackage) {
-          setSelectedCategory(getPackageCategory(renewPackage));
-          setMobileSelectedPackageId(renewPackage.id);
-        } else if (firstAvailableCategory) {
-          if (renewId && !renewNoticeShown.current) {
-            renewNoticeShown.current = true;
-            toast.info('该套餐已下架，请重新选择');
-          }
-          setSelectedCategory(firstAvailableCategory.key);
-          setMobileSelectedPackageId(null);
-        }
-      } else {
-        setError(response.msg || '获取套餐列表失败');
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '网络错误');
-    } finally {
-      setLoading(false);
+  const selectedCategory = groupedPackages[categoryPreference].length > 0
+    ? categoryPreference : availableCategories[0]?.key ?? categoryPreference;
+
+  useEffect(() => {
+    let cancelled = false;
+    void packageUserApi.getPackages().then((response) => {
+      if (cancelled) return;
+      if (response.code === 20000) setPackages(response.data || []);
+      else setError(response.msg || '获取套餐列表失败');
+    }).catch((err: unknown) => {
+      if (!cancelled) setError(err instanceof Error ? err.message : '网络错误');
+    }).finally(() => {
+      if (!cancelled) setLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [catalogAttempt]);
+
+  useEffect(() => {
+    if (loading || error || handledRenewId.current === renewId) return;
+    handledRenewId.current = renewId;
+    if (!renewId) return;
+    const renewPackage = packages.find((pkg) => String(pkg.id) === renewId);
+    if (renewPackage) {
+      setSelectedCategory(getPackageCategory(renewPackage));
+      setMobileSelectedPackageId(renewPackage.id);
+    } else {
+      toast.info('该套餐已下架，请重新选择');
     }
-  }, [location.search, subscriptionCategories, siteLoading, isMobileDevice]);
+  }, [error, loading, packages, renewId]);
 
   useEffect(() => {
-    fetchPackages();
-  }, [fetchPackages]);
-
-  useEffect(() => {
-    if (siteLoading) return;
     if (!canUseTeam) {
       setTeamMembershipBlocked(false);
       setTeamMembershipLoading(false);
@@ -183,10 +193,9 @@ export const SubscriptionTab: React.FC<{ onPaymentOpenChange?: (open: boolean) =
         if (!cancelled) setTeamMembershipLoading(false);
       });
     return () => { cancelled = true; };
-  }, [canUseTeam, siteLoading]);
+  }, [canUseTeam]);
 
   const fetchActiveSubscription = useCallback(async () => {
-    if (siteLoading) return;
     if (!canPurchaseOnline) {
       setActiveSubscription(null);
       setSubscriptionError('');
@@ -212,21 +221,22 @@ export const SubscriptionTab: React.FC<{ onPaymentOpenChange?: (open: boolean) =
     } finally {
       setSubscriptionLoading(false);
     }
-  }, [canPurchaseOnline, siteLoading]);
+  }, [canPurchaseOnline]);
 
   useEffect(() => { void fetchActiveSubscription(); }, [fetchActiveSubscription]);
 
   useEffect(() => {
-    if (!canPurchaseOnline || siteLoading) return;
+    if (!canPurchaseOnline) return;
     const refreshOnReturn = () => {
       if (!document.hidden) void fetchActiveSubscription();
     };
     document.addEventListener('visibilitychange', refreshOnReturn);
     return () => document.removeEventListener('visibilitychange', refreshOnReturn);
-  }, [fetchActiveSubscription, canPurchaseOnline, siteLoading]);
+  }, [fetchActiveSubscription, canPurchaseOnline]);
 
   // 创建订单
-  const createOrder = async (pkg: PackageInfo) => {
+  const createOrder = async (pkg: PackageInfoResponse) => {
+    if (firstOrderAttempt.current || orderLoading || paymentModalOpen || !canPurchaseOnline || !isPurchasablePackage(pkg)) return;
     if (!firstPaymentMethod) {
       toast.warning('当前暂未开放在线支付');
       return;
@@ -244,25 +254,51 @@ export const SubscriptionTab: React.FC<{ onPaymentOpenChange?: (open: boolean) =
       return;
     }
     if (activeSubscription && pkg.category === 'GPT' && pkg.priority < activeSubscription.priority) return;
-    setAgreementAccepted(true);
+    const attempt = Symbol();
+    firstOrderAttempt.current = attempt;
+    setFirstOrderPackageId(pkg.id);
+    setPriceChange(null);
+    const markPackageUnavailable = () => {
+      setPackages((current) => current.map((item) => item.id === pkg.id
+        ? { ...item, purchasable: false, price: null } : item));
+      toast.warning(packageUnavailableMessage);
+    };
     try {
-      setOrderLoading(true);
-      setSelectedPackage(pkg);
       const response = await orderUserApi.createOrder(pkg.id, {
         ...(isMobileDevice ? { device: 'mobile' as const } : {}),
         payment_method: firstPaymentMethod,
-        expected_price: pkg.price === null ? undefined : pkg.price.toFixed(2),
+        expected_price: pkg.price.toFixed(2),
       });
+      if (firstOrderAttempt.current !== attempt) return;
       if (response.code === 20000) {
         const responseMethod = response.data.pay_type as PaymentMethod;
         setSelectedPaymentMethod(responseMethod);
+        setAgreementAccepted(true);
+        setSelectedPackage(pkg);
         setOrdinaryOrder({ ...response.data, qr_code: response.data.qr_code || '', pay_type: responseMethod, invoice_snapshot: response.data.invoice_snapshot || null });
         setPaymentModalOpen(true);
-      } else toast.error(response.msg || '创建订单失败');
+      } else if (response.error_code === 'package_price_changed') {
+        const latest = await packageUserApi.getLatestPackage(pkg.id);
+        if (firstOrderAttempt.current !== attempt) return;
+        if (!isPurchasablePackage(latest)) {
+          markPackageUnavailable();
+          return;
+        }
+        const updated = { ...pkg, price: latest.price };
+        setPackages((current) => current.map((item) => item.id === pkg.id ? updated : item));
+        setPriceChange({ previousPrice: pkg.price, package: updated });
+      } else if (response.error_code === 'package_unavailable') {
+        markPackageUnavailable();
+      } else {
+        toast.error(response.msg || '创建订单失败');
+      }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '网络错误');
+      if (firstOrderAttempt.current === attempt) toast.error(err instanceof Error ? err.message : '网络错误');
     } finally {
-      setOrderLoading(false);
+      if (firstOrderAttempt.current === attempt) {
+        firstOrderAttempt.current = null;
+        setFirstOrderPackageId(null);
+      }
     }
   };
 
@@ -402,6 +438,7 @@ export const SubscriptionTab: React.FC<{ onPaymentOpenChange?: (open: boolean) =
     const sortedByPrice = [...regularPackages].sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity));
     return sortedByPrice[Math.floor(sortedByPrice.length / 2)] ?? null;
   };
+  const mostPopular = useMemo(() => getMostPopularPackage(groupedPackages[selectedCategory]), [groupedPackages, selectedCategory]);
 
   const purchaseAction = (pkg: PackageInfo) => {
     if (!activeSubscription || pkg.category !== 'GPT') return { label: '立即订阅', hint: '' };
@@ -419,12 +456,14 @@ export const SubscriptionTab: React.FC<{ onPaymentOpenChange?: (open: boolean) =
     };
   };
 
-  const subscriptionButton = (pkg: PackageInfo, className: string, style?: React.CSSProperties) => {
+  const subscriptionButton = (pkg: PackageInfoResponse, className: string, style?: React.CSSProperties) => {
     const action = purchaseAction(pkg);
-    const disabled = pkg.status !== 1 || teamMembershipLoading || teamMembershipBlocked || subscriptionLoading || Boolean(subscriptionError)
+    const processing = firstOrderPackageId === pkg.id;
+    const purchasable = isPurchasablePackage(pkg);
+    const disabled = !purchasable || teamMembershipLoading || teamMembershipBlocked || subscriptionLoading || Boolean(subscriptionError)
       || (activeSubscription !== null && pkg.category === 'GPT' && pkg.priority < activeSubscription.priority)
-      || (orderLoading && selectedPackage?.id === pkg.id);
-    const label = pkg.status !== 1 ? '暂不可用'
+      || firstOrderPackageId !== null || orderLoading || paymentModalOpen;
+    const label = !purchasable ? '暂不可购买'
       : teamMembershipLoading ? '检查团队状态...'
       : teamMembershipBlocked ? '需先退出团队'
       : subscriptionLoading ? '检查套餐等级...'
@@ -436,9 +475,9 @@ export const SubscriptionTab: React.FC<{ onPaymentOpenChange?: (open: boolean) =
       onClick={() => void createOrder(pkg)}
       style={style}
     >
-      {orderLoading && selectedPackage?.id === pkg.id ? <><div className="loading-spinner" />处理中...</> : label}
+      {processing ? <><div className="loading-spinner" />处理中...</> : label}
     </button>;
-    return action.hint && !teamMembershipLoading && !teamMembershipBlocked && !subscriptionLoading && !subscriptionError && pkg.status === 1 ? (
+    return action.hint && !teamMembershipLoading && !teamMembershipBlocked && !subscriptionLoading && !subscriptionError && purchasable ? (
       <Tooltip content={action.hint} placement="top" className="max-w-xs">
         <span className="block w-full" tabIndex={0}>{button}</span>
       </Tooltip>
@@ -446,15 +485,15 @@ export const SubscriptionTab: React.FC<{ onPaymentOpenChange?: (open: boolean) =
   };
 
   const mobilePlan = isMobileDevice ? groupedPackages[selectedCategory].find(pkg => pkg.id === mobileSelectedPackageId) : undefined;
-  const renderMobilePlan = (pkg: PackageInfo) => {
+  const renderMobilePlan = (pkg: PackageInfoResponse) => {
     const selected = mobilePlan === pkg;
     const action = purchaseAction(pkg);
     return (
       <article key={pkg.id} className={`rounded-2xl border bg-content1 p-4 ${selected ? 'border-primary ring-1 ring-primary' : 'border-default-200'}`}>
-        <button type="button" className="flex w-full items-start justify-between gap-3 text-left" disabled={orderLoading || pkg.status !== 1} onClick={() => setMobileSelectedPackageId(pkg.id)} aria-pressed={selected}>
+        <button type="button" className="flex w-full items-start justify-between gap-3 text-left" disabled={firstOrderPackageId !== null || !isPurchasablePackage(pkg)} onClick={() => setMobileSelectedPackageId(pkg.id)} aria-pressed={selected}>
           <span className="min-w-0"><strong className="block">{pkg.package_name}</strong><span className="text-sm text-default-500">{pkg.level} · {getDurationText(pkg.duration)}</span></span>
-          <span className="shrink-0 text-right"><strong className="block text-xl text-primary">¥{pkg.price}</strong>
-            {!isSupremePackage(pkg) && shouldShowMonthlyPrice(pkg.duration) && <span className="text-xs text-default-500">约 ¥{calculateMonthlyPrice(Number(pkg.price), pkg.duration)} / 30天</span>}
+          <span className="shrink-0 text-right"><strong className="block text-xl text-primary">{pkg.price === null ? '暂不可购买' : `¥${pkg.price}`}</strong>
+            {pkg.price !== null && !isSupremePackage(pkg) && shouldShowMonthlyPrice(pkg.duration) && <span className="text-xs text-default-500">约 ¥{calculateMonthlyPrice(pkg.price, pkg.duration)} / 30天</span>}
           </span>
         </button>
         {selected && action.hint && <p className="mt-2 text-sm text-primary-700">{action.hint}</p>}
@@ -463,9 +502,6 @@ export const SubscriptionTab: React.FC<{ onPaymentOpenChange?: (open: boolean) =
     );
   };
 
-  if (siteLoading) {
-    return <div className="flex min-h-64 items-center justify-center"><Spinner label="正在确认站点配置..." /></div>;
-  }
 
   return (
     <div
@@ -727,7 +763,7 @@ export const SubscriptionTab: React.FC<{ onPaymentOpenChange?: (open: boolean) =
               <AlertCircle className="w-12 h-12 text-danger mx-auto mb-4" />
               <h3 className="text-lg font-semibold text-danger mb-2">加载失败</h3>
               <p className="text-default-600 text-sm mb-4">{error}</p>
-              <Button color="danger" variant="light" onPress={fetchPackages}>
+              <Button color="danger" variant="light" onPress={() => { setError(''); setLoading(true); setCatalogAttempt((attempt) => attempt + 1); }}>
                 重新加载
               </Button>
             </CardBody>
@@ -740,7 +776,7 @@ export const SubscriptionTab: React.FC<{ onPaymentOpenChange?: (open: boolean) =
         <div className="mb-8">
           <Tabs
             selectedKey={selectedCategory}
-            onSelectionChange={(key) => setSelectedCategory(key as SubscriptionType)}
+            onSelectionChange={(key) => { if (!firstOrderAttempt.current) setSelectedCategory(key as SubscriptionType); }}
             variant="light"
             color="primary"
             size="lg"
@@ -786,7 +822,6 @@ export const SubscriptionTab: React.FC<{ onPaymentOpenChange?: (open: boolean) =
             className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 max-w-6xl mx-auto"
           >
             {groupedPackages[selectedCategory].map((pkg, index) => {
-              const mostPopular = getMostPopularPackage(groupedPackages[selectedCategory]);
               const isPopular = mostPopular?.id === pkg.id;
               const monthlyPrice = calculateMonthlyPrice(Number(pkg.price), pkg.duration);
               const showMonthlyPrice = !isSupremePackage(pkg) && shouldShowMonthlyPrice(pkg.duration);
@@ -814,7 +849,7 @@ export const SubscriptionTab: React.FC<{ onPaymentOpenChange?: (open: boolean) =
                       <div className="divider" />
                       {canPurchaseOnline && (
                       <div className="package-price">
-                        {showMonthlyPrice ? (
+                        {pkg.price === null ? <p className="price-daily">暂不可购买</p> : showMonthlyPrice ? (
                           <>
                             <div className="price-main"><span className="price-amount">≈¥{monthlyPrice}</span><span className="price-unit">/ 30天</span></div>
                             <p className="price-daily">共 ¥{pkg.price} / {getDurationText(pkg.duration)}</p>
@@ -839,12 +874,12 @@ export const SubscriptionTab: React.FC<{ onPaymentOpenChange?: (open: boolean) =
       {!loading && !error && packages.length > 0 && isMobileDevice && canPurchaseOnline && (
         <>
           <div className="mb-4 flex flex-wrap gap-2" aria-label="套餐分类">
-            {availableCategories.map(category => <button type="button" key={category.key} disabled={orderLoading} aria-pressed={selectedCategory === category.key} onClick={() => { setSelectedCategory(category.key); setMobileSelectedPackageId(null); }} className={`min-h-11 rounded-xl border px-3 text-sm font-medium ${selectedCategory === category.key ? 'border-primary bg-primary text-white' : 'border-default-200 bg-white text-default-600'}`}>{category.label}</button>)}
+            {availableCategories.map(category => <button type="button" key={category.key} disabled={firstOrderPackageId !== null} aria-pressed={selectedCategory === category.key} onClick={() => { setSelectedCategory(category.key); setMobileSelectedPackageId(null); }} className={`min-h-11 rounded-xl border px-3 text-sm font-medium ${selectedCategory === category.key ? 'border-primary bg-primary text-white' : 'border-default-200 bg-white text-default-600'}`}>{category.label}</button>)}
           </div>
           <div className="grid grid-cols-1 gap-3 pb-24">{groupedPackages[selectedCategory].map(renderMobilePlan)}</div>
           <div className="fixed inset-x-0 z-20 border-t border-default-200 bg-content1 px-4 py-3" style={{ bottom: 'var(--center-nav-height, 0px)' }}>
             <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
-              <div className="min-w-0"><p className="truncate text-sm text-default-500">{mobilePlan?.package_name || '请选择套餐'}</p>{mobilePlan && <strong className="text-xl">¥{mobilePlan.price}</strong>}</div>
+              <div className="min-w-0"><p className="truncate text-sm text-default-500">{mobilePlan?.package_name || '请选择套餐'}</p>{mobilePlan?.price != null && <strong className="text-xl">¥{mobilePlan.price}</strong>}</div>
               <div className="w-32 shrink-0">{mobilePlan ? subscriptionButton(mobilePlan, 'primary') : <Button fullWidth isDisabled>确认套餐</Button>}</div>
             </div>
           </div>
@@ -858,6 +893,25 @@ export const SubscriptionTab: React.FC<{ onPaymentOpenChange?: (open: boolean) =
           <h3 className="text-xl font-semibold text-default-600 mb-2">暂无可用套餐</h3>
           <p className="text-default-400">请稍后再试</p>
         </div>
+      )}
+
+      {priceChange && canPurchaseOnline && (
+        <Modal isOpen onClose={() => setPriceChange(null)}>
+          <ModalContent>
+            <ModalHeader>套餐价格已变更</ModalHeader>
+            <ModalBody>
+              <p>{priceChange.package.package_name} 的售价有更新，请确认后再下单。</p>
+              <dl className="grid grid-cols-2 gap-2">
+                <dt>原价</dt><dd>¥{priceChange.previousPrice.toFixed(2)}</dd>
+                <dt>当前售价</dt><dd className="font-semibold">¥{priceChange.package.price.toFixed(2)}</dd>
+              </dl>
+            </ModalBody>
+            <ModalFooter>
+              <Button variant="light" onPress={() => setPriceChange(null)}>取消</Button>
+              <Button color="primary" onPress={() => void createOrder(priceChange.package)}>按新价下单</Button>
+            </ModalFooter>
+          </ModalContent>
+        </Modal>
       )}
 
       <PaymentModal

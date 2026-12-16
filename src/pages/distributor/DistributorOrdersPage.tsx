@@ -1,29 +1,84 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, CardBody, Input, Pagination, Select, SelectItem, Spinner, Table, TableBody, TableCell, TableColumn, TableHeader, TableRow } from '@heroui/react';
-import { useSearchParams } from 'react-router-dom';
-import { distributorCustomerApi, adminDistributorCustomerApi, SellerOrder } from '../../services/distributorCustomerApi';
-function SaleIncome({ order, admin }: { order: SellerOrder; admin: boolean }) {
+import { Button } from '@heroui/react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { adminDistributorCustomerApi, distributorCustomerApi } from '../../services/distributorCustomerApi';
+import type { SellerOrder } from '../../services/distributorCustomerApi';
+import { orderStatuses, positiveId, SalesDrawer, SalesFilters, SalesRows, SalesStats, useSalesList, useSalesView } from './DistributorSalesView';
+import type { SalesReturn } from './DistributorSalesView';
+
+const statusLabels = Object.fromEntries(orderStatuses);
+const kindLabels = { cash: '现金购买', cdk: 'CDK 兑换' };
+
+function OrderDetail({ order, admin }: { order: SellerOrder; admin: boolean }) {
   const { quote, income } = order;
-  if (!income) return <>—</>;
-  if (!quote) return <>¥{income}</>;
-  return <details className="min-w-32">
-    <summary className="cursor-pointer font-semibold text-success-700">¥{income} · 明细</summary>
-    <div className="mt-2 min-w-48 space-y-1 text-xs leading-5">
-      <p>成交价 ¥{quote.price} · 参考价 ¥{quote.main_price}</p>
-      <p>结算价 ¥{quote.floor}</p>
-      {Number(quote.premium_fee) > 0 && <p>超额服务费 ¥{quote.premium_fee}（¥{quote.premium_amount} × {Number((Number(quote.premium_fee_rate) * 100).toFixed(4))}%）</p>}
-      {admin && <p>平台收入 ¥{quote.platform} · 分销收益 ¥{quote.commission}</p>}
-      {admin && Number(order.sub_income) > 0 && <p>含二级收益 ¥{order.sub_income}</p>}
-      <p className="text-default-500">按下单时的规则计算，后续调价不影响本单。</p>
-    </div>
-  </details>;
+  return <>
+    <p className="break-all font-medium">{order.order_id}</p>
+    <dl className="grid grid-cols-2 gap-3 text-sm">
+      <div><dt className="text-default-500">客户</dt><dd>{order.user_id ? `${order.username || '客户'} #${order.user_id}` : '未关联客户'}</dd></div>
+      <div><dt className="text-default-500">站点</dt><dd>{order.site_name || order.site_id || '—'}</dd></div>
+      <div><dt className="text-default-500">套餐</dt><dd>{order.package_name || '—'}</dd></div>
+      <div><dt className="text-default-500">来源</dt><dd>{kindLabels[order.kind]}</dd></div>
+      <div><dt className="text-default-500">金额</dt><dd>{order.kind === 'cash' ? `¥${order.amount}` : '—'}</dd></div>
+      <div><dt className="text-default-500">状态</dt><dd>{statusLabels[order.status] || order.status}</dd></div>
+      <div><dt className="text-default-500">创建时间</dt><dd>{order.created_at?.slice(0, 16).replace('T', ' ') || '—'}</dd></div>
+      <div><dt className="text-default-500">支付时间</dt><dd>{order.paid_at?.slice(0, 16).replace('T', ' ') || '—'}</dd></div>
+    </dl>
+    <section className="space-y-2 border-t border-divider pt-3 text-sm">
+      <h2 className="font-medium">{admin ? '分销收益' : '我的收益'}</h2>
+      <p className="font-semibold text-success-700">{income ? `¥${income}` : '—'}</p>
+      {income && quote && <div className="space-y-1 leading-5">
+        <p>成交价 ¥{quote.price} · 参考价 ¥{quote.main_price}</p>
+        <p>结算价 ¥{quote.floor}</p>
+        {Number(quote.premium_fee) > 0 && <p>超额服务费 ¥{quote.premium_fee}（¥{quote.premium_amount} × {Number((Number(quote.premium_fee_rate) * 100).toFixed(4))}%）</p>}
+        {admin && <p>平台收入 ¥{quote.platform} · 分销收益 ¥{quote.commission}</p>}
+        {admin && Number(order.sub_income) > 0 && <p>含二级收益 ¥{order.sub_income}</p>}
+        <p className="text-default-500">按下单时的规则计算，后续调价不影响本单。</p>
+      </div>}
+    </section>
+  </>;
 }
 
-const orderStatuses = [{ key: 'all', label: '全部状态' }, { key: 'paid', label: '已支付' }, { key: 'pending', label: '待支付' }, { key: 'failed', label: '失败' }];
-const DistributorOrdersPage: React.FC<{ admin?: boolean }> = ({ admin = false }) => {
-  const [params] = useSearchParams(); const [items, setItems] = useState<SellerOrder[]>([]); const [summary, setSummary] = useState({ orders: 0, cash: 0, cdk: 0, cash_amount: '0' }); const [search, setSearch] = useState(''); const [status, setStatus] = useState('all'); const [site, setSite] = useState(''); const [kind, setKind] = useState('all'); const [fromDate, setFromDate] = useState(''); const [toDate, setToDate] = useState(''); const [page, setPage] = useState(1); const [total, setTotal] = useState(0); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const pageSize = 20;
-  const load = useCallback(async () => { setLoading(true); setError(''); try { const request = admin ? adminDistributorCustomerApi : distributorCustomerApi; const d = await request.orders({ current_page: page, page_size: pageSize, search: search || undefined, status: status === 'all' ? undefined : status, kind: kind === 'all' ? undefined : kind, site_id: site ? Number(site) : undefined, from_date: fromDate || undefined, to_date: toDate || undefined, ...(admin && params.get('distributor_id') ? { distributor_id: Number(params.get('distributor_id')) } : {}) }); setItems(d.items); setSummary({ orders: d.summary.orders || 0, cash: d.summary.cash || 0, cdk: d.summary.cdk || 0, cash_amount: d.summary.cash_amount || '0' }); setTotal(d.total || 0); } catch (e) { setError(e instanceof Error ? e.message : '加载失败'); } finally { setLoading(false); } }, [admin, page, search, status, kind, site, fromDate, toDate, params]);
-  useEffect(() => { void load(); }, [load]); const reset = () => { setPage(1); setSearch(''); setStatus('all'); setKind('all'); setSite(''); setFromDate(''); setToDate(''); };
-  return <main className="space-y-5"><header className="flex flex-wrap items-end justify-between gap-3"><div><h1 className="text-2xl font-semibold">订单</h1><p className="text-sm text-default-500">只显示当前代理销售的订单，CDK 订单不展示兑换码</p></div><Button variant="flat" onPress={reset}>重置筛选</Button></header><Card><CardBody className="grid gap-3 md:grid-cols-3 xl:grid-cols-7"><Input label="搜索" placeholder="订单号或客户" value={search} onValueChange={v => { setSearch(v); setPage(1); }} /><Select label="状态" selectedKeys={[status]} onSelectionChange={keys => { setStatus(String(Array.from(keys)[0] || 'all')); setPage(1); }}>{orderStatuses.map(o => <SelectItem key={o.key}>{o.label}</SelectItem>)}</Select><Select label="来源" selectedKeys={[kind]} onSelectionChange={keys => { setKind(String(Array.from(keys)[0] || 'all')); setPage(1); }}><SelectItem key="all">全部来源</SelectItem><SelectItem key="cash">现金购买</SelectItem><SelectItem key="cdk">CDK兑换</SelectItem></Select><Input label="站点 ID" type="number" value={site} onValueChange={v => { setSite(v); setPage(1); }} /><Input label="开始日期" type="date" value={fromDate} onValueChange={v => { setFromDate(v); setPage(1); }} /><Input label="结束日期" type="date" value={toDate} onValueChange={v => { setToDate(v); setPage(1); }} /><Button color="primary" className="self-end" onPress={() => { setPage(1); void load(); }} isLoading={loading}>查询</Button></CardBody></Card>{error && <Alert color="danger" title={error} />}<div className="grid grid-cols-2 gap-3 md:grid-cols-4"><Card><CardBody><span className="text-sm text-default-500">订单总数</span><strong className="text-2xl">{summary.orders}</strong></CardBody></Card><Card><CardBody><span className="text-sm text-default-500">现金订单</span><strong className="text-2xl">{summary.cash}</strong></CardBody></Card><Card><CardBody><span className="text-sm text-default-500">现金销售额</span><strong className="text-2xl">¥{summary.cash_amount}</strong></CardBody></Card><Card><CardBody><span className="text-sm text-default-500">CDK订单</span><strong className="text-2xl">{summary.cdk}</strong></CardBody></Card></div>{loading ? <Spinner label="加载中…" /> : <><Table aria-label="销售订单"><TableHeader><TableColumn>订单</TableColumn><TableColumn>客户</TableColumn><TableColumn>套餐</TableColumn><TableColumn>来源</TableColumn><TableColumn>金额</TableColumn><TableColumn>{admin ? '分销收益' : '我的收益'}</TableColumn><TableColumn>状态</TableColumn><TableColumn>时间</TableColumn></TableHeader><TableBody emptyContent="暂无订单">{items.map(o => <TableRow key={o.id}><TableCell>{o.kind === 'cdk' ? `CDK #${o.cdk_id || o.id}` : o.order_id}</TableCell><TableCell>{o.user_id ? (o.username || `客户 #${o.user_id}`) : '未关联客户'}</TableCell><TableCell>{o.package_name || '—'}</TableCell><TableCell>{o.kind === 'cdk' ? 'CDK兑换' : '现金购买'}</TableCell><TableCell>{o.kind === 'cdk' ? '—' : '¥' + o.amount}</TableCell><TableCell><SaleIncome order={o} admin={admin} /></TableCell><TableCell>{o.status}</TableCell><TableCell>{(o.paid_at || o.created_at || '').slice(0, 16)}</TableCell></TableRow>)}</TableBody></Table><div className="flex justify-center"><Pagination showControls page={page} total={Math.max(1, Math.ceil(total / pageSize))} onChange={setPage} /></div></>}</main>;
-};
-export default DistributorOrdersPage;
+export default function DistributorOrdersPage({ admin = false }: { admin?: boolean }) {
+  const view = useSalesView(admin, true);
+  const { data, loading, error, refresh } = useSalesList(view, (admin ? adminDistributorCustomerApi : distributorCustomerApi).orders);
+  const detailId = positiveId(view.params.get('detail'));
+  const selected = data?.items.find(order => order.id === detailId);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const salesReturn: SalesReturn | undefined = location.state?.salesReturn;
+  return <main className="space-y-5">
+    <header className="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h1 className="text-2xl font-semibold">订单</h1>
+        <p className="text-sm text-default-500">明细仅显示当前代理销售的订单，CDK 订单不展示兑换码。</p>
+      </div>
+      {salesReturn && <Button variant="light" onPress={() => navigate(salesReturn.to, {
+        state: { restoreSalesScroll: salesReturn.y }, replace: true,
+      })}>返回客户列表</Button>}
+    </header>
+    <SalesFilters view={view} sites={data?.sites || []} loading={loading} refresh={refresh} />
+    {data && <>
+      {data.scope === 'team' && <p className="text-sm text-default-600">以下统计包含本人及直属二级代理；订单明细仅显示本人销售。</p>}
+      <SalesStats values={[
+        ['订单总数', data.summary.orders], ['已支付现金订单', data.summary.cash],
+        ['现金销售额', `¥${data.summary.cash_amount ?? '0.00'}`], ['CDK 订单', data.summary.cdk],
+      ]} />
+    </>}
+    <SalesRows view={view} loading={loading} error={error} caption="销售订单" empty="暂无本人销售订单" items={data?.items} total={data?.total ?? 0}
+      columns={[
+        { label: '订单号', cell: order => <span className="break-all">{order.order_id}</span> },
+        { label: '客户', cell: order => order.user_id ? (order.username || `客户 #${order.user_id}`) : '未关联客户' },
+        { label: '站点', cell: order => order.site_name || order.site_id || '—' },
+        { label: '套餐', cell: order => order.package_name || '—' },
+        { label: '来源', cell: order => kindLabels[order.kind] },
+        { label: '金额', cell: order => order.kind === 'cash' ? `¥${order.amount}` : '—' },
+        { label: admin ? '分销收益' : '我的收益', cell: order => order.income ? `¥${order.income}` : '—' },
+        { label: '状态', cell: order => statusLabels[order.status] || order.status },
+        { label: '时间', cell: order => (order.paid_at || order.created_at)?.slice(0, 16).replace('T', ' ') || '—' },
+        { label: '操作', cell: order => <Button size="sm" variant="flat" isDisabled={loading}
+          onPress={() => view.update({ detail: String(order.id) }, true)}>详情</Button> },
+      ]} />
+    <SalesDrawer open={Boolean(selected)} title="订单详情" onClose={() => view.update({ detail: '' }, true)}>
+      {selected && <OrderDetail order={selected} admin={admin} />}
+    </SalesDrawer>
+  </main>;
+}

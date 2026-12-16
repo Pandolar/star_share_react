@@ -144,6 +144,24 @@ export interface DistributorOverview {
   sites: DistributorOverviewSite[];
   todos: DistributorTodo[];
 }
+export type DistributorOverviewPeriod = 'today' | 'yesterday' | 'week' | 'month';
+export type DistributorOverviewScope = 'self' | 'team';
+export interface DistributorDashboard {
+  period: DistributorOverviewPeriod;
+  scope: DistributorOverviewScope;
+  from_date: string;
+  to_date: string;
+  timezone: 'Asia/Shanghai';
+  as_of: string;
+  is_first_level: boolean;
+  has_team: boolean;
+  site_id: number | null;
+  sites: (Pick<DistributorOverviewSite, 'site_id' | 'name' | 'status' | 'domains'> & { sales_mode: SiteSalesMode; owned: boolean })[];
+  metrics: { cash_orders: number; cash_sales: string; cdk_orders: number; new_customers: number; paid_customers: number; active_customers: number; net_earning: string };
+  wallet: { balance: string; available: string; pending: string; can_withdraw: boolean };
+  notices: { unread: number; items: { id: number; site_id: number; site_name: string; change_count: number }[] };
+  todos: DistributorTodo[];
+}
 export type SitePackagePatch = Pick<SitePackage, 'package_id'> & Partial<Pick<SitePackage, 'allowed' | 'enabled' | 'custom_price' | 'min_price' | 'max_price' | 'min_net_amount' | 'commission_rate_override'>>;
 export interface SitePackagesPayload { site_revision: number; items: SitePackage[]; }
 export interface SiteAuditLog {

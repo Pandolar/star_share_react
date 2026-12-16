@@ -53,16 +53,27 @@ import { showToast } from '../../components/Toast';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import SiteEditor from '../../components/site/SiteEditor';
 import AdminPricingTable from '../../components/site/AdminPricingTable';
-import { AdminQuote, SpreadFields, validRule } from '../../components/site/AdminSpread';
+import { AdminQuoteList, SpreadFields, validRule } from '../../components/site/AdminSpread';
 import { percent } from '../../components/site/distributorPricing';
 import distributorLifecycleApi, { LifecycleRisk } from '../../services/distributorLifecycleApi';
 
 type PermissionKey = 'can_login' | 'can_generate_cdk' | 'can_withdraw' | 'can_create_sub_distributor';
-type DetailTabKey = 'account' | 'business' | 'discount' | 'wallet' | 'sites' | 'subs';
+type DetailTabKey = 'account' | 'discount' | 'wallet' | 'sites' | 'subs';
 
 interface DiscountConfig {
     overall?: number;
     packages?: Record<string, number>;
+}
+
+interface BusinessSummary {
+    site_count: number;
+    active_site_count: number;
+    primary_domain: string | null;
+    sales_modes: string[];
+    product_count: number;
+    customer_count: number;
+    monthly_sales: number;
+    monthly_earnings: number;
 }
 
 interface Distributor {
@@ -85,6 +96,7 @@ interface Distributor {
     parent_distributor_id?: number | null;
     created_at?: string;
     updated_at?: string;
+    business_summary?: BusinessSummary;
 }
 
 interface DistributorFormState {
@@ -135,9 +147,7 @@ const PERMISSIONS: Array<{ key: PermissionKey; label: string; description: strin
     { key: 'can_create_sub_distributor', label: '管理二级代理', description: '允许一级代理创建和管理二级代理，默认关闭。' },
 ];
 
-const SITE_KIND_LABEL: Record<string, string> = { self: '自营', agent: '代理站', generic_white: '通用白牌' };
 const SITE_STATUS_LABEL: Record<string, string> = { active: '正常经营', paused: '暂停新销售', pending_approval: '待审核' };
-const SITES_PAGE_SIZE = 10;
 
 const toOptionalRate = (value: number) => (Number.isNaN(value) ? undefined : value);
 const formatMoney = (value: number | string | undefined) => `¥${Number(value || 0).toFixed(2)}`;
@@ -158,6 +168,7 @@ const formFromDistributor = (distributor: Distributor): DistributorFormState => 
 });
 
 const DistributorsManagePage: React.FC = () => {
+    const initialParams = new URLSearchParams(window.location.search);
     const { can } = useAdminAuth();
     const canCreate = can('distributor.create');
     const canUpdate = can('distributor.update');
@@ -171,18 +182,20 @@ const DistributorsManagePage: React.FC = () => {
     // 列表
     const [distributors, setDistributors] = useState<Distributor[]>([]);
     const [loading, setLoading] = useState(false);
-    const [searchInput, setSearchInput] = useState('');
-    const [query, setQuery] = useState('');
-    const [statusFilter, setStatusFilter] = useState('');
-    const [currentPage, setCurrentPage] = useState(1);
-    const [pageSize, setPageSize] = useState(10);
+    const [searchInput, setSearchInput] = useState(initialParams.get('query') || '');
+    const [query, setQuery] = useState(initialParams.get('query') || '');
+    const [statusFilter, setStatusFilter] = useState(initialParams.get('status') || '');
+    const [currentPage, setCurrentPage] = useState(Math.max(1, Number(initialParams.get('page')) || 1));
+    const [pageSize, setPageSize] = useState(Math.max(1, Number(initialParams.get('page_size')) || 10));
     const [total, setTotal] = useState(0);
-    const [siteCounts, setSiteCounts] = useState<Record<number, number>>({});
-    const [siteCountsLoading, setSiteCountsLoading] = useState(false);
 
     // 详情
     const [detail, setDetail] = useState<Distributor | null>(null);
     const [detailTab, setDetailTab] = useState<DetailTabKey>('account');
+    const sequence = React.useRef({ list: 0, sites: 0, balance: 0, transfer: 0, discounts: 0, subs: 0 });
+    const scrollPosition = React.useRef(0);
+    const [pricing, setPricing] = useState(false);
+    const [catalogReady, setCatalogReady] = useState(false);
     const [formData, setFormData] = useState<DistributorFormState>(DEFAULT_FORM);
     const [formSubmitting, setFormSubmitting] = useState(false);
 
@@ -242,8 +255,6 @@ const DistributorsManagePage: React.FC = () => {
     // 名下站点
     const [detailSites, setDetailSites] = useState<DistributorSite[]>([]);
     const [sitesTotal, setSitesTotal] = useState(0);
-    const [sitesPage, setSitesPage] = useState(1);
-    const [sitesLoading, setSitesLoading] = useState(false);
 
     // 下级代理
     const [subAccounts, setSubAccounts] = useState<Distributor[] | null>(null);
@@ -253,37 +264,19 @@ const DistributorsManagePage: React.FC = () => {
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
     const loginUrl = `${window.location.origin}/distributor/login`;
 
-    const loadSiteCounts = useCallback(async (list: Distributor[]) => {
-        if (list.length === 0) {
-            setSiteCounts({});
-            return;
-        }
-        setSiteCountsLoading(true);
-        try {
-            // 站点接口没有批量按代理统计的能力，按页并发少量请求获取 total，避免一次打爆后端。
-            const next: Record<number, number> = {};
-            for (let start = 0; start < list.length; start += 5) {
-                const chunk = list.slice(start, start + 5);
-                const entries = await Promise.all(chunk.map(async (item) => {
-                    try {
-                        const response = await siteApi.listSites({ distributor_id: item.id, current_page: 1, page_size: 1 });
-                        return [item.id, response.code === 20000 ? Number(response.total || 0) : -1] as const;
-                    } catch {
-                        return [item.id, -1] as const;
-                    }
-                }));
-                entries.forEach(([id, count]) => { next[id] = count; });
-                setSiteCounts({ ...next });
-            }
-        } finally {
-            setSiteCountsLoading(false);
-        }
+    const updateUrl = useCallback((patch: Record<string, string | null>, push = false) => {
+        const params = new URLSearchParams(window.location.search);
+        Object.entries(patch).forEach(([key, value]) => value ? params.set(key, value) : params.delete(key));
+        const queryString = params.toString();
+        const next = `${window.location.pathname}${queryString ? `?${queryString}` : ''}${window.location.hash}`;
+        if (push) window.history.pushState({}, '', next);
+        else window.history.replaceState({}, '', next);
     }, []);
 
     const fetchDistributors = useCallback(async () => {
+        const seq = ++sequence.current.list;
         setLoading(true);
         try {
-            // 后端 /star/distributors 支持 status 过滤；adminApi 的类型未暴露该字段，这里按现有调用方式透传。
             const params = {
                 current_page: currentPage,
                 page_size: pageSize,
@@ -291,6 +284,7 @@ const DistributorsManagePage: React.FC = () => {
                 ...(statusFilter ? { status: Number(statusFilter) } : {}),
             } as Parameters<typeof adminApiService.getDistributors>[0];
             const response = await adminApiService.getDistributors(params);
+            if (seq !== sequence.current.list) return;
             if (response.code === 20000) {
                 const list = Array.isArray(response.data) ? response.data : [];
                 const totalNum = Number(response.total) || 0;
@@ -298,24 +292,28 @@ const DistributorsManagePage: React.FC = () => {
                 setDistributors(list);
                 setTotal(totalNum);
                 if (currentPage > nextTotalPages) setCurrentPage(nextTotalPages);
-                void loadSiteCounts(list);
             } else {
                 setDistributors([]);
                 setTotal(0);
                 showToast(response.msg || '获取分销商列表失败', 'error');
             }
-        } catch (error: any) {
+        } catch (error: unknown) {
+            if (seq !== sequence.current.list) return;
             setDistributors([]);
             setTotal(0);
-            showToast(error.response?.data?.msg || error.message || '获取分销商列表失败', 'error');
+            const failure = error as { response?: { data?: { msg?: string } }; message?: string };
+            showToast(failure.response?.data?.msg || failure.message || '获取分销商列表失败', 'error');
         } finally {
-            setLoading(false);
+            if (seq === sequence.current.list) setLoading(false);
         }
-    }, [currentPage, pageSize, query, statusFilter, loadSiteCounts]);
+    }, [currentPage, pageSize, query, statusFilter]);
 
     useEffect(() => {
         fetchDistributors();
     }, [fetchDistributors]);
+    useEffect(() => {
+        updateUrl({ query: query || null, status: statusFilter || null, page: String(currentPage), page_size: String(pageSize) });
+    }, [query, statusFilter, currentPage, pageSize, updateUrl]);
 
     const applySearch = () => {
         setCurrentPage(1);
@@ -399,6 +397,7 @@ const DistributorsManagePage: React.FC = () => {
     };
 
     const loadBalanceLogs = async (distributor: Distributor) => {
+        const seq = ++sequence.current.balance;
         setBalanceLoading(true);
         try {
             const response = await adminApiService.getDistributorBalanceLog({
@@ -406,24 +405,29 @@ const DistributorsManagePage: React.FC = () => {
                 current_page: 1,
                 page_size: 30,
             });
+            if (seq !== sequence.current.balance) return;
             if (response.code === 20000) setBalanceLogs(response.data?.logs || []);
             else showToast(response.msg || '余额流水加载失败', 'error');
         } catch (error: any) {
+            if (seq !== sequence.current.balance) return;
             showToast(error.response?.data?.msg || error.message || '余额流水加载失败', 'error');
         } finally {
-            setBalanceLoading(false);
+            if (seq === sequence.current.balance) setBalanceLoading(false);
         }
     };
 
     const loadTransferInfo = async (distributor: Distributor) => {
+        const seq = ++sequence.current.transfer;
         setTransferLoading(true);
         try {
             const response = await adminApiService.getDistributorCommissionTransfer(distributor.id);
+            if (seq !== sequence.current.transfer) return;
             setTransferInfo(response.code === 20000 && response.data ? response.data : null);
         } catch {
+            if (seq !== sequence.current.transfer) return;
             setTransferInfo(null);
         } finally {
-            setTransferLoading(false);
+            if (seq === sequence.current.transfer) setTransferLoading(false);
         }
     };
 
@@ -433,13 +437,15 @@ const DistributorsManagePage: React.FC = () => {
         return { overall: config?.overall != null ? Number(config.overall) : undefined, rates };
     };
 
-    const loadDiscounts = async (distributor: Distributor) => {
+    const loadDiscounts = useCallback(async (distributor: Distributor) => {
+        const seq = ++sequence.current.discounts;
         setDiscountLoading(true);
         try {
             const [discountResponse, packageResponse] = await Promise.all([
                 adminApiService.getDistributorDiscounts({ distributor_id: distributor.id }),
                 adminApiService.getPackages({ current_page: 1, page_size: 1000, status: 1 }),
             ]);
+            if (seq !== sequence.current.discounts) return;
             if (packageResponse.code === 20000 && Array.isArray(packageResponse.data)) {
                 setPackageOptions(packageResponse.data
                     .filter((item: any) => Number(item.status) === 1)
@@ -460,75 +466,65 @@ const DistributorsManagePage: React.FC = () => {
             setDistOverall(distInputs.overall);
             setDistPackageRates(distInputs.rates);
         } catch (error: any) {
+            if (seq !== sequence.current.discounts) return;
             showToast(error.response?.data?.msg || error.message || '折扣配置加载失败', 'error');
         } finally {
-            setDiscountLoading(false);
+            if (seq === sequence.current.discounts) setDiscountLoading(false);
         }
-    };
+    }, []);
 
-    const loadDetailSites = async (distributor: Distributor, page: number) => {
-        setSitesLoading(true);
-        try {
-            const response = await siteApi.listSites({ distributor_id: distributor.id, current_page: page, page_size: SITES_PAGE_SIZE });
-            if (response.code === 20000) {
-                setDetailSites(Array.isArray(response.data) ? response.data : []);
-                setSitesTotal(Number(response.total || 0));
-            } else {
-                setDetailSites([]);
-                setSitesTotal(0);
-                showToast(response.msg || '名下站点加载失败', 'error');
-            }
-        } catch (error: any) {
-            setDetailSites([]);
-            setSitesTotal(0);
-            showToast(error.response?.data?.msg || error.message || '名下站点加载失败', 'error');
-        } finally {
-            setSitesLoading(false);
-        }
-    };
 
     const loadBusinessSite = async (distributor: Distributor) => {
+        const seq = ++sequence.current.sites;
         setBusinessLoading(true);
         try {
-            const response = await siteApi.listSites({ distributor_id: distributor.id, current_page: 1, page_size: 1 });
+            const response = await siteApi.listSites({ distributor_id: distributor.id, current_page: 1, page_size: 1000 });
+            if (seq !== sequence.current.sites) return;
             if (response.code !== 20000) {
                 setBusinessSite(null);
                 setBusinessPackages([]);
                 showToast(response.msg || '经营配置加载失败', 'error');
                 return;
             }
-            const site = Array.isArray(response.data) ? response.data[0] || null : null;
+            const sites = Array.isArray(response.data) ? response.data : [];
+            const requestedSite = Number(new URLSearchParams(window.location.search).get('site'));
+            const site = sites.find((item) => item.id === requestedSite) || (sites.length === 1 ? sites[0] : null);
+            setDetailSites(sites);
+            setSitesTotal(Number(response.total || 0));
             setBusinessSite(site);
             setBusinessPackages([]);
-            if (site) await loadBusinessPackages(site.id);
+            setCatalogReady(false);
         } catch (error: any) {
+            if (seq !== sequence.current.sites) return;
             setBusinessSite(null);
             setBusinessPackages([]);
             showToast(error.response?.data?.msg || error.message || '经营配置加载失败', 'error');
         } finally {
-            setBusinessLoading(false);
+            if (seq === sequence.current.sites) setBusinessLoading(false);
         }
     };
 
-    const loadBusinessPackages = async (siteId: number) => {
-        try {
-            const response = await siteApi.getSitePackages(siteId);
-            if (response.code === 20000) setBusinessPackages(response.data?.items || []);
-            else showToast(response.msg || '套餐配置加载失败', 'error');
-        } catch (error: any) {
-            setBusinessPackages([]);
-            showToast(error.response?.data?.msg || error.message || '套餐配置加载失败', 'error');
-        }
-    };
+    useEffect(() => {
+        if (!businessSite || detailTab !== 'sites' || !pricing || catalogReady) return;
+        let active = true;
+        void siteApi.getSitePackages(businessSite.id).then(siteData).then(data => {
+            if (!active) return;
+            if (data.site_revision !== businessSite.revision) throw new Error('站点刚刚被修改，请重新打开站点');
+            setBusinessPackages(data.items);
+            setCatalogReady(true);
+        }).catch(e => { if (active) showToast(e.message || '套餐配置加载失败', 'error'); });
+        return () => { active = false; };
+    }, [businessSite, detailTab, pricing, catalogReady]);
 
-    const saveBusinessSite = async (changes: Partial<DistributorSite>): Promise<boolean> => {
+    const saveBusinessSite = async (changes: Partial<DistributorSite>, impactToken?: string): Promise<boolean> => {
         if (!businessSite) return false;
         setBusinessBusy(true);
         try {
-            const next = siteData(await siteApi.updateSite({ id: businessSite.id, revision: businessSite.revision, ...changes }));
+            const next = siteData(await siteApi.updateSite({ id: businessSite.id, revision: businessSite.revision, ...changes }, impactToken));
             setBusinessSite(next);
             setBusinessPackages([]);
-            await loadBusinessPackages(next.id);
+            setCatalogReady(false);
+            setDetailSites(rows => rows.map(row => row.id === next.id ? next : row));
             showToast('站点配置已发布', 'success');
             return true;
         } catch (error: any) {
@@ -539,13 +535,14 @@ const DistributorsManagePage: React.FC = () => {
         }
     };
 
-    const saveBusinessPackages = async (items: SitePackagePatch[]): Promise<boolean> => {
+    const saveBusinessPackages = async (items: SitePackagePatch[], impactToken?: string): Promise<boolean> => {
         if (!businessSite) return false;
         setBusinessBusy(true);
         try {
-            const next = siteData(await siteApi.updateSitePackages(businessSite.id, businessSite.revision, items));
+            const next = siteData(await siteApi.updateSitePackages(businessSite.id, businessSite.revision, items, impactToken));
             setBusinessPackages(next.items);
             setBusinessSite((current) => current ? { ...current, revision: next.site_revision } : current);
+            setDetailSites(rows => rows.map(row => row.id === businessSite.id ? { ...row, revision: next.site_revision } : row));
             showToast('套餐变更已发布', 'success');
             return true;
         } catch (error: any) {
@@ -593,7 +590,7 @@ const DistributorsManagePage: React.FC = () => {
             }));
             siteCreateModal.onClose();
             showToast('站点已创建，请继续配置品牌、功能与套餐', 'success');
-            await Promise.all([loadBusinessSite(detail), loadDetailSites(detail, 1), fetchDistributors()]);
+            await Promise.all([loadBusinessSite(detail), fetchDistributors()]);
         } catch (error: any) {
             showToast(error.response?.data?.msg || error.message || '站点创建失败', 'error');
         } finally {
@@ -608,7 +605,7 @@ const DistributorsManagePage: React.FC = () => {
             siteData(await siteApi.deleteSite(businessSite.id));
             siteDeleteModal.onClose();
             showToast('站点配置已删除', 'success');
-            await Promise.all([loadBusinessSite(detail), loadDetailSites(detail, 1), fetchDistributors()]);
+            await Promise.all([loadBusinessSite(detail), fetchDistributors()]);
         } catch (error: any) {
             showToast(error.response?.data?.msg || error.message || '删除站点失败', 'error');
         } finally {
@@ -616,9 +613,19 @@ const DistributorsManagePage: React.FC = () => {
         }
     };
 
-    const openDetail = (distributor: Distributor) => {
+    const openDetail = useCallback((distributor: Distributor, fromUrl = false, shortcut?: DetailTabKey) => {
+        if (!fromUrl) scrollPosition.current = window.scrollY;
+        for (const key of Object.keys(sequence.current) as (keyof typeof sequence.current)[]) {
+            if (key !== 'list') sequence.current[key]++;
+        }
         setDetail(distributor);
-        setDetailTab('account');
+        const params = new URLSearchParams(window.location.search);
+        const requestedTab = fromUrl ? params.get('detail_tab') : shortcut;
+        const tab = requestedTab === 'business' ? 'sites' : requestedTab;
+        setDetailTab(tab && ['account', 'discount', 'wallet', 'sites', 'subs'].includes(tab) ? tab as DetailTabKey : 'account');
+        setPricing(fromUrl ? params.get('section') === 'pricing' : shortcut === 'sites');
+        setCatalogReady(false);
+        if (!fromUrl) updateUrl({ distributor_id: String(distributor.id), detail_tab: shortcut || null, site: null, section: shortcut === 'sites' ? 'pricing' : null }, true);
         setFormData(formFromDistributor(distributor));
         setBalanceAction('recharge');
         setBalanceAmount(undefined);
@@ -633,21 +640,34 @@ const DistributorsManagePage: React.FC = () => {
         setDistPackageRates({});
         setDetailSites([]);
         setSitesTotal(0);
-        setSitesPage(1);
         setSubAccounts(null);
         setSubsTruncated(false);
         setBusinessSite(null);
         setBusinessPackages([]);
         setBusinessLoading(false);
-        void loadBalanceLogs(distributor);
-        void loadTransferInfo(distributor);
-        void loadDiscounts(distributor);
-        void loadDetailSites(distributor, 1);
-        void loadBusinessSite(distributor);
-    };
+    }, [updateUrl]);
+    useEffect(() => {
+        const requestedId = Number(new URLSearchParams(window.location.search).get('distributor_id'));
+        if (!detail && requestedId) {
+            const requested = distributors.find((item) => item.id === requestedId);
+            if (requested) openDetail(requested, true);
+        }
+    }, [distributors, detail, openDetail]);
+    useEffect(() => {
+        const restore = () => {
+            const id = Number(new URLSearchParams(window.location.search).get('distributor_id'));
+            const target = distributors.find(row => row.id === id);
+            if (target) openDetail(target, true);
+            else { setDetail(null); requestAnimationFrame(() => window.scrollTo(0, scrollPosition.current)); }
+        };
+        window.addEventListener('popstate', restore);
+        return () => window.removeEventListener('popstate', restore);
+    }, [distributors, openDetail]);
 
     const backToList = () => {
         setDetail(null);
+        updateUrl({ distributor_id: null, detail_tab: null, site: null, section: null });
+        requestAnimationFrame(() => window.scrollTo(0, scrollPosition.current));
         void fetchDistributors();
     };
 
@@ -874,6 +894,7 @@ const DistributorsManagePage: React.FC = () => {
     };
 
     const loadSubAccounts = async (distributor: Distributor) => {
+        const seq = ++sequence.current.subs;
         if (distributor.parent_distributor_id) {
             setSubAccounts([]);
             setSubsTruncated(false);
@@ -882,6 +903,7 @@ const DistributorsManagePage: React.FC = () => {
         setSubsLoading(true);
         try {
             const response = await adminApiService.getDistributors({ current_page: 1, page_size: 1000 });
+            if (seq !== sequence.current.subs) return;
             if (response.code === 20000 && Array.isArray(response.data)) {
                 const list = response.data as Distributor[];
                 setSubAccounts(list.filter((item) => item.parent_distributor_id === distributor.id));
@@ -891,24 +913,30 @@ const DistributorsManagePage: React.FC = () => {
                 showToast(response.msg || '下级代理加载失败', 'error');
             }
         } catch (error: any) {
+            if (seq !== sequence.current.subs) return;
             setSubAccounts([]);
             showToast(error.response?.data?.msg || error.message || '下级代理加载失败', 'error');
         } finally {
-            setSubsLoading(false);
+            if (seq === sequence.current.subs) setSubsLoading(false);
         }
     };
 
     const handleDetailTabChange = (key: React.Key) => {
         const next = String(key) as DetailTabKey;
         setDetailTab(next);
-        if (next === 'subs' && detail && subAccounts === null) {
-            void loadSubAccounts(detail);
-        }
-        if (next === 'wallet' && detail) {
+        updateUrl({ detail_tab: next });
+    };
+
+    useEffect(() => {
+        if (!detail) return;
+        if (detailTab === 'subs') void loadSubAccounts(detail);
+        if (detailTab === 'discount') void loadDiscounts(detail);
+        if (detailTab === 'sites') void loadBusinessSite(detail);
+        if (detailTab === 'wallet') {
             void loadBalanceLogs(detail);
             void loadTransferInfo(detail);
         }
-    };
+    }, [detail, detailTab, loadDiscounts]);
 
     const projectedBalance = useMemo(() => {
         const current = Number(detail?.balance || 0);
@@ -1060,7 +1088,7 @@ const DistributorsManagePage: React.FC = () => {
                     value={searchInput}
                     onValueChange={setSearchInput}
                     onKeyDown={(event) => event.key === 'Enter' && applySearch()}
-                    placeholder="搜索用户名 / 备注"
+                    placeholder="搜索账号 / 店名 / 域名 / 备注"
                     startContent={<Search className="h-4 w-4 text-default-400" />}
                     isClearable
                     onClear={resetFilters}
@@ -1095,7 +1123,7 @@ const DistributorsManagePage: React.FC = () => {
                     <TableColumn>等级</TableColumn>
                     <TableColumn>余额</TableColumn>
                     <TableColumn>进货价摘要</TableColumn>
-                    <TableColumn>名下站点</TableColumn>
+                    <TableColumn>经营摘要</TableColumn>
                     <TableColumn>创建时间</TableColumn>
                     <TableColumn>操作</TableColumn>
                 </TableHeader>
@@ -1129,22 +1157,22 @@ const DistributorsManagePage: React.FC = () => {
                                 </div>
                             </TableCell>
                             <TableCell>
-                                {siteCounts[distributor.id] === undefined ? (
-                                    siteCountsLoading ? (
-                                        <span className="inline-flex items-center gap-2 text-sm text-default-500"><Spinner size="sm" />统计中</span>
-                                    ) : (
-                                        <span className="text-sm text-default-500">-</span>
-                                    )
-                                ) : siteCounts[distributor.id] < 0 ? (
-                                    <span className="text-sm text-default-500">-</span>
-                                ) : (
-                                    <span className="text-sm">{siteCounts[distributor.id]} 个</span>
-                                )}
+                                <div className="space-y-1 text-sm">
+                                    {can('site.read') && <>
+                                        <p>{distributor.business_summary?.site_count ?? 0} 站点 · 营业 {distributor.business_summary?.active_site_count ?? 0}</p>
+                                        <p className="max-w-48 truncate text-xs text-default-500" title={distributor.business_summary?.primary_domain || ''}>{distributor.business_summary?.primary_domain || '暂无主域'}</p>
+                                        <p className="text-xs text-default-500">{(distributor.business_summary?.sales_modes || []).map(mode => mode === 'online' ? '在线' : mode === 'hybrid' ? '在线＋卡密' : '卡密').join(' / ') || '无销售模式'} · {distributor.business_summary?.product_count ?? 0} 商品</p>
+                                    </>}
+                                    {can('distributor.read') && <p className="text-xs text-default-500">{distributor.business_summary?.customer_count ?? 0} 位专属客户</p>}
+                                    {can('commission.read') && <p className="text-xs text-default-500">本月现金销售 {formatMoney(distributor.business_summary?.monthly_sales)} · 收益 {formatMoney(distributor.business_summary?.monthly_earnings)}</p>}
+                                </div>
                             </TableCell>
                             <TableCell>{formatDateTime(distributor.created_at)}</TableCell>
                             <TableCell>
                                 <div className="flex items-center gap-2">
                                     <Button size="sm" color="primary" variant="flat" onPress={() => openDetail(distributor)}>管理</Button>
+                                    {can('site.read') && distributor.business_summary?.sales_modes.some(mode => mode !== 'cdk') && <Button size="sm" variant="light" onPress={() => openDetail(distributor, false, 'sites')}>调价</Button>}
+                                    {distributor.can_generate_cdk && can('distributor.balance.adjust') && <Button size="sm" variant="light" onPress={() => openDetail(distributor, false, 'wallet')}>充值</Button>}
                                     <Button
                                         size="sm"
                                         variant="flat"
@@ -1387,48 +1415,6 @@ const DistributorsManagePage: React.FC = () => {
         </div>
     );
 
-    const renderSitesTab = () => {
-        const sitePages = Math.max(1, Math.ceil(sitesTotal / SITES_PAGE_SIZE));
-        return (
-            <div className="space-y-4">
-                <Alert isVisible color="primary" title="这个代理 → 他的站点 → 站点怎么分钱" description="下面是他名下的站点。域名、品牌、公告、功能开关和分账规则都在站点里设置；二级代理的站点需要一级代理审批后才生效。" />
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="text-sm text-default-500">共 {sitesTotal} 个名下站点</p>
-                    <Button size="sm" variant="flat" color="primary" onPress={() => setDetailTab('business')}>去经营配置设置域名与分账</Button>
-                </div>
-                <Table aria-label="名下站点列表">
-                    <TableHeader>
-                        <TableColumn>站点名称</TableColumn>
-                        <TableColumn>类型</TableColumn>
-                        <TableColumn>状态</TableColumn>
-                        <TableColumn>域名</TableColumn>
-                    </TableHeader>
-                    <TableBody isLoading={sitesLoading} loadingContent={<Spinner label="加载站点中..." />} emptyContent="该代理名下暂无站点">
-                        {detailSites.map((site) => (
-                            <TableRow key={site.id}>
-                                <TableCell>
-                                    <p className="font-medium">{site.name}</p>
-                                    <p className="text-xs text-default-500">ID {site.id}</p>
-                                </TableCell>
-                                <TableCell>{SITE_KIND_LABEL[site.kind || 'agent'] || '代理站'}</TableCell>
-                                <TableCell>
-                                    <Chip size="sm" variant="flat" color={site.status === 'active' ? 'success' : site.status === 'pending_approval' ? 'warning' : 'default'}>
-                                        {SITE_STATUS_LABEL[site.status] || site.status}
-                                    </Chip>
-                                </TableCell>
-                                <TableCell><span className="block max-w-80 break-all text-sm">{site.domains && site.domains.length > 0 ? site.domains.join('、') : '-'}</span></TableCell>
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
-                {sitePages > 1 && (
-                    <div className="flex justify-end">
-                        <Pagination total={sitePages} page={sitesPage} onChange={(page) => { setSitesPage(page); if (detail) void loadDetailSites(detail, page); }} showControls />
-                    </div>
-                )}
-            </div>
-        );
-    };
 
     const renderSubsTab = () => {
         const isFirstLevel = !detail?.parent_distributor_id;
@@ -1479,6 +1465,16 @@ const DistributorsManagePage: React.FC = () => {
         if (businessLoading) {
             return <div className="flex min-h-60 items-center justify-center"><Spinner label="加载经营配置中..." /></div>;
         }
+        if (detailSites.length > 1 && !businessSite) {
+            return <div className="space-y-3"><p className="font-medium">该代理有 {sitesTotal} 个站点，请选择要查看或修改的站点。</p><Select label="选择站点" placeholder="选择站点" onSelectionChange={(keys) => {
+                const siteId = Number(Array.from(keys)[0]);
+                const selected = detailSites.find((site) => site.id === siteId) || null;
+                updateUrl({ site: selected ? String(selected.id) : null });
+                setBusinessSite(selected);
+                setBusinessPackages([]);
+                setCatalogReady(false);
+            }}>{detailSites.map((site) => <SelectItem key={String(site.id)}>{site.name} · #{site.id} · {site.domains.join(', ') || '无域名'}</SelectItem>)}</Select></div>;
+        }
         if (!businessSite) {
             return (
                 <div className="space-y-4">
@@ -1500,13 +1496,20 @@ const DistributorsManagePage: React.FC = () => {
         }
         return (
             <div className="space-y-4">
+                {sitesTotal > 1 && <Select isDisabled={businessBusy} className="max-w-sm" label="当前站点" selectedKeys={businessSite ? [String(businessSite.id)] : []} onSelectionChange={(keys) => {
+                    const siteId = Number(Array.from(keys)[0]);
+                    const selected = detailSites.find((site) => site.id === siteId) || null;
+                    updateUrl({ site: selected ? String(selected.id) : null });
+                    setBusinessSite(selected);
+                    setBusinessPackages([]);
+                    setCatalogReady(false);
+                }}>{detailSites.map((site) => <SelectItem key={String(site.id)}>{site.name} · #{site.id}</SelectItem>)}</Select>}
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-divider p-4">
                     <div className="flex flex-wrap items-center gap-2">
                         <span className="font-medium">{businessSite.name}</span>
                         <Chip size="sm" variant="flat" color={businessSite.status === 'active' ? 'success' : 'warning'}>
                             {SITE_STATUS_LABEL[businessSite.status] || businessSite.status}
                         </Chip>
-                        <Chip size="sm" variant="flat">版本 {businessSite.revision}</Chip>
                         {businessSite.domains.length > 0
                             ? businessSite.domains.map((domain) => <Chip key={domain} size="sm" variant="bordered">{domain}</Chip>)
                             : <span className="text-sm text-default-500">未配置域名</span>}
@@ -1515,7 +1518,9 @@ const DistributorsManagePage: React.FC = () => {
                         删除站点配置
                     </Button>
                 </div>
-                <Tabs aria-label="经营配置分类" variant="underlined">
+                <Tabs aria-label="经营配置分类" variant="underlined" selectedKey={pricing ? 'pricing' : 'site'} onSelectionChange={key => {
+                    setPricing(key === 'pricing'); updateUrl({ section: String(key) });
+                }}>
                     <Tab key="site" title="域名·品牌·功能·分账">
                         <div className="py-3">
                             <SiteEditor
@@ -1530,14 +1535,14 @@ const DistributorsManagePage: React.FC = () => {
                     </Tab>
                     <Tab key="pricing" title="套餐与售价">
                         <div className="py-3">
-                            <AdminPricingTable
+                            {!catalogReady ? <Spinner label="正在加载套餐" /> : <AdminPricingTable
                                 site={businessSite}
                                 items={businessPackages}
                                 canManage={canManageSite}
                                 canFinancial={canManageSiteFinance}
                                 busy={businessBusy}
                                 onSave={saveBusinessPackages}
-                            />
+                            />}
                         </div>
                     </Tab>
                 </Tabs>
@@ -1633,17 +1638,12 @@ const DistributorsManagePage: React.FC = () => {
                                     )}
                                 </div>
                             </Tab>
-                            <Tab key="business" title="经营配置">
-                                <div className="py-3">{renderBusinessTab()}</div>
-                            </Tab>
+                            {can('site.read') && <Tab key="sites" title="站点与经营配置"><div className="py-3">{renderBusinessTab()}</div></Tab>}
                             <Tab key="discount" title="进货价">
                                 <div className="py-3">{renderDiscountTab()}</div>
                             </Tab>
                             <Tab key="wallet" title="钱包流水">
                                 <div className="py-3">{renderWalletTab()}</div>
-                            </Tab>
-                            <Tab key="sites" title="站点与分账">
-                                <div className="py-3">{renderSitesTab()}</div>
                             </Tab>
                             <Tab key="subs" title="下级代理">
                                 <div className="py-3">{renderSubsTab()}</div>
@@ -1689,12 +1689,7 @@ const DistributorsManagePage: React.FC = () => {
                                         {packageOptions.map(item => <SelectItem key={String(item.id)}>{item.package_name} · ¥{item.price}</SelectItem>)}
                                     </Select>
                                     {formData.salesMode !== 'cdk' && <SpreadFields rule={rule} onChange={patch => setRule(current => ({ ...current, ...patch }))} />}
-                                    {packageOptions.filter(p => selectedProducts.includes(String(p.id))).map(p => (
-                                        <div key={p.id} className="rounded-lg border border-default-200 p-3">
-                                            <p>{p.package_name} · 参考价 ¥{p.price}</p>
-                                            {formData.salesMode !== 'cdk' && validRule(rule) && <AdminQuote main_price={String(p.price)} price={String(p.price)} rate={rule.commission_rate} min_profit_amount={rule.min_profit_amount} premium_fee_rate={rule.premium_fee_rate} />}
-                                        </div>
-                                    ))}
+                                    {formData.salesMode !== 'cdk' && <AdminQuoteList rule={rule} products={packageOptions.filter((item) => selectedProducts.includes(String(item.id)))} />}
                                 </>}
                                 {step === 3 && <>
                                     <Input label="站点域名（可稍后绑定）" value={domain} onValueChange={setDomain} placeholder="shop.example.com" />

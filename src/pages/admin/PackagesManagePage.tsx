@@ -50,7 +50,8 @@ import dayjs from 'dayjs';
 import adminApiService from '../../services/adminApi';
 import { Package as PackageType, CreatePackageRequest, UpdatePackageRequest, PackageQueryParams } from '../../types/admin';
 import { showToast } from '../../components/Toast';
-import { confirmPriceImpact } from '../../utils/confirmPriceImpact';
+import { PriceImpactSummary } from '../../utils/confirmPriceImpact';
+import type { ImpactPreview } from '../../types/site';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 
 /**
@@ -79,6 +80,8 @@ const PackagesManagePage: React.FC = () => {
     // Modal控制
     const { isOpen: isCreateOpen, onOpen: onCreateOpen, onClose: onCreateClose } = useDisclosure();
     const { isOpen: isEditOpen, onOpen: onEditOpen, onClose: onEditClose } = useDisclosure();
+    const [review, setReview] = useState<ImpactPreview>();
+    const [editing, setEditing] = useState(false);
     const { isOpen: isViewOpen, onOpen: onViewOpen, onClose: onViewClose } = useDisclosure();
     const { isOpen: isDeleteOpen, onOpen: onDeleteOpen, onClose: onDeleteClose } = useDisclosure();
 
@@ -209,22 +212,22 @@ const PackagesManagePage: React.FC = () => {
     };
 
     const handleEdit = async () => {
+        if (!selectedPackage || editing) return;
+        setEditing(true);
         try {
-            if (!selectedPackage) return;
-
             const updateData = {
                 id: selectedPackage.id,
                 ...formData
             } as UpdatePackageRequest;
-            let impactToken: string | undefined;
-            if (updateData.price !== undefined && Number(updateData.price) !== Number(selectedPackage.price)) {
+            let impactToken = review?.impact_token;
+            if (!review && updateData.price !== undefined && Number(updateData.price) !== Number(selectedPackage.price)) {
                 const preview = await adminApiService.updatePackage({ ...updateData, preview_only: true });
                 const previewData = preview.data;
-                if (preview.code !== 20000 || typeof previewData?.impact_token !== 'string') {
+                if (preview.code !== 20000 || !previewData?.impact_token || !Array.isArray(previewData.impacts)) {
                     showToast(preview.msg || '未获取到调价预览，请刷新后重试', 'error');
                     return;
                 }
-                if (!(await confirmPriceImpact(previewData))) return;
+                if (previewData.impacts.length) { setReview(previewData); return; }
                 impactToken = previewData.impact_token;
             }
             const response = await adminApiService.updatePackage({ ...updateData, ...(impactToken ? { impact_token: impactToken } : {}) });
@@ -235,11 +238,12 @@ const PackagesManagePage: React.FC = () => {
                 setFormData({});
                 setSelectedPackage(null);
             } else {
+                setReview(undefined);
                 showToast(response.msg || '更新套餐失败', 'error');
             }
         } catch {
             showToast('更新套餐失败', 'error');
-        }
+        } finally { setEditing(false); }
     };
 
     const handleStatusChange = async (pkg: PackageType, status: 0 | 1) => {
@@ -293,6 +297,7 @@ const PackagesManagePage: React.FC = () => {
             remarks: pkg.remarks || '',
             status: pkg.status,
         });
+        setReview(undefined);
         onEditOpen();
     };
 
@@ -698,16 +703,17 @@ const PackagesManagePage: React.FC = () => {
             {/* 编辑套餐Modal */}
             <Modal
                 isOpen={isEditOpen}
-                onClose={onEditClose}
+                onClose={() => { if (!editing) onEditClose(); }} isDismissable={!editing}
                 size="3xl"
                 scrollBehavior="inside"
             >
                 <ModalContent>
                     <ModalHeader className="flex gap-2 items-center">
                         <Edit className="w-5 h-5" />
-                        编辑套餐
+                        {review ? '确认售价与收益变更' : '编辑套餐'}
                     </ModalHeader>
                     <ModalBody>
+                        {review ? <><p>{selectedPackage?.package_name} · 参考价 ¥{selectedPackage?.price} → ¥{formData.price}</p><PriceImpactSummary {...review} /></> : <>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <Input
                                 label="套餐名称"
@@ -790,13 +796,14 @@ const PackagesManagePage: React.FC = () => {
                             onValueChange={(remarks) => setFormData({ ...formData, remarks })}
                             minRows={2}
                         />
+                        </>}
                     </ModalBody>
                     <ModalFooter>
-                        <Button variant="light" onPress={onEditClose}>
-                            取消
+                        <Button variant="light" isDisabled={editing} onPress={() => review ? setReview(undefined) : onEditClose()}>
+                            {review ? '返回修改' : '取消'}
                         </Button>
-                        <Button color="primary" onPress={handleEdit}>
-                            保存
+                        <Button color="primary" isLoading={editing} onPress={handleEdit}>
+                            {review ? '确认修改并同步' : '保存'}
                         </Button>
                     </ModalFooter>
                 </ModalContent>

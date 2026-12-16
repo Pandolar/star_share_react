@@ -50,37 +50,47 @@ function Notice({ notice, focused, onRead }: {
   </details>;
 }
 
-export default function DistributorPriceNotices({ focusId, refresh }: { focusId: number | null; refresh: number }) {
+export default function DistributorPriceNotices({ siteId, focusId, refresh }: { siteId: number; focusId: number | null; refresh: number }) {
   const [notices, setNotices] = useState<PriceNotice[]>([]);
   const [open, setOpen] = useState(Boolean(focusId));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  const [page, setPage] = useState(1);
+  const [unread, setUnread] = useState(0);
+  const [more, setMore] = useState(false);
   useEffect(() => { if (focusId) setOpen(true); }, [focusId]);
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError('');
-    void siteApi.getPriceNotices().then((response) => {
-      const rows = siteData(response);
-      if (active) setNotices((previous) => {
-        const readIds = new Set(previous.filter((notice) => notice.read).map((notice) => notice.id));
-        return rows.map((notice) => !notice.read && readIds.has(notice.id) ? { ...notice, read: true } : notice);
-      });
+    void siteApi.getPriceNotices(siteId, page, !open, focusId || undefined).then((response) => {
+      if (!active) return;
+      const data = siteData(response);
+      setNotices(data.items);
+      setUnread(data.unread);
+      setMore(data.has_more);
     }).catch((caught) => {
       if (active) setError(caught instanceof Error ? caught.message : '无法加载调价通知');
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [refresh, retry]);
-  const unread = notices.filter((notice) => !notice.read).length;
+  }, [siteId, refresh, retry, open, page, focusId]);
 
   return <section className="space-y-3 rounded-xl border border-default-200 p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="font-semibold">调价通知 {unread > 0 && <Chip size="sm" color="warning" variant="flat">{unread} 条未读</Chip>}</h2>
-      <Button size="sm" variant="flat" aria-expanded={open} onPress={() => setOpen(!open)}>{open ? '收起通知' : '查看通知与历史'}</Button>
+      <h2 className="font-semibold">本站调价通知 {unread > 0 && <Chip size="sm" color="warning" variant="flat">{unread} 条未读</Chip>}</h2>
+      <Button size="sm" variant="flat" aria-expanded={open} onPress={() => { setPage(1); setOpen(!open); }}>{open ? '收起通知' : '查看通知与历史'}</Button>
     </div>
     {error && <Alert color="danger" title={error} endContent={<Button size="sm" variant="flat" onPress={() => setRetry(retry + 1)}>重试</Button>} />}
-    {open && (notices.length ? notices.map((notice) => <Notice key={notice.id} notice={notice} focused={notice.id === focusId} onRead={(id) => setNotices((rows) => rows.map((row) => row.id === id ? { ...row, read: true } : row))} />)
+    {open && (notices.length ? notices.map((notice) => <Notice key={notice.id} notice={notice} focused={notice.id === focusId} onRead={(id) => {
+      setNotices(rows => rows.map(row => row.id === id ? { ...row, read: true } : row));
+      setUnread(count => Math.max(0, count - 1));
+    }} />)
       : !error && <p className="text-sm text-default-500" role="status">{loading ? '正在加载通知…' : '暂无调价通知。'}</p>)}
+    {open && (page > 1 || more) && <div className="flex items-center gap-2">
+      <Button size="sm" isDisabled={loading || page <= 1} onPress={() => setPage(page - 1)}>上一页</Button>
+      <span>第 {page} 页</span>
+      <Button size="sm" isDisabled={loading || !more} onPress={() => setPage(page + 1)}>下一页</Button>
+    </div>}
   </section>;
 }

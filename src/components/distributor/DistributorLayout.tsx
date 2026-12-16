@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import distributorApiService from '../../services/distributorApi';
 import type { DistributorInfo } from '../../services/distributorApi';
+import siteApi from '../../services/siteApi';
 
 /**
  * 分销商后台布局：顶部导航 + 左侧功能导航 + 右侧内容，对齐管理后台结构。
@@ -53,29 +54,66 @@ const DistributorLayout: React.FC = () => {
         }
     });
 
+    const [settingsReady, setSettingsReady] = useState(false);
+
     useEffect(() => {
         let active = true;
-        void distributorApiService.getSettings().then((response) => {
-            if (active && response.code === 20000 && response.data) {
+        let requesting = false;
+        let refreshPending = false;
+        let refreshedAt = 0;
+        const refresh = () => {
+            if (requesting) { refreshPending = true; return; }
+            const token = localStorage.getItem('dtoken');
+            if (!token) return;
+            requesting = true;
+            refreshedAt = Date.now();
+            void distributorApiService.getSettings().then((response) => {
+                if (!active || token !== localStorage.getItem('dtoken') || response.code !== 20000 || !response.data) return;
+                const serialized = JSON.stringify(response.data);
+                if (serialized !== localStorage.getItem('distributor')) {
+                    localStorage.setItem('distributor', serialized);
+                    siteApi.invalidateDistributorSites();
+                }
                 setDistributor(response.data);
-                localStorage.setItem('distributor', JSON.stringify(response.data));
-            }
-        }).catch(() => undefined);
-        return () => { active = false; };
-    }, [location.pathname]);
+            }).catch(() => undefined).finally(() => {
+                requesting = false;
+                if (!active) return;
+                setSettingsReady(true);
+                if (refreshPending) { refreshPending = false; refresh(); }
+            });
+        };
+        const sync = (event: StorageEvent) => {
+            if (event.key !== 'dtoken' && event.key !== 'distributor') return;
+            if (event.key === 'dtoken') { setDistributor(null); setSettingsReady(false); }
+            siteApi.invalidateDistributorSites();
+            refresh();
+        };
+        refresh();
+        const onFocus = () => { if (Date.now() - refreshedAt >= 30000) refresh(); };
+        window.addEventListener('focus', onFocus);
+        window.addEventListener('storage', sync);
+        window.addEventListener('distributor:settings-changed', refresh);
+        return () => {
+            active = false;
+            window.removeEventListener('focus', onFocus);
+            window.removeEventListener('storage', sync);
+            window.removeEventListener('distributor:settings-changed', refresh);
+        };
+    }, []);
 
     // 二级路径决定高亮的菜单项，如 /distributor/cards → cards
     const currentTab = location.pathname.split('/')[2] || 'home';
 
     const isSubAccount = Boolean(distributor?.parent_distributor_id);
     const modes = distributor?.sales_modes || [];
+    const onlyCdk = modes.length > 0 && modes.every(mode => mode === 'cdk');
     const canUseCdk = distributor?.can_generate_cdk === true && !isSubAccount && (!modes.length || modes.some(mode => mode !== 'online'));
     const canManageChildren = !isSubAccount && distributor?.can_create_sub_distributor === true;
     const domain = distributor?.primary_domain;
     const menuItems = [
         { key: 'home', label: '工作台', icon: <LayoutDashboard className="w-5 h-5" /> },
-        { key: 'sites', label: '我的站点', icon: <Store className="w-5 h-5" /> },
-        { key: 'products', label: '商品管理', icon: <Package className="w-5 h-5" /> },
+        ...(!onlyCdk || distributor?.primary_domain ? [{ key: 'sites', label: '我的站点', icon: <Store className="w-5 h-5" /> }] : []),
+        ...(!onlyCdk ? [{ key: 'products', label: '商品管理', icon: <Package className="w-5 h-5" /> }] : []),
         { key: 'customers', label: '我的客户', icon: <Users className="w-5 h-5" /> },
         { key: 'orders', label: modes.length && modes.every(mode => mode === 'cdk') ? '兑换记录' : '销售订单', icon: <ReceiptText className="w-5 h-5" /> },
         ...(canUseCdk ? [{ key: 'cards', label: 'CDK 进货', icon: <Ticket className="w-5 h-5" /> }] : []),
@@ -83,6 +121,24 @@ const DistributorLayout: React.FC = () => {
         ...(canManageChildren ? [{ key: 'sub-accounts', label: '下级代理', icon: <ShoppingBag className="w-5 h-5" /> }] : []),
     ];
     const restricted = (currentTab === 'sub-accounts' && !canManageChildren) || (currentTab === 'cards' && !canUseCdk);
+    const site = Number(new URLSearchParams(location.search).get('site'));
+    const scope = new URLSearchParams(location.search).get('scope');
+    const goTo = (page: string) => {
+        const query = new URLSearchParams();
+        if (['home', 'sites', 'products', 'customers', 'orders', 'earnings'].includes(page)) {
+            if (Number.isInteger(site) && site > 0 && site <= 2147483647) query.set('site', String(site));
+            if (scope === 'team') query.set('scope', 'team');
+        }
+        const suffix = query.toString();
+        navigate('/distributor/' + page + (suffix ? '?' + suffix : ''));
+        setIsMenuOpen(false);
+    };
+    const bottomKeys = onlyCdk ? ['home', 'cards', 'cdks', 'orders', 'earnings'] : ['home', 'products', 'customers', 'orders', 'earnings'];
+    const bottomLabels: Record<string, string> = { products: '商品', customers: '客户', orders: onlyCdk ? '兑换' : '订单', cards: '进货', cdks: '卡密', earnings: '钱包' };
+    const bottomItems = bottomKeys.flatMap(key => key === 'cdks' && canUseCdk
+        ? [{ key, label: '卡密', icon: <Ticket className="w-5 h-5" /> }]
+        : menuItems.filter(item => item.key === key));
+    const activeBottom = currentTab === 'cards' && new URLSearchParams(location.search).get('tab') === 'cdks' ? 'cdks' : currentTab;
 
     return (
         <div className="min-h-screen bg-default-50">
@@ -134,7 +190,8 @@ const DistributorLayout: React.FC = () => {
                                 color={currentTab === item.key ? 'primary' : 'default'}
                                 startContent={item.icon}
                                 size="lg"
-                                onPress={() => { navigate(`/distributor/${item.key}`); setIsMenuOpen(false); }}
+                                aria-current={currentTab === item.key ? 'page' : undefined}
+                                onPress={() => goTo(item.key)}
                                 className="w-full justify-start text-base"
                             >
                                 {item.label}
@@ -153,7 +210,10 @@ const DistributorLayout: React.FC = () => {
                                 selectionMode="single"
                                 selectedKeys={[currentTab]}
                                 onSelectionChange={(keys) => {
-                                    if (keys !== 'all') navigate(`/distributor/${String(Array.from(keys)[0] || 'home')}`);
+                                    if (keys !== 'all') {
+                                        const key = Array.from(keys)[0];
+                                        if (key !== undefined) goTo(String(key));
+                                    }
                                 }}
                                 variant="flat"
                                 color="primary"
@@ -167,15 +227,15 @@ const DistributorLayout: React.FC = () => {
                         </CardBody>
                     </Card>
                     <div className="flex-1 min-w-0">
-                        {restricted ? (distributor ? <Navigate to="/distributor/home" replace /> : null) : <Outlet context={distributor} />}
+                        {restricted ? (settingsReady ? <Navigate to="/distributor/home" replace /> : null) : <Outlet context={distributor} />}
                     </div>
                 </div>
             </div>
             <nav aria-label="常用操作" className="sm:hidden fixed inset-x-0 bottom-0 z-30 flex justify-evenly bg-content1 border-t border-divider pb-[env(safe-area-inset-bottom)]">
-                {menuItems.filter(item => ['home', 'customers', 'orders', 'cards', 'earnings'].includes(item.key)).map(item => (
-                    <Button key={item.key} variant="light" size="sm" color={item.key === currentTab ? 'primary' : 'default'}
-                        className="flex-col h-16 min-w-0 gap-1 px-2" onPress={() => navigate(`/distributor/${item.key}`)}>
-                        {item.icon}{item.label}
+                {bottomItems.map(item => (
+                    <Button key={item.key} variant="light" size="sm" color={item.key === activeBottom ? 'primary' : 'default'}
+                        aria-current={item.key === activeBottom ? 'page' : undefined} className="flex-col h-16 min-w-0 gap-1 px-2" onPress={() => item.key === 'cdks' ? navigate('/distributor/cards?tab=cdks') : goTo(item.key)}>
+                        {item.icon}{bottomLabels[item.key] || item.label}
                     </Button>
                 ))}
             </nav>

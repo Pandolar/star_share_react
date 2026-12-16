@@ -1,17 +1,14 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import {
     Alert,
     Button,
     Card,
     CardBody,
-    CardFooter,
     CardHeader,
     Chip,
     Divider,
     Form,
-    Listbox,
-    ListboxItem,
     Modal,
     ModalBody,
     ModalContent,
@@ -25,18 +22,19 @@ import {
     Textarea,
     useDisclosure,
 } from '@heroui/react';
-import { RefreshCw, ShieldCheck, Ticket, Wallet } from 'lucide-react';
+import { ShieldCheck, Ticket } from 'lucide-react';
 import dayjs from 'dayjs';
 import distributorApiService from '../../services/distributorApi';
 import type {
-    BalanceLog,
-    DistributorCdkStats,
     DistributorInfo,
+    DistributorGenerateRequest,
     DistributorPackage,
 } from '../../services/distributorApi';
 import { showToast } from '../../components/Toast';
+import walletApi from '../../services/walletApi';
+import { siteData } from '../../services/siteApi';
+import DistributorBalanceHistory from './DistributorBalanceHistory';
 
-const EMPTY_STATS: DistributorCdkStats = { total: 0, used: 0, unused: 0, expired: 0 };
 const formatDateTime = (value?: string | null) => (
     value && dayjs(value).isValid() ? dayjs(value).format('YYYY-MM-DD HH:mm') : '-'
 );
@@ -46,116 +44,95 @@ const DistributorPurchasePage: React.FC = () => {
     const [searchParams] = useSearchParams();
     const requestedPackageId = searchParams.get('package_id');
     const [loading, setLoading] = useState(true);
-    const [distributor, setDistributor] = useState<DistributorInfo | null>(null);
+    const distributor = useOutletContext<DistributorInfo | null>();
     const [pageError, setPageError] = useState('');
     const [balance, setBalance] = useState(0);
-    const [balanceLogs, setBalanceLogs] = useState<BalanceLog[]>([]);
     const [packages, setPackages] = useState<DistributorPackage[]>([]);
-    const [stats, setStats] = useState<DistributorCdkStats>(EMPTY_STATS);
     const [genPackageId, setGenPackageId] = useState('');
     const [genCount, setGenCount] = useState(1);
     const [genExpireDays, setGenExpireDays] = useState<number | undefined>(undefined);
     const [genRemarks, setGenRemarks] = useState('');
     const [generating, setGenerating] = useState(false);
-    const [generateRequestKey, setGenerateRequestKey] = useState('');
+    const [generateRequest, setGenerateRequest] = useState<DistributorGenerateRequest | null>(null);
+    const [generateError, setGenerateError] = useState('');
     const generateModal = useDisclosure();
 
-    const canGenerate = distributor?.permissions?.can_generate_cdk === true && distributor.business_status === 'active';
+    const canGenerate = distributor?.can_generate_cdk === true && !distributor.parent_distributor_id && distributor.business_status === 'active';
     const selectedPackage = packages.find((item) => String(item.package_id) === genPackageId);
     const estimatedCost = Number(((selectedPackage?.unit_price || 0) * (genCount || 0)).toFixed(2));
     const balanceCoverage = estimatedCost > 0 ? Math.min(100, Math.round((balance / estimatedCost) * 100)) : 100;
     const discountActive = distributor?.discount_active !== false;
 
-    const loadPage = useCallback(async () => {
+    const [revision, refresh] = useState(0);
+    useEffect(() => {
+        if (!canGenerate) return;
+        let active = true;
         setLoading(true);
         setPageError('');
-        try {
-            const response = await distributorApiService.getSettings();
-            if (response.code !== 20000 || !response.data) throw new Error(response.msg || '获取账号配置失败');
-            setDistributor(response.data);
-            localStorage.setItem('distributor', JSON.stringify(response.data));
-            const [statsResult, balanceResult, packagesResult] = await Promise.allSettled([
-                distributorApiService.getCdkStats(),
-                distributorApiService.getMyBalance({ current_page: 1, page_size: 20 }),
-                distributorApiService.getPackages(),
-            ]);
-            if (statsResult.status === 'fulfilled' && statsResult.value.code === 20000 && statsResult.value.data) setStats(statsResult.value.data);
-            if (response.data.permissions?.can_generate_cdk === true) {
-                if (balanceResult.status === 'fulfilled' && balanceResult.value.code === 20000 && balanceResult.value.data) {
-                    setBalance(Number(balanceResult.value.data.balance || 0));
-                    setBalanceLogs(balanceResult.value.data.logs || []);
-                }
-                if (packagesResult.status === 'fulfilled' && packagesResult.value.code === 20000 && Array.isArray(packagesResult.value.data)) {
-                    const available = packagesResult.value.data;
-                    setPackages(available);
-                    setGenPackageId(current => available.some(item => String(item.package_id) === current) ? current : String(
-                        available.find(item => String(item.package_id) === requestedPackageId)?.package_id ?? available[0]?.package_id ?? ''));
-                }
-            }
-        } catch (error: unknown) {
-            setPageError(error instanceof Error ? error.message : '页面加载失败，请稍后重试');
-        } finally {
-            setLoading(false);
-        }
-    }, [requestedPackageId]);
-
-    useEffect(() => { void loadPage(); }, [loadPage]);
-
-    const refreshBalance = async () => {
-        const response = await distributorApiService.getMyBalance({ current_page: 1, page_size: 20 });
-        if (response.code === 20000 && response.data) {
-            setBalance(Number(response.data.balance || 0));
-            setBalanceLogs(response.data.logs || []);
-        }
-    };
+        Promise.all([walletApi.wallet(), distributorApiService.getPackages()]).then(([walletResult, packagesResult]) => {
+            const wallet = siteData(walletResult);
+            const available = siteData(packagesResult);
+            if (!active) return;
+            setBalance(Number(wallet.balance));
+            setPackages(available);
+            setGenPackageId(current => String(available.find(item => String(item.package_id) === requestedPackageId)?.package_id
+                ?? available.find(item => String(item.package_id) === current)?.package_id ?? available[0]?.package_id ?? ''));
+        }).catch(error => {
+            if (active) setPageError(error instanceof Error ? error.message : '采购信息加载失败');
+        }).finally(() => { if (active) setLoading(false); });
+        return () => { active = false; };
+    }, [canGenerate, distributor?.id, requestedPackageId, revision]);
 
     const openGenerateConfirmation = () => {
         if (!selectedPackage) { showToast('请选择套餐', 'warning'); return; }
         if (!Number.isInteger(genCount) || genCount < 1 || genCount > 10000) { showToast('单次生成数量需为 1-10000 的整数', 'warning'); return; }
         if (genExpireDays !== undefined && (!Number.isInteger(genExpireDays) || genExpireDays < 0)) { showToast('过期天数必须是大于等于 0 的整数', 'warning'); return; }
         if (estimatedCost > balance) { showToast('余额不足，请联系管理员充值', 'error'); return; }
+        setGenerateError('');
         generateModal.onOpen();
     };
 
     const handleGenerateCdk = async () => {
-        if (!selectedPackage) return;
+        if (!selectedPackage || generating) return;
+        const request = generateRequest ?? {
+            package_id: selectedPackage.package_id,
+            number: genCount,
+            expires_days: genExpireDays ?? null,
+            remarks: genRemarks.trim() || undefined,
+            request_key: crypto.randomUUID(),
+            expected_price: selectedPackage.unit_price.toFixed(2),
+        };
+        setGenerateRequest(request);
         setGenerating(true);
-        // 请求号防重复扣款：网络失败重试沿用同一个号，服务端直接回放原批次。
-        const requestKey = generateRequestKey || crypto.randomUUID();
-        setGenerateRequestKey(requestKey);
+        setGenerateError('');
         try {
-            const response = await distributorApiService.generateCdk({
-                package_id: selectedPackage.package_id,
-                number: genCount,
-                expires_days: genExpireDays ?? null,
-                remarks: genRemarks.trim() || undefined,
-                request_key: requestKey,
-                expected_price: selectedPackage.unit_price.toFixed(2),
-            });
-            if (response.code === 20000 && response.data) {
-                sessionStorage.setItem('distributorLastBatch', response.data.batch_id);
-                generateModal.onClose();
-                setGenerateRequestKey('');
-                showToast(response.data.replayed ? '本次提交此前已处理，未重复扣款' : `已生成 ${response.data.count} 个卡密，扣款 ¥${response.data.total_cost.toFixed(2)}`, 'success');
-                navigate('/distributor/cards?tab=cdks');
+            const response = await distributorApiService.generateCdk(request);
+            if (response.code === 20000 && response.data?.batch_id) {
+                const result = response.data;
+                const next = new URLSearchParams(searchParams);
+                next.set('tab', 'cdks');
+                next.set('batch_id', result.batch_id);
+                next.delete('package_id');
+                showToast(result.replayed ? '已找回原批次，未重复扣款' : `已生成 ${result.count} 个卡密`, 'success');
+                navigate({ search: next.toString() }, { replace: true, state: { generatedCdkBatch: result } });
+            } else if (response.code === 20001 && !response.msg?.startsWith('服务器内部错误') && !response.msg?.startsWith('生成失败:')) {
+                setGenerateRequest(null);
+                setGenerateError(response.msg || '生成失败，请返回核对');
             } else {
-                setGenerateRequestKey('');
-                showToast(response.msg || '生成失败', 'error');
+                setGenerateError('暂未确认生成结果，请用原请求重试，避免重复扣款。');
             }
-        } catch (error: unknown) {
-            // 没有响应时保留请求号，重试不会重复扣款。
-            if (error instanceof Error && (error as { response?: unknown }).response) setGenerateRequestKey('');
-            showToast(error instanceof Error ? error.message : '生成失败', 'error');
+        } catch {
+            setGenerateError('暂未确认生成结果，请用原请求重试，避免重复扣款。');
         } finally {
             setGenerating(false);
         }
     };
 
-    if (loading) {
+    if (!distributor || (canGenerate && loading)) {
         return <div className="flex min-h-[50vh] items-center justify-center"><Spinner size="lg" label="正在加载卡密采购..." /></div>;
     }
-    if (pageError || !distributor) {
-        return <Alert isVisible color="danger" title="页面加载失败" description={pageError || '未获取到分销商信息'} endContent={<Button color="danger" variant="flat" onPress={() => void loadPage()}>重新加载</Button>} className="max-w-xl" />;
+    if (canGenerate && pageError) {
+        return <Alert color="danger" title="采购信息加载失败" description={pageError} endContent={<Button variant="flat" onPress={() => refresh(value => value + 1)}>重新加载</Button>} />;
     }
 
     return <div className="space-y-6">
@@ -173,14 +150,6 @@ const DistributorPurchasePage: React.FC = () => {
             </div>
         </header>
 
-        <div className={`grid gap-4 sm:grid-cols-2 ${canGenerate ? 'lg:grid-cols-6' : 'lg:grid-cols-5'}`}>
-            {canGenerate && <Card shadow="sm"><CardBody><p className="text-sm text-default-500">账户余额</p><p className="mt-1 text-2xl font-semibold">¥{balance.toFixed(2)}</p></CardBody></Card>}
-            <Card shadow="sm"><CardBody><p className="text-sm text-default-500">卡密总数</p><p className="mt-1 text-2xl font-semibold">{stats.total}</p></CardBody></Card>
-            <Card shadow="sm"><CardBody><p className="text-sm text-default-500">可交付未使用</p><p className="mt-1 text-2xl font-semibold text-success">{Math.max(stats.unused - stats.expired, 0)}</p></CardBody></Card>
-            <Card shadow="sm"><CardBody><p className="text-sm text-default-500">已使用</p><p className="mt-1 text-2xl font-semibold">{stats.used}</p></CardBody></Card>
-            <Card shadow="sm"><CardBody><p className="text-sm text-default-500">已过期未用</p><p className="mt-1 text-2xl font-semibold text-warning">{stats.expired}</p></CardBody></Card>
-            <Card shadow="sm"><CardBody><p className="text-sm text-default-500">已停用</p><p className="mt-1 text-2xl font-semibold text-danger">{Math.max(stats.total - stats.used - stats.unused, 0)}</p></CardBody></Card>
-        </div>
 
         {canGenerate ? (
             <div className="grid gap-6 lg:grid-cols-3">
@@ -236,32 +205,7 @@ const DistributorPurchasePage: React.FC = () => {
                     </CardBody>
                 </Card>
 
-                <Card shadow="sm">
-                    <CardHeader className="flex items-center gap-2 font-semibold"><Wallet className="h-5 w-5 text-primary" />最近余额流水</CardHeader>
-                    <Divider />
-                    <CardBody className="gap-3">
-                        {balanceLogs.length === 0 ? (
-                            <p className="text-sm text-default-500">暂无余额流水。余额来自管理员充值或收益划转，生成卡密会自动记录扣款。</p>
-                        ) : (
-                            <Listbox aria-label="最近余额流水" selectionMode="none" variant="flat">
-                                {balanceLogs.slice(0, 8).map((log, index) => (
-                                    <ListboxItem
-                                        key={log.id}
-                                        textValue={`${log.remarks || log.type} ${formatDateTime(log.created_at)}`}
-                                        description={`${log.remarks || log.type} · ${formatDateTime(log.created_at)}`}
-                                        isReadOnly
-                                        showDivider={index < Math.min(balanceLogs.length, 8) - 1}
-                                        startContent={<strong className={log.change_amount >= 0 ? 'text-success' : 'text-danger'}>{log.change_amount >= 0 ? '+' : ''}{Number(log.change_amount).toFixed(2)}</strong>}
-                                        endContent={<span className="whitespace-nowrap text-xs text-default-500">余额 {Number(log.balance_after).toFixed(2)}</span>}
-                                    />
-                                ))}
-                            </Listbox>
-                        )}
-                    </CardBody>
-                    <CardFooter>
-                        <Button size="sm" variant="flat" startContent={<RefreshCw className="h-4 w-4" />} onPress={() => void refreshBalance()}>刷新流水</Button>
-                    </CardFooter>
-                </Card>
+                <DistributorBalanceHistory />
             </div>
         ) : (
             <Alert isVisible color="default" title="当前账号未开通卡密采购" description="你的账号目前只能查看和交付已有卡密；需要采购权限请联系管理员开通。已有卡密在左侧「我的卡密」查看。" />
@@ -278,12 +222,14 @@ const DistributorPurchasePage: React.FC = () => {
         />
 
         {canGenerate && (
-            <Modal isOpen={generateModal.isOpen} onOpenChange={generateModal.onOpenChange} placement="center">
+            <Modal isOpen={generateModal.isOpen} onOpenChange={generateModal.onOpenChange} placement="center"
+                isDismissable={!generateRequest} isKeyboardDismissDisabled={!!generateRequest} hideCloseButton={!!generateRequest}>
                 <ModalContent>
                     {(onClose) => (
                         <>
                             <ModalHeader>确认生成卡密</ModalHeader>
                             <ModalBody className="gap-3">
+                                {generateError && <Alert color="danger" title={generateError} />}
                                 <Alert isVisible color="warning" title="生成成功后费用不可自动退回" description="请确认套餐、数量、有效期和客户信息无误。" />
                                 <div className="grid grid-cols-2 gap-3 text-sm">
                                     <span className="text-default-500">套餐</span><strong className="text-right">{selectedPackage?.package_name || '-'}</strong>
@@ -295,8 +241,9 @@ const DistributorPurchasePage: React.FC = () => {
                                 </div>
                             </ModalBody>
                             <ModalFooter>
-                                <Button variant="light" onPress={onClose}>返回检查</Button>
-                                <Button color="success" isLoading={generating} onPress={() => void handleGenerateCdk()}>确认生成并扣款</Button>
+                                <Button variant="light" isDisabled={!!generateRequest} onPress={onClose}>返回检查</Button>
+                                {!generateRequest && generateError && <Button variant="flat" onPress={() => { onClose(); refresh(value => value + 1); }}>刷新价格和余额</Button>}
+                                <Button color="success" isLoading={generating} onPress={() => void handleGenerateCdk()}>{generateRequest ? '重试原请求' : '确认生成并扣款'}</Button>
                             </ModalFooter>
                         </>
                     )}

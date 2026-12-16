@@ -189,6 +189,7 @@ export interface DistributorCdkStats {
     used: number;
     unused: number;
     expired: number;
+    deliverable: number;
 }
 
 export interface DistributorCdkQuery {
@@ -308,11 +309,17 @@ class DistributorApiService {
         return response.data;
     }
 
+    /** 批次交付不受列表分页、搜索或状态筛选影响。 */
+    async getCdkDelivery(batchId: string): Promise<DistributorApiResponse<string[]>> {
+        const response = await this.api.get('/cdk', { params: { batch_id: batchId, delivery: '1' } });
+        return response.data;
+    }
+
     /**
      * 查看当前分销商的卡密汇总
      */
-    async getCdkStats(): Promise<DistributorApiResponse<DistributorCdkStats>> {
-        const response = await this.api.get('/cdk/stats');
+    async getCdkStats(batchId?: string): Promise<DistributorApiResponse<DistributorCdkStats>> {
+        const response = await this.api.get('/cdk/stats', { params: { batch_id: batchId } });
         return response.data;
     }
 

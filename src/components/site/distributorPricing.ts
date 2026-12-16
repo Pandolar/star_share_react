@@ -73,16 +73,52 @@ export function estimatedProfit(earning?: PackageEarning | null) {
     ? yen(earning.without_invite.mine) : '—';
 }
 
-export async function fetchPriceEstimate(siteId: number, row: SitePackage, price: string | null) {
-  const amount = price ?? row.main_price;
-  if (samePrice(amount, row.custom_price ?? row.main_price) && row.earning && !row.earning.out_of_range && !row.earning.without_invite.rejected) {
-    return row.earning;
+export type QuoteInput = { package_id: number; price?: string | null; target_profit?: string };
+
+export function isPricingConflict(error: unknown) {
+  return error instanceof Error && /站点配置已被其他操作更新|站点配置已更新|站点设置已变更|参考价或可售范围已更新|409/.test(error.message);
+}
+
+export async function fetchPriceEstimates(siteId: number, revision: number, items: QuoteInput[]) {
+  const result = siteData(await siteApi.previewEarnings(siteId, revision, items));
+  if (result.site_revision !== revision) throw new Error('站点设置已变更，请刷新后重新试算。');
+  return new Map(result.items.map((item) => [item.package_id, item]));
+}
+
+export function quoteError(row: SitePackage, price: string | null, earning?: PackageEarning) {
+  if (!earning) return '没有收到商品试算结果。';
+  if (!samePrice(price ?? row.main_price, earning.price) || !samePrice(row.main_price, earning.main_price)
+      || !samePrice(row.min_price, earning.min_price) || !samePrice(row.max_price, earning.max_price)) {
+    throw new Error('参考价或可售范围已更新，请刷新后重新试算。');
   }
-  const result = siteData(await siteApi.previewEarning(siteId, row.package_id, amount));
-  if (!samePrice(amount, result.price) || !samePrice(row.main_price, result.main_price)
-      || !samePrice(row.min_price, result.min_price) || !samePrice(row.max_price, result.max_price)) {
-    throw new Error('参考价或可售范围已更新，请刷新商品后重试。');
-  }
-  if (result.out_of_range || result.without_invite.rejected) throw new Error('此售价无法成交，请选择其他价格。');
-  return result;
+  return earning.out_of_range || earning.without_invite.rejected ? '此售价无法成交，请选择其他价格。' : '';
+}
+
+export type PriceDraft = { kind: 'single'; packageId: number; mode: 'follow' | 'fixed' | 'target'; value: string };
+export type BatchScope = 'selected' | 'filtered' | 'all';
+export type BatchOperation = 'follow' | 'percentUp' | 'percentDown' | 'fixedUp' | 'fixedDown' | 'min' | 'target';
+export type BatchDraft = { kind: 'batch'; scope: BatchScope; operation: BatchOperation; value: string; ids: number[] };
+export type PricingDraft = { status: Record<number, boolean>; revision: number; editor?: PriceDraft | BatchDraft };
+
+// Memory also keeps drafts available on same-page navigation when browser storage is disabled.
+const pricingDrafts = new Map<string, PricingDraft>();
+
+export function readPricingDraft(key: string, revision: number): PricingDraft {
+  const cached = pricingDrafts.get(key);
+  if (cached) return cached;
+  try {
+    const stored = sessionStorage.getItem(key);
+    if (stored) return JSON.parse(stored);
+  } catch { /* Browser storage is optional. */ }
+  return { status: {}, revision };
+}
+
+export function storePricingDraft(key: string, draft: PricingDraft) {
+  const dirty = Boolean(draft.editor || Object.keys(draft.status).length);
+  if (dirty) pricingDrafts.set(key, draft);
+  else pricingDrafts.delete(key);
+  try {
+    if (dirty) sessionStorage.setItem(key, JSON.stringify(draft));
+    else sessionStorage.removeItem(key);
+  } catch { /* Keep the in-memory copy. */ }
 }

@@ -14,7 +14,12 @@ const DistributorCardsPage: React.FC = () => {
         <Tabs
             aria-label="卡密进货"
             selectedKey={tab}
-            onSelectionChange={(key) => setParams(key === 'cdks' ? { tab: 'cdks' } : {}, { replace: true })}
+            onSelectionChange={(key) => setParams(current => {
+                const next = new URLSearchParams(current);
+                if (key === 'cdks') next.set('tab', 'cdks');
+                else { next.delete('tab'); next.delete('batch_id'); }
+                return next;
+            }, { replace: true })}
             variant="underlined"
         >
             <Tab key="purchase" title="进货" />
