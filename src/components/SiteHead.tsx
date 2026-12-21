@@ -4,10 +4,10 @@ import { useLocation } from 'react-router-dom';
 import { useWhiteLabel } from '../contexts/WhiteLabelContext';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { siteBrand, siteIdentity } from '../utils/siteBrand';
+import { mobileInstall } from '../utils/installPolicy';
 
 const neutralIcon = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const publicUrl = process.env.PUBLIC_URL || '';
-const staticManifest = `${publicUrl}/manifest.json`;
 const selfLogo = `${publicUrl}/img/logo.png`;
 const sitePages: Record<string, string> = {
   '/login': '登录',
@@ -98,7 +98,7 @@ function centerPageTitle(search: string, isMobile: boolean) {
 function useSiteManifest(brand: string, icon: string, iconSize: string) {
   const [brandedManifest, setBrandedManifest] = useState<{ brand: string; icon: string; iconSize: string; href: string }>();
   useEffect(() => {
-    if (!brand && !icon) {
+    if (!mobileInstall || (!brand && !icon)) {
       setBrandedManifest(undefined);
       return;
     }
@@ -120,7 +120,7 @@ function useSiteManifest(brand: string, icon: string, iconSize: string) {
     return () => URL.revokeObjectURL(url);
   }, [brand, icon, iconSize]);
   return brandedManifest?.brand === brand && brandedManifest.icon === icon && brandedManifest.iconSize === iconSize
-    ? brandedManifest.href : staticManifest;
+    ? brandedManifest.href : undefined;
 }
 
 export default function SiteHead() {
@@ -156,7 +156,7 @@ export default function SiteHead() {
         {brand && <meta name="apple-mobile-web-app-title" content={brand} />}
         <link rel="icon" href={favicon} />
         {image && <link rel="apple-touch-icon" href={image} />}
-        <link rel="manifest" href={manifest} />
+        {manifest && <link rel="manifest" href={manifest} />}
       </Helmet>
     </>
   );

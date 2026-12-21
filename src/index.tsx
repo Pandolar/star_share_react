@@ -7,6 +7,11 @@ import reportWebVitals from './reportWebVitals';
 import { stripRecoveryParam } from './utils/assetRecovery';
 import { enableChunkCacheBypass } from './utils/chunkCacheBypass';
 import { installGlobalClientErrorHandlers } from './services/clientLogger';
+import { mobileInstall } from './utils/installPolicy';
+
+if (!mobileInstall) {
+  window.addEventListener('beforeinstallprompt', event => event.preventDefault());
+}
 
 // 自愈重载会带一次性时间戳参数绕过缓存；异步 chunk 也复用该参数
 enableChunkCacheBypass();
