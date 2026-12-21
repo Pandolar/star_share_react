@@ -326,6 +326,7 @@ const UserCenter: React.FC = () => {
   // 获取当前激活的Tab组件
   const getCurrentTabComponent = () => {
     if (activeTab === 'subscription') return <SubscriptionTab onPaymentOpenChange={onPaymentOpenChange} />;
+    if (activeTab === 'profile') return <ProfileTab team={teamOverview} />;
     const currentTab = tabConfigs.find(tab => tab.key === activeTab);
     if (!currentTab) return null;
     const Component = currentTab.component;

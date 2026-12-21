@@ -115,7 +115,7 @@ export default function MobileCenter({ tabs, team, publicInfoReady, inviteUnread
       case 'account': return <ProfileTab />;
       case 'feedback': return <FeedbackPanel mobileConfig={feedback ?? undefined} />;
       case 'preferences': return <BadgePreferences tabs={tabs} />;
-      case 'usage': return <UsageSection />;
+      case 'usage': return <UsageSection team={team} />;
       case 'subscription': return <SubscriptionTab onPaymentOpenChange={onPaymentOpenChange} />;
       case 'redeem': return <RedeemPage embedded />;
       case 'profile': return (

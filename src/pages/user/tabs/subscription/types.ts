@@ -1,5 +1,9 @@
 /** Subscription Tab 共享类型与工具 */
-import type { PaymentMethod } from '../../../../services/userApi';
+import type { PackageInfoResponse, PaymentMethod } from '../../../../services/userApi';
+
+export type PurchasablePackage = PackageInfoResponse & { price: number };
+export const isPurchasablePackage = (pkg: PackageInfoResponse | undefined): pkg is PurchasablePackage =>
+  pkg?.status === 1 && pkg.purchasable && typeof pkg.price === 'number' && Number.isFinite(pkg.price) && pkg.price > 0;
 
 
 export interface PackageInfo {

@@ -5,6 +5,7 @@ import MobileNotice from './MobileNotice';
 import { useNavigate } from 'react-router-dom';
 import { useWhiteLabel } from '../../contexts/WhiteLabelContext';
 import { useLimitUsage } from '../../hooks/useLimitUsage';
+import { QuotaCards } from './tabs/QuotaCards';
 import { compensationApi, userInfoApi, type CompensationItem, type TeamOverview } from '../../services/userApi';
 import { getCookie } from '../../utils/cookies';
 import { toast } from '../../utils/toast';
@@ -115,9 +116,6 @@ export default function MobileOverview({ brand, team, open, contact, unread }: O
   const showTeam = !!team?.team;
   const canUse = user?.status === 1 && active;
   const name = activeTeam ? activeTeam.package_name || activeTeam.team_name : plan?.package_name;
-  const cards = usage.data?.limits || [];
-  const urgent = cards.filter(c => c.limit > 0 && c.remaining / c.limit <= 0.2).slice(0, 2);
-  const visible = urgent.length === 2 ? urgent : urgent.concat(cards.filter(c => c !== urgent[0]).slice(0, 2 - urgent.length));
   const actions = [
     ...(redeem && online ? [{ label: '兑换激活码', icon: Ticket, click: () => open('redeem') }] : []),
     ...(contact ? [{ label: '在线客服', icon: Headphones, click: contact }] : []),
@@ -154,13 +152,9 @@ export default function MobileOverview({ brand, team, open, contact, unread }: O
           <button className="flex min-h-11 items-center text-sm text-primary" onClick={() => open('usage')}>查看全部<ChevronRight size={16} /></button>
         </div>
         {usage.error ? <button className="flex min-h-11 items-center gap-2 text-sm text-danger" onClick={usage.refetch}><RefreshCw size={16} />额度加载失败，点击重试</button>
-          : usage.loading ? <p role="status" className="text-sm text-default-500">正在加载额度…</p>
-          : !visible.length ? <p className="text-sm text-default-500">暂无额度限制信息</p>
-          : visible.map(item => <div key={`${item.scope}:${item.name}`} className="mt-2 text-sm">
-            <div className="flex items-baseline justify-between gap-2"><span className="min-w-0">{item.scope === 'default' ? '其他模型' : item.name}</span><span className="shrink-0 font-medium tabular-nums">{item.limit > 0 ? `剩余 ${item.remaining} / ${item.limit}` : '不可用'}</span></div>
-            {item.limit > 0 && <div className="my-2 h-1.5 overflow-hidden rounded-full bg-default-100"><div className={`h-full rounded-full ${item.remaining / item.limit <= 0.2 ? 'bg-warning' : 'bg-success'}`} style={{ width: `${Math.min(100, item.remaining * 100 / item.limit)}%` }} /></div>}
-            <p className="text-xs text-default-500">每 {item.window} · {item.mode_label}{item.reset_in ? ` · ${item.reset_in} 后恢复` : ''}</p>
-          </div>)}
+          : usage.loading && !usage.data ? <p role="status" className="text-sm text-default-500">正在加载额度…</p>
+          : !usage.data?.limits.length ? <p className="text-sm text-default-500">暂无额度限制信息</p>
+          : <QuotaCards usage={usage} user={user} team={team} compact />}
       </section>
       {user?.email?.endsWith('@default.com') && <button className="center-panel w-full p-4 text-left text-sm text-primary" onClick={() => open('account', { openEdit: 'email' })}>尚未绑定真实邮箱，立即绑定 ›</button>}
       {!!team?.invitations.incoming.length && <button className="center-panel w-full p-4 text-left text-sm text-primary" onClick={() => open('team')}>有 {team.invitations.incoming.length} 条团队邀请待处理 ›</button>}

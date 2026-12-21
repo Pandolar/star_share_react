@@ -21,6 +21,8 @@ import { useLimitUsage } from '../../../hooks/useLimitUsage';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   PackageInfo,
+  isPurchasablePackage,
+  type PurchasablePackage,
   OrderInfo,
   SubscriptionType,
   SubscriptionCategory,
@@ -34,9 +36,6 @@ const getPackageCategory = (pkg: PackageInfo): SubscriptionType =>
   isSupremePackage(pkg) ? 'more' : categorizePackage(pkg.duration);
 
 const packageUnavailableMessage = '该套餐已下架或暂不可购买，请选择其他套餐';
-type PurchasablePackage = PackageInfoResponse & { price: number };
-const isPurchasablePackage = (pkg: PackageInfoResponse | undefined): pkg is PurchasablePackage =>
-  pkg?.status === 1 && pkg.purchasable && typeof pkg.price === 'number' && Number.isFinite(pkg.price) && pkg.price > 0;
 type SubscriptionTabProps = { onPaymentOpenChange?: (open: boolean) => void };
 
 
@@ -88,9 +87,10 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileSelectedPackageId, setMobileSelectedPackageId] = useState<number | null>(null);
-  const renewId = new URLSearchParams(location.search).get('renew');
-  const handledRenewId = React.useRef<string | null>(null);
-  const { data: limitUsage } = useLimitUsage();
+  const params = new URLSearchParams(location.search);
+  const targetId = params.get('renew') || params.get('upgrade');
+  const handledTargetId = React.useRef<string | null>(null);
+  const { data: limitUsage } = useLimitUsage(true, false);
 
   const [cdkCode, setCdkCode] = useState('');
   const openCdkRedeem = (initialCode = '') => {
@@ -156,17 +156,17 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
   }, [catalogAttempt]);
 
   useEffect(() => {
-    if (loading || error || handledRenewId.current === renewId) return;
-    handledRenewId.current = renewId;
-    if (!renewId) return;
-    const renewPackage = packages.find((pkg) => String(pkg.id) === renewId);
-    if (renewPackage) {
-      setSelectedCategory(getPackageCategory(renewPackage));
-      setMobileSelectedPackageId(renewPackage.id);
+    if (loading || error || handledTargetId.current === targetId) return;
+    handledTargetId.current = targetId;
+    if (!targetId) return;
+    const target = packages.find(pkg => String(pkg.id) === targetId);
+    if (isPurchasablePackage(target)) {
+      setSelectedCategory(getPackageCategory(target));
+      setMobileSelectedPackageId(target.id);
     } else {
       toast.info('该套餐已下架，请重新选择');
     }
-  }, [error, loading, packages, renewId]);
+  }, [error, loading, packages, targetId]);
 
   useEffect(() => {
     if (!canUseTeam) {
@@ -834,7 +834,7 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
                   transition={{ delay: index * 0.1, duration: 0.4 }}
                   className="relative h-full"
                 >
-                  <div className={`subscription-card ${isSupremePackage(pkg) ? 'supreme' : isPopular ? 'popular' : ''}`}>
+                  <div className={`subscription-card ${isSupremePackage(pkg) ? 'supreme' : isPopular ? 'popular' : ''} ${String(pkg.id) === targetId ? 'ring-2 ring-primary' : ''}`}>
                     {isPopular && <div className="popular-badge">最受欢迎</div>}
                     <div className="card-body">
                       <div className="package-header">

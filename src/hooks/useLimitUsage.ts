@@ -1,21 +1,34 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { limitUsageApi, LimitUsageData } from '../services/userApi';
+
+export interface LimitUsageState {
+  data: LimitUsageData | null;
+  fetchedAt: number;
+  loading: boolean;
+  error: string;
+  refetch: () => Promise<void>;
+}
 
 /**
  * 拉取当前用户额度使用详情的共享 Hook。
  * 供个人主页的套餐卡片（展示配额规则）和使用额度区块复用，避免重复请求。
  */
-export function useLimitUsage(enabled: boolean = true) {
+export function useLimitUsage(enabled = true, live = true): LimitUsageState {
+  const [fetchedAt, setFetchedAt] = useState(0);
+  const fetching = useRef(false);
   const [data, setData] = useState<LimitUsageData | null>(null);
   const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState('');
 
   const fetchUsage = useCallback(async () => {
+    if (fetching.current) return;
+    fetching.current = true;
     try {
       setLoading(true);
       setError('');
       const resp = await limitUsageApi.getUsage();
       if (resp.code === 20000) {
+        setFetchedAt(Date.now());
         setData(resp.data);
       } else {
         setError(resp.msg || '获取使用额度失败');
@@ -23,6 +36,7 @@ export function useLimitUsage(enabled: boolean = true) {
     } catch (err) {
       setError(err instanceof Error ? err.message : '网络错误');
     } finally {
+      fetching.current = false;
       setLoading(false);
     }
   }, []);
@@ -31,7 +45,29 @@ export function useLimitUsage(enabled: boolean = true) {
     if (enabled) fetchUsage();
   }, [enabled, fetchUsage]);
 
-  return { data, loading, error, refetch: fetchUsage };
+  useEffect(() => {
+    if (!enabled || !live || !data || error || loading) return;
+    // 所有分组共用一个恢复请求；后台标签回到前台时再与服务端同步。
+    let next = Infinity;
+    for (const item of data.limits) {
+      if (item.limit > 0 && item.reset_in_seconds != null && item.reset_in_seconds > 0) {
+        next = Math.min(next, fetchedAt + item.reset_in_seconds * 1000);
+      }
+    }
+    const refresh = () => {
+      if (!document.hidden) void fetchUsage();
+    };
+    const timer = Number.isFinite(next) ? window.setTimeout(refresh, Math.min(2147483647, Math.max(0, next - Date.now()) + 250)) : undefined;
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('pageshow', refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('pageshow', refresh);
+    };
+  }, [enabled, live, data, error, loading, fetchedAt, fetchUsage]);
+
+  return { data, fetchedAt, loading, error, refetch: fetchUsage };
 }
 
 /**

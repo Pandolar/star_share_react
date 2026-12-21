@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Card, CardBody, Chip, Spinner, Button, Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, useDisclosure } from '@heroui/react';
 import { User, Mail, Calendar, Shield, AlertCircle, Package, Crown, MessageCircle, ArrowUpCircle, Gauge, Snowflake, Info, Gift, Wallet, ReceiptText, Trash2, ChevronDown, Settings2 } from 'lucide-react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { userInfoApi, compensationApi, CompensationItem } from '../../../services/userApi';
+import { userInfoApi, compensationApi, CompensationItem, type TeamOverview } from '../../../services/userApi';
 import { getCookie } from '../../../utils/cookies';
 import { IdentityAvatar } from '../../../components/identity/IdentityAvatar';
 import { useIsMobile } from '../../../hooks/useIsMobile';
@@ -58,7 +58,7 @@ const getPackageLevelStyle = (level?: string) => {
   }
 };
 
-export const ProfileTab: React.FC = () => {
+export const ProfileTab: React.FC<{ team?: TeamOverview | null }> = ({ team }) => {
   const { features, loading: whiteLabelLoading } = useWhiteLabel();
   const [userInfo, setUserInfo] = useState<UserInfo | null>(null);
   const [loading, setLoading] = useState(true);
@@ -76,8 +76,8 @@ export const ProfileTab: React.FC = () => {
   const [claimResult, setClaimResult] = useState<{ title: string; days: number; level: string | null } | null>(null);
 
   // 额度详情：用于在套餐卡片展示当前套餐的配额规则，并共享给使用额度区块
-  const { data: usageData, loading: usageLoading, error: usageError, refetch: refetchUsage } = useLimitUsage(!isMobile);
-  const quotaRule = summarizeQuotaRule(usageData);
+  const usage = useLimitUsage(!isMobile);
+  const quotaRule = summarizeQuotaRule(usage.data);
 
   const [editModal, setEditModal] = useState<{ open: boolean; tab: EditTabKey }>({ open: false, tab: 'username' });
   const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
@@ -526,7 +526,7 @@ export const ProfileTab: React.FC = () => {
           })()}
 
           {/* 使用额度：紧跟当前套餐 */}
-          <UsageSection usage={usageData} loading={usageLoading} error={usageError} onRefresh={refetchUsage} />
+          <UsageSection usage={usage} user={userInfo} team={team} />
 
           {/* 账户统计 */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
