@@ -1,13 +1,19 @@
 import type { SiteModePayload } from '../services/userApi';
+import openai from '../assets/home/openai.svg';
+import claude from '../assets/home/claude-color.svg';
+import gemini from '../assets/home/gemini-color.svg';
+import grok from '../assets/home/grok.svg';
+import wechat from '../assets/home/wechat.svg';
+import alipay from '../assets/home/alipay.svg';
 
 export const models = [
-  { name: 'ChatGPT', company: 'OpenAI', icon: '/img/home/openai.svg', version: 'GPT-6.3 Astra',
+  { name: 'ChatGPT', company: 'OpenAI', icon: openai, version: 'GPT-6.3 Astra',
     description: '本站主推的 GPT 系列，适合日常问答、复杂推理、内容创作和代码开发。' },
-  { name: 'Claude', company: 'Anthropic', icon: '/img/home/claude-color.svg', version: 'Claude 5.5',
+  { name: 'Claude', company: 'Anthropic', icon: claude, version: 'Claude 5.5',
     description: '适合阅读长文、提炼会议要点、润色文案，也可以用来审查代码。' },
-  { name: 'Gemini', company: 'Google', icon: '/img/home/gemini-color.svg', version: 'Gemini 4',
+  { name: 'Gemini', company: 'Google', icon: gemini, version: 'Gemini 4',
     description: '从知识问答到学习研究，帮你梳理资料、比较观点、制定学习计划。' },
-  { name: 'Grok', company: 'xAI', icon: '/img/home/grok.svg', version: 'Grok 4.7',
+  { name: 'Grok', company: 'xAI', icon: grok, version: 'Grok 4.7',
     description: '适合开放式问答和创意构思，试着从不同角度分析同一个问题。' },
 ];
 
@@ -47,8 +53,8 @@ export function homeOptions({ features, status, payment_methods }: HomeSite, sig
   const redeem = status === 'active' && !!features.cdk_exchange;
   const team = purchase && !!features.team;
   const payments = purchase ? payment_methods.map(method => method === 'wxpay'
-    ? { name: '微信支付', icon: '/img/home/wechat.svg' }
-    : { name: '支付宝', icon: '/img/home/alipay.svg' }) : [];
+    ? { name: '微信支付', icon: wechat }
+    : { name: '支付宝', icon: alipay }) : [];
   const paymentText = payments.map(p => p.name).join('、');
   return { memberLink, purchase, redeem, team, payments, paymentText, plans: purchase || redeem,
     speedTest: !!features.speedtest, support: !!features.customer_service, register: !!features.register };

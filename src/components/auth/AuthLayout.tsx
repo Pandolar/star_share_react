@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import CustomerServiceEntry from '../chat/CustomerServiceEntry';
 import { useWhiteLabel } from '../../contexts/WhiteLabelContext';
 import { siteBrand, siteIdentity } from '../../utils/siteBrand';
+import selfLogo from '../../assets/logo.png';
 
 interface AuthLayoutProps {
   children: React.ReactNode;
@@ -15,7 +16,7 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title }) => {
   if (site.error) return <main className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background px-4 text-center"><p className="text-default-600">当前服务暂不可用，请刷新页面后重试。</p><button type="button" className="text-primary underline" onClick={() => window.location.reload()}>重新加载</button></main>;
   const identity = siteIdentity(site);
   const brand = siteBrand(site);
-  const logo = identity ? site.logo_url || (identity === 'self' ? '/img/logo.png' : '') : '';
+  const logo = identity ? site.logo_url || (identity === 'self' ? selfLogo : '') : '';
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-25 px-4 sm:px-6 lg:px-8">
       <div className="w-full max-w-md space-y-8">

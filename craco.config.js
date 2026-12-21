@@ -52,6 +52,13 @@ module.exports = {
         (plugin) => plugin && plugin.constructor && plugin.constructor.name === 'TerserPlugin'
       );
 
+      // Keep even small brand assets external, before CRA's SVG and inline loaders.
+      config.module.rules.find(rule => rule.oneOf).oneOf.unshift({
+        include: path.resolve(__dirname, 'src/assets'),
+        test: /\.(svg|png|jpe?g)$/i,
+        type: 'asset/resource',
+      });
+
       // JS output filenames
       config.output = {
         ...config.output,

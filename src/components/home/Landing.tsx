@@ -6,6 +6,7 @@ import type { HomeInfo } from '../../types/homeInfo';
 import { Announcement, Brand, Hero, Navigation, Start } from './Hero';
 import { Icon, Symbols } from './Icons';
 import ModelCatalog from './ModelCatalog';
+import selfLogo from '../../assets/logo.png';
 
 function Services({ options }: { options: HomeOptions }) {
   const { speedTest, paymentText, team, plans } = options;
@@ -97,7 +98,7 @@ interface LandingProps { site: HomeSite; brand: string; signedIn: boolean; info:
 
 export default function Landing({ site, brand, signedIn, info }: LandingProps) {
   const options = homeOptions(site, signedIn);
-  const logo = site.logo_url || '/img/logo.png';
+  const logo = site.logo_url || selfLogo;
   const email = info.siteInfo?.contactInfo?.email?.trim();
   const icp = info.siteInfo?.icpNumber?.trim();
   useEffect(() => {

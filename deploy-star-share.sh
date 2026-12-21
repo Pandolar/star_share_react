@@ -224,7 +224,8 @@ for path in source.rglob('*'):
             raise SystemExit(f'不可变静态资源发生同名内容冲突：{relative}')
         continue
     temporary = destination.with_name(f'.{destination.name}.tmp-{os.getpid()}')
-    shutil.copy2(path, temporary)
+    shutil.copyfile(path, temporary)
+    temporary.chmod(0o644)
     os.replace(temporary, destination)
 PY
 
@@ -242,12 +243,32 @@ else
         rm -rf -- "$TEMP_RELEASE/self-home"
     fi
     rm -rf -- "$TEMP_RELEASE/starstatic"
+    # Normalize only the new public shell, before linking the shared asset store.
+    find "$TEMP_RELEASE" -type d -exec chmod 755 {} +
+    find "$TEMP_RELEASE" -type f -exec chmod 644 {} +
     ln -s "$shared_assets" "$TEMP_RELEASE/starstatic"
     printf '%s\n' "$commit" > "$TEMP_RELEASE/REVISION"
     mv "$TEMP_RELEASE" "$release_dir"
     TEMP_RELEASE=
     log "已准备版本 $short_commit"
 fi
+
+# Check as the server, not as the privileged publisher. Do not traverse old releases.
+runuser -u "${WEB_USER:-caddy}" -- python3 - "$release_dir" <<'PY'
+import json
+import sys
+from pathlib import Path
+from urllib.parse import urlsplit
+
+release = Path(sys.argv[1])
+files = json.loads((release / 'asset-manifest.json').read_text(encoding='utf-8'))['files']
+paths = {release / urlsplit(url).path.lstrip('/') for url in files.values()}
+paths.update(path for path in release.rglob('*') if not path.is_dir())
+for path in paths:
+    with path.open('rb'):
+        pass
+print(f'Web 运行账号可读取 {len(paths)} 个发布文件')
+PY
 
 PREVIOUS_RELEASE=$(readlink -f "$RELEASE_ROOT/current" 2>/dev/null || true)
 if [ "$PREVIOUS_RELEASE" = "$release_dir" ]; then
@@ -271,6 +292,13 @@ if [ "$HEALTHCHECK_URL" != off ]; then
             fail '通用域名不允许直接访问预渲染文件'
         fi
     fi
+    for image in "$REPO_DIR"/build/starstatic/media/*; do
+        [ -f "$image" ] || continue
+        case "$image" in *.svg|*.png|*.jpg|*.jpeg) ;; *) continue ;; esac
+        url="${HEALTHCHECK_URL%/}/starstatic/media/${image##*/}"
+        curl --fail --silent --show-error --max-time 15 "$url" -o "$health_body"
+        cmp -s "$health_body" "$image" || fail "图片响应不匹配：$url"
+    done
     rm -f -- "$health_body"
     KEEP_FILE=
     log '本机健康检查通过'

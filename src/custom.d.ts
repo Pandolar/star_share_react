@@ -1,3 +1,4 @@
+/// <reference types="react-scripts" />
 /// <reference types="styled-jsx/style" />
 
 interface ChatwootSDK {

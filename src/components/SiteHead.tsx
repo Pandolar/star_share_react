@@ -5,10 +5,10 @@ import { useWhiteLabel } from '../contexts/WhiteLabelContext';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { siteBrand, siteIdentity } from '../utils/siteBrand';
 import { mobileInstall } from '../utils/installPolicy';
+import selfLogo from '../assets/logo.png';
 
 const neutralIcon = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const publicUrl = process.env.PUBLIC_URL || '';
-const selfLogo = `${publicUrl}/img/logo.png`;
 const sitePages: Record<string, string> = {
   '/login': '登录',
   '/register': '注册',

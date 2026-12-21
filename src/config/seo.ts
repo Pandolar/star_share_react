@@ -1,9 +1,11 @@
 import { homeOptions, homeQuestions, models } from './homeContent';
 import type { HomeSite } from './homeContent';
+import share from '../assets/home/share.jpg';
+import logo from '../assets/logo.png';
 
 // Only the canonical public storefront serves the pre-rendered entry.
 export const canonical = 'https://nice188.com/';
-export const shareImage = canonical + 'img/home/share.jpg';
+export const shareImage = new URL(share, canonical).href;
 export const shareAlt = 'NiceAIGC · ChatGPT、Claude、Gemini、Grok 多模型 AI 聚合平台';
 
 export function homeSEOConfig(site: HomeSite, brand: string) {
@@ -18,7 +20,7 @@ export function homeSEOConfig(site: HomeSite, brand: string) {
   const keywords = [brand, 'ChatGPT 镜像站', 'GPT 中转', 'AI 中转', 'ChatGPT 国内直连', 'Claude 镜像', 'Gemini 镜像',
     '多模型 AI 聚合平台', ...models.map(m => m.version), options.purchase && '低价天卡', options.team && '团队套餐', options.paymentText].filter(Boolean).join(', ');
   const graph = [
-    { '@type': 'Organization', '@id': canonical + '#organization', name: brand, url: canonical, logo: canonical + 'img/logo.png' },
+    { '@type': 'Organization', '@id': canonical + '#organization', name: brand, url: canonical, logo: new URL(logo, canonical).href },
     { '@type': 'WebSite', name: brand, url: canonical, inLanguage: 'zh-CN', publisher: { '@id': canonical + '#organization' } },
     { '@type': 'WebApplication', name: brand, url: canonical, description, applicationCategory: 'ProductivityApplication', operatingSystem: 'Web' },
     { '@type': 'ItemList', name: '模型广场', itemListElement: models.map((m, i) => ({ '@type': 'ListItem', position: i + 1, name: m.name + ' · ' + m.version })) },
