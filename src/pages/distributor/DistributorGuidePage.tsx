@@ -13,7 +13,7 @@ export default function DistributorGuidePage() {
         <p className="text-sm text-default-600">开启在线收益的站点会展示「我的收益规则」。高于参考价的部分会收取溢价服务费。调价通知会显示受影响的售价和预计收益，标记已读后仍可查阅。</p>
         <p className="text-sm text-default-600">卡密进货价由当前授权和折扣决定，生成时从采购余额扣除。代理生成的卡密只能在归属相同代理的正式代理站点兑换。</p>
       </CardBody></Card>
-      <Card shadow="none" className="border border-default-200"><CardBody className="gap-2"><h2 className="font-semibold">二级代理</h2><p className="text-sm text-default-600">仅开启“可创建二级代理”的一级代理可新增和停用直属账号，并审批其站点申请。二级代理的可经营范围由上级和管理员共同控制。</p></CardBody></Card>
+      <Card shadow="none" className="border border-default-200"><CardBody className="gap-2"><h2 className="font-semibold">二级代理</h2><p className="text-sm text-default-600">一级代理可在「下级代理」查看直属账号，在「我的站点」查看下级域名。工作台切换到「本人及直属二级」可查看团队经营数据。创建和停用下级、设置分成、审批站点需要管理员开启「管理二级代理」。</p></CardBody></Card>
     </div>
     <Alert color="warning" title="不在代理后台处理的事项" description="客服、用户退款、结算周期和用户权益变更由平台流程处理。代理后台不会提供这些操作入口。" />
   </main>;

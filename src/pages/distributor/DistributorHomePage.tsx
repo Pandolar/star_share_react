@@ -26,7 +26,10 @@ export default function DistributorHomePage() {
     const [params, setParams] = useSearchParams();
     const periodParam = params.get('period');
     const period: DistributorOverviewPeriod = periodParam === 'today' || periodParam === 'yesterday' || periodParam === 'week' ? periodParam : 'month';
-    const scope: DistributorOverviewScope = params.get('scope') === 'team' && !info?.parent_distributor_id ? 'team' : 'self';
+    const requestedScope = params.get('scope');
+    const teamOnly = info?.sales_modes?.length === 0 && Boolean(info.child_sites?.length);
+    const scope: DistributorOverviewScope = !info?.parent_distributor_id
+        && (requestedScope === 'team' || (requestedScope === null && teamOnly)) ? 'team' : 'self';
     const siteParam = Number(params.get('site'));
     const siteId = Number.isInteger(siteParam) && siteParam > 0 && siteParam <= 2147483647 ? siteParam : undefined;
     const [refresh, setRefresh] = useState(0);
@@ -67,6 +70,7 @@ export default function DistributorHomePage() {
     const online = relevantSites.some((site) => site.sales_mode !== 'cdk') || Boolean(data?.metrics.cash_orders);
     const cdk = relevantSites.some((site) => site.sales_mode !== 'online') || Boolean(data?.metrics.cdk_orders);
     const domain = selected ? (selected.status === 'active' ? selected.domains[0] : undefined) : info?.primary_domain;
+    const selectedChild = selected?.owned === false;
     const open = (page: string, filters: Record<string, string> = {}, includeSite = true) => {
         const query = new URLSearchParams(filters);
         if (includeSite && siteId !== undefined) query.set('site', String(siteId));
@@ -106,8 +110,8 @@ export default function DistributorHomePage() {
                 {online && <Stat label="现金销售额" value={'¥' + data.metrics.cash_sales} hint={data.metrics.cash_orders + ' 笔在线支付'} onPress={() => open('orders', { ...orderFilters, kind: 'cash' })} />}
                 {cdk && <Stat label="卡密兑换" value={data.metrics.cdk_orders} hint="已完成兑换" onPress={() => open('orders', { ...orderFilters, kind: 'cdk' })} />}
                 {online && <Stat label="我的收益" value={'¥' + data.metrics.net_earning} hint="所选时段实际入账" onPress={() => open('earnings', { ...customerFilters, scope: data.scope })} />}
-                <Stat label="新增专属客户" value={data.metrics.new_customers} hint={'本人 · 有效 ' + data.metrics.active_customers} onPress={() => open('customers', customerFilters)} />
-                {online && <Stat label="新增客户中已付费" value={data.metrics.paid_customers} hint="本人 · 按客户去重" onPress={() => open('customers', { ...customerFilters, paid: 'paid' })} />}
+                <Stat label="新增专属客户" value={data.metrics.new_customers} hint={'本人 · 有效 ' + data.metrics.active_customers} onPress={() => open('customers', customerFilters, !selectedChild)} />
+                {online && <Stat label="新增客户中已付费" value={data.metrics.paid_customers} hint="本人 · 按客户去重" onPress={() => open('customers', { ...customerFilters, paid: 'paid' }, !selectedChild)} />}
             </section>
             {(data.wallet.can_withdraw || info?.can_generate_cdk) && <section className="space-y-2" aria-label="钱包余额">
                 <h2 className="text-sm font-semibold text-default-600">我的钱包 · 全部站点</h2>
@@ -145,10 +149,13 @@ export default function DistributorHomePage() {
                     <div className="flex items-start justify-between gap-2"><p className="min-w-0 break-words font-medium">{site.name}{!site.owned && <span className="ml-1 text-xs text-default-500">· 直属二级</span>}</p><Chip size="sm" variant="flat">{statusLabels[site.status] || site.status}</Chip></div>
                     <p className="break-all text-xs text-default-500">{site.domains.join('、') || '未绑定域名'}</p>
                     <div className="flex flex-wrap gap-2">
-                        <Button size="sm" variant="flat" aria-pressed={site.site_id === siteId} onPress={() => changeFilters({ site: site.site_id === siteId ? null : String(site.site_id) })}>{site.site_id === siteId ? '取消筛选' : '查看经营数据'}</Button>
+                        <Button size="sm" variant="flat" aria-pressed={site.site_id === siteId} onPress={() => changeFilters({ scope, site: site.site_id === siteId ? null : String(site.site_id) })}>{site.site_id === siteId ? '取消筛选' : '查看经营数据'}</Button>
                         {site.owned && <Button size="sm" variant="light" onPress={() => open('sites', { site: String(site.site_id) }, false)}>{site.domains.length ? '管理站点' : '完善品牌与域名'}</Button>}
                     </div>
-                </CardBody></Card>)}</div> : <Alert color="warning" title="暂无经营站点" description={data.is_first_level ? '请联系管理员分配站点。开通后可完善品牌、域名和商品。' : '请联系你的上级代理开通站点。'} endContent={<Button variant="flat" size="sm" onPress={() => open('guide', {}, false)}>查看开通指引</Button>} />}
+                </CardBody></Card>)}</div> : data.has_team && scope === 'self' ? (
+                    <Alert color="default" title="本人名下暂无站点" description="切换到团队范围查看直属二级代理的经营站点。"
+                        endContent={<Button size="sm" variant="flat" onPress={() => changeFilters({ scope: 'team', site: null })}>查看团队站点</Button>} />
+                ) : <Alert color="warning" title="暂无经营站点" description={data.is_first_level ? '请联系管理员分配站点。开通后可完善品牌、域名和商品。' : '请联系你的上级代理开通站点。'} endContent={<Button variant="flat" size="sm" onPress={() => open('guide', {}, false)}>查看开通指引</Button>} />}
             </section>
         </>}
     </main>;

@@ -1,4 +1,5 @@
 import axios, { AxiosInstance } from 'axios';
+import type { SiteStatus } from '../types/site';
 
 /**
  * 分销商 API 响应格式
@@ -35,6 +36,15 @@ export interface DistributorInfo {
     sales_modes?: string[];
     primary_domain?: string;
     parent_distributor_id?: number | null;
+    has_team?: boolean;
+    child_sites?: Array<{
+        id: number;
+        name: string;
+        status: SiteStatus;
+        domains: string[];
+        child_id: number;
+        username: string;
+    }>;
     created_at: string | null;
     updated_at: string | null;
 }

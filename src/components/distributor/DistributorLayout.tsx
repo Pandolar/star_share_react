@@ -108,26 +108,31 @@ const DistributorLayout: React.FC = () => {
     const modes = distributor?.sales_modes || [];
     const onlyCdk = modes.length > 0 && modes.every(mode => mode === 'cdk');
     const canUseCdk = distributor?.can_generate_cdk === true && !isSubAccount && (!modes.length || modes.some(mode => mode !== 'online'));
-    const canManageChildren = !isSubAccount && distributor?.can_create_sub_distributor === true;
+    const canViewChildren = !isSubAccount && distributor?.business_status === 'active'
+        && (distributor.has_team || distributor.can_create_sub_distributor);
     const domain = distributor?.primary_domain;
     const menuItems = [
         { key: 'home', label: '工作台', icon: <LayoutDashboard className="w-5 h-5" /> },
-        ...(!onlyCdk || distributor?.primary_domain ? [{ key: 'sites', label: '我的站点', icon: <Store className="w-5 h-5" /> }] : []),
+        ...(!onlyCdk || domain || distributor?.child_sites?.length ? [{ key: 'sites', label: '我的站点', icon: <Store className="w-5 h-5" /> }] : []),
         ...(!onlyCdk ? [{ key: 'products', label: '商品管理', icon: <Package className="w-5 h-5" /> }] : []),
         { key: 'customers', label: '我的客户', icon: <Users className="w-5 h-5" /> },
         { key: 'orders', label: modes.length && modes.every(mode => mode === 'cdk') ? '兑换记录' : '销售订单', icon: <ReceiptText className="w-5 h-5" /> },
         ...(canUseCdk ? [{ key: 'cards', label: 'CDK 进货', icon: <Ticket className="w-5 h-5" /> }] : []),
         { key: 'earnings', label: '我的钱包', icon: <Wallet className="w-5 h-5" /> },
-        ...(canManageChildren ? [{ key: 'sub-accounts', label: '下级代理', icon: <ShoppingBag className="w-5 h-5" /> }] : []),
+        ...(canViewChildren ? [{ key: 'sub-accounts', label: '下级代理', icon: <ShoppingBag className="w-5 h-5" /> }] : []),
     ];
-    const restricted = (currentTab === 'sub-accounts' && !canManageChildren) || (currentTab === 'cards' && !canUseCdk);
+    const restricted = (currentTab === 'sub-accounts' && !canViewChildren) || (currentTab === 'cards' && !canUseCdk);
+    const waitingForScope = !settingsReady && (restricted || ['home', 'sites', 'sub-accounts'].includes(currentTab));
     const site = Number(new URLSearchParams(location.search).get('site'));
     const scope = new URLSearchParams(location.search).get('scope');
     const goTo = (page: string) => {
         const query = new URLSearchParams();
         if (['home', 'sites', 'products', 'customers', 'orders', 'earnings'].includes(page)) {
-            if (Number.isInteger(site) && site > 0 && site <= 2147483647) query.set('site', String(site));
-            if (scope === 'team') query.set('scope', 'team');
+            const childSite = distributor?.child_sites?.some(item => item.id === site);
+            if (Number.isInteger(site) && site > 0 && site <= 2147483647 && (!childSite || ['home', 'sites', 'orders'].includes(page))) {
+                query.set('site', String(site));
+            }
+            if (scope === 'team' || scope === 'self') query.set('scope', scope);
         }
         const suffix = query.toString();
         navigate('/distributor/' + page + (suffix ? '?' + suffix : ''));
@@ -227,7 +232,7 @@ const DistributorLayout: React.FC = () => {
                         </CardBody>
                     </Card>
                     <div className="flex-1 min-w-0">
-                        {restricted ? (settingsReady ? <Navigate to="/distributor/home" replace /> : null) : <Outlet context={distributor} />}
+                        {waitingForScope ? null : restricted ? <Navigate to="/distributor/home" replace /> : <Outlet context={distributor} />}
                     </div>
                 </div>
             </div>

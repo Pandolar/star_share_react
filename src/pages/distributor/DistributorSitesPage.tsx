@@ -28,7 +28,9 @@ export default function DistributorSitesPage() {
   const requested = params.get('site');
   const requestId = Number(requested);
   const matching = sites.find((item) => item.id === requestId);
-  const needsDetail = !matching && Number.isInteger(requestId) && requestId > 0 && requestId <= 2147483647 && sites.length < siteCount;
+  const childSites = info?.child_sites ?? [];
+  const selectedChild = childSites.find((item) => item.id === requestId);
+  const needsDetail = !matching && !selectedChild && Number.isInteger(requestId) && requestId > 0 && requestId <= 2147483647 && sites.length < siteCount;
   const detailKey = requestId + ':' + refresh;
   const extra = needsDetail && detail?.key === detailKey ? detail : null;
   const site = requested ? matching ?? extra?.site : sites[0];
@@ -93,12 +95,39 @@ export default function DistributorSitesPage() {
 
   return <main className="space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-3">
-      <div><h1 className="text-2xl font-semibold">站点品牌与域名</h1><p className="mt-1 text-sm text-default-500">品牌变更发布后生效；域名变更先保存为草稿，审批通过前原访问地址不变。</p></div>
+      <div><h1 className="text-2xl font-semibold">站点品牌与域名</h1><p className="mt-1 text-sm text-default-500">本人站点可按权限管理；直属二级站点仅供查看，品牌和域名由所属代理维护。</p></div>
       <Button variant="flat" startContent={<RefreshCw size={16} />} isLoading={loading} isDisabled={busy} onPress={reload}>刷新</Button>
     </header>
     {loadError && <Alert color="danger" title="无法加载站点" description={loadError} />}
-    {!loading && !loadError && !sites.length && <Alert color="warning" title="暂无可管理站点" description={info?.parent_distributor_id ? '请联系你的上级代理开通站点。' : '管理员分配正式代理站点后，可在这里维护品牌与提交域名草稿。'} endContent={<Button as={Link} to="/distributor/guide" size="sm" variant="flat">开通指引</Button>} />}
-    {!loadingSite && !loadError && requested && !site && sites.length > 0 && <Alert color="warning" title="此站点不可管理" description="请选择你名下的站点。" endContent={<Button size="sm" variant="flat" onPress={() => select(sites[0].id)}>选择我的站点</Button>} />}
+    {!loading && !loadError && !sites.length && !childSites.length && <Alert color="warning" title="暂无可管理站点" description={info?.parent_distributor_id ? '请联系你的上级代理开通站点。' : '管理员分配正式代理站点后，可在这里维护品牌与提交域名草稿。'} endContent={<Button as={Link} to="/distributor/guide" size="sm" variant="flat">开通指引</Button>} />}
+    {childSites.length > 0 && <section aria-label="直属二级站点" className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="font-semibold">直属二级站点 · {childSites.length}</h2>
+        <Chip size="sm" variant="flat">只读</Chip>
+        {selectedChild && <Button size="sm" variant="light" onPress={() => select()}>查看全部站点</Button>}
+      </div>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {(selectedChild ? [selectedChild] : childSites).map((child) => (
+          <Card key={child.id} shadow="none" className="border border-default-200"><CardBody className="gap-2 p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-medium">{child.name}</h3>
+              <Chip size="sm" variant="flat" color={status[child.status]?.color}>{status[child.status]?.label || child.status}</Chip>
+            </div>
+            <p className="text-xs text-default-500">所属代理：{child.username}</p>
+            {child.domains.length ? child.domains.map((domain) => child.status === 'active' ? (
+              <a key={domain} className="flex items-center gap-1 break-all text-sm text-primary" href={`https://${domain}`} target="_blank" rel="noopener noreferrer">
+                {domain}<ExternalLink size={14} className="shrink-0" />
+              </a>
+            ) : <span key={domain} className="break-all text-sm">{domain}</span>) : <span className="text-sm text-default-500">未绑定域名</span>}
+            <Button as={Link} size="sm" variant="flat" className="mt-auto self-start" to={`/distributor/home?scope=team&site=${child.id}`}>查看经营数据</Button>
+          </CardBody></Card>
+        ))}
+      </div>
+    </section>}
+    {!loadingSite && !loadError && requested && !site && !selectedChild && sites.length > 0 && <Alert color="warning" title="此站点不可管理" description="请选择你名下的站点。" endContent={<Button size="sm" variant="flat" onPress={() => select(sites[0].id)}>选择我的站点</Button>} />}
+    {sites.length > 0 && childSites.length > 0 && <div className="flex items-center gap-2"><h2 className="font-semibold">本人站点 · {siteCount}</h2>
+      {selectedChild && <Button size="sm" variant="flat" onPress={() => select()}>返回本人站点</Button>}
+    </div>}
     {sites.length > 1 && <label className="flex items-center gap-2 text-sm">管理站点
       <select value={selectedId ?? ''} className="max-w-64 rounded-medium border border-default-200 bg-content1 px-2 py-1.5" onChange={(event) => select(Number(event.target.value))}>
         {!selectedId && <option value="" disabled>选择站点</option>}
