@@ -1,0 +1,1466 @@
+/* NiceAIGC landing page: silver/cobalt surfaces with neutral text. */
+.nice-home {
+  --nh-base: #fafbfc;
+  --nh-ink: #171719;
+  --nh-muted: #57575e;
+  --nh-action: #154ddd;
+  --nh-blue: #124bd3;
+  --nh-end: #214693;
+  --nh-silver: #bdc4d1;
+  --nh-light-blue: #a2befb;
+  --nh-cobalt: #6589ef;
+  --nh-line: color-mix(in srgb, var(--nh-ink) 15%, var(--nh-base));
+  --nh-edge: color-mix(in srgb, var(--nh-ink) 24%, var(--nh-base));
+  --nh-paper: color-mix(in srgb, var(--nh-blue) 5%, var(--nh-base));
+  --nh-glass: #ffffffb5;
+  --nh-wire: #ffffffda;
+  --nh-aura: #ffffff8f;
+  --nh-success: #117958;
+  --nh-nav-height: 74px;
+
+  isolation: isolate;
+  min-height: 100vh;
+  color-scheme: light;
+  background: var(--nh-base);
+  color: var(--nh-ink);
+  font: 15px/1.6 Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial,
+    'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.nice-home *,
+.nice-home *::before,
+.nice-home *::after {
+  box-sizing: border-box;
+}
+
+.nice-home :is(h1, h2, h3, p, ol) {
+  margin: 0;
+}
+
+.nice-home h2 {
+  font-size: clamp(30px, 3vw, 42px);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -.04em;
+}
+
+.nice-home h3 {
+  font-size: 1.17em;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.nice-home small {
+  font-size: 80%;
+}
+
+.nice-home :is(button, input) {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.nice-home :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color .18s, color .18s, border-color .18s,
+    transform .18s, box-shadow .18s;
+}
+
+.nice-home button {
+  justify-content: center;
+}
+
+.nice-home :is(a, button):hover {
+  color: var(--nh-blue);
+}
+
+.nice-home :focus-visible {
+  outline: 3px solid var(--nh-blue);
+  outline-offset: 3px;
+}
+
+.nice-home ::selection {
+  background: var(--nh-action);
+  color: #fff;
+}
+
+.nice-home svg {
+  width: 1.25em;
+  height: 1.25em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.nice-home :is(.symbols, .mobile-only) {
+  display: none;
+}
+
+.nice-home [hidden] {
+  display: none !important;
+}
+
+.nice-home .wrap {
+  width: min(1180px, 90%);
+  margin-inline: auto;
+}
+
+/* Offset homepage anchors without changing the document's scroll padding. */
+.nice-home main > section[id] {
+  scroll-margin-top: var(--nh-nav-height);
+}
+
+/* Announcement: black/gold, independent of the page palette. */
+.nice-home .announcement {
+  --nh-announcement-gold: #f1cb88;
+
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  padding-inline: 48px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 45% 150%, color-mix(in srgb, #100e0d 78%, #3c3445), transparent 65%),
+    #100e0d;
+  color: #fff;
+  font: 14px Arial, sans-serif;
+}
+
+.nice-home .announcement::before {
+  position: absolute;
+  inset: 0;
+  background: url('./assets/stars.svg') repeat;
+  opacity: .6;
+  pointer-events: none;
+  content: '';
+}
+
+.nice-home .announcement a {
+  position: relative;
+  gap: 9px;
+}
+
+.nice-home .announcement span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.nice-home .announcement b {
+  flex-shrink: 0;
+}
+
+.nice-home .announcement :is(b, a svg:first-child, a:hover, button:hover) {
+  color: var(--nh-announcement-gold);
+}
+
+.nice-home .announcement :focus-visible {
+  outline-color: var(--nh-announcement-gold);
+}
+
+.nice-home .announcement button:focus-visible {
+  outline-offset: -3px;
+}
+
+.nice-home .announcement b {
+  margin-left: 5px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.nice-home .announcement button {
+  position: absolute;
+  right: 1.8%;
+  width: 36px;
+  height: 36px;
+  color: #bbb;
+}
+
+/* Sticky header and action buttons */
+.nice-home > header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  border-bottom: 1px solid var(--nh-line);
+  background: color-mix(in srgb, var(--nh-base) 95%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+.nice-home :is(.header-row, .header-row nav, .actions) {
+  display: flex;
+  align-items: center;
+}
+
+.nice-home .header-row {
+  justify-content: space-between;
+  height: calc(var(--nh-nav-height) - 1px);
+}
+
+.nice-home .brand {
+  gap: 10px;
+  font: 750 24px/1 Arial, sans-serif;
+  letter-spacing: -1px;
+}
+
+.nice-home .brand img {
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+
+.nice-home .header-row nav {
+  gap: clamp(18px, 2.2vw, 36px);
+}
+
+.nice-home nav a {
+  gap: 4px;
+}
+
+.nice-home :is(nav, .btn.small) svg {
+  width: 15px;
+  height: 15px;
+}
+
+.nice-home .actions {
+  gap: 23px;
+}
+
+.nice-home .help {
+  position: relative;
+  padding-right: 22px;
+}
+
+.nice-home .help::after {
+  position: absolute;
+  right: 0;
+  width: 1px;
+  height: 16px;
+  background: var(--nh-line);
+  content: '';
+}
+
+.nice-home .btn {
+  justify-content: center;
+  min-height: 50px;
+  gap: 11px;
+  padding: 0 26px;
+  border: 1px solid var(--nh-ink);
+  border-radius: 7px;
+  font-size: 16px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.nice-home .btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 16px #1e142618;
+}
+
+.nice-home .primary-action {
+  border-color: var(--nh-action);
+  background: var(--nh-action);
+  color: #fff;
+}
+
+.nice-home .primary-action:hover {
+  background: color-mix(in srgb, var(--nh-action) 85%, var(--nh-ink));
+  color: #fff;
+}
+
+.nice-home .secondary-action {
+  border-color: color-mix(in srgb, var(--nh-ink) 68%, transparent);
+  background: color-mix(in srgb, var(--nh-base) 35%, transparent);
+  color: var(--nh-ink);
+}
+
+.nice-home .secondary-action:hover {
+  background: var(--nh-base);
+  color: var(--nh-ink);
+}
+
+.nice-home .btn.small {
+  min-height: 38px;
+  gap: 6px;
+  padding: 0 16px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+/* Hero atmosphere and connection map */
+.nice-home .hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(45px, 6vh, 76px) 0 52px;
+  background: var(--nh-base);
+}
+
+.nice-home .sky,
+.nice-home .sky::before,
+.nice-home .sky::after,
+.nice-home .waves {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.nice-home .sky {
+  z-index: -1;
+  background:
+    linear-gradient(to bottom, var(--nh-base), transparent 57%),
+    radial-gradient(ellipse 49% 65% at 100% 81%, var(--nh-cobalt) 3%, transparent 99%),
+    radial-gradient(ellipse 54% 58% at 58% 112%, var(--nh-light-blue) 15%, transparent 99%),
+    radial-gradient(ellipse 55% 66% at 1% 89%, var(--nh-silver) 5%, transparent 100%),
+    linear-gradient(120deg,
+      color-mix(in srgb, var(--nh-silver) 15%, var(--nh-base)),
+      var(--nh-base) 51%,
+      color-mix(in srgb, var(--nh-cobalt) 28%, var(--nh-base)));
+}
+
+.nice-home .sky::before {
+  background: radial-gradient(ellipse 35% 29% at 49% 64%, var(--nh-aura), transparent);
+  content: '';
+}
+
+.nice-home .sky::after {
+  background: url('./assets/noise.svg');
+  opacity: .18;
+  mix-blend-mode: multiply;
+  content: '';
+}
+
+.nice-home .waves {
+  stroke: #fff;
+  stroke-width: .85;
+  opacity: .19;
+  mask-image: linear-gradient(to right, #000, transparent 44%, transparent 60%, #000);
+}
+
+.nice-home .intro {
+  text-align: center;
+}
+
+.nice-home .badge {
+  gap: 10px;
+  padding: 5px 14px;
+  border: 1px solid var(--nh-line);
+  border-radius: 30px;
+  background: var(--nh-glass);
+  box-shadow: 0 1px 4px #725f3708;
+  color: var(--nh-ink);
+  font-size: 13px;
+}
+
+.nice-home .badge i {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--nh-success);
+  box-shadow: 0 0 0 4px #19af7715;
+}
+
+.nice-home .badge span {
+  height: 12px;
+  border-right: 1px solid var(--nh-edge);
+}
+
+.nice-home .intro h1 {
+  margin: 22px 0 17px;
+  color: var(--nh-ink);
+  font-size: clamp(50px, 5.15vw, 78px);
+  font-weight: 750;
+  line-height: 1.22;
+  letter-spacing: -.05em;
+}
+
+.nice-home .intro h1 span {
+  margin-left: .1em;
+  background: linear-gradient(110deg, var(--nh-blue), var(--nh-end));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.nice-home .intro p {
+  color: var(--nh-muted);
+  font-size: clamp(16px, 1.34vw, 20px);
+  letter-spacing: .01em;
+  text-wrap: balance;
+}
+
+.nice-home .hero-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 31px;
+}
+
+.nice-home .hero-links .primary-action {
+  box-shadow: 0 5px 10px #50281514;
+}
+
+.nice-home .hero-links .primary-action svg:last-child {
+  width: 17px;
+  margin-left: 8px;
+}
+
+.nice-home .map {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(1020px, 81%);
+  height: clamp(222px, 27.5vh, 275px);
+  margin-top: 44px;
+}
+
+.nice-home .lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  stroke-width: 1.65;
+  pointer-events: none;
+}
+
+.nice-home .wire {
+  stroke: var(--nh-wire);
+  opacity: .76;
+}
+
+.nice-home .pulse {
+  stroke: var(--nh-end);
+  stroke-width: 2.3;
+  stroke-dasharray: 4 96;
+  animation: nice-home-flow 4s linear infinite;
+}
+
+/* Each connection is one wire followed by its animated pulse (left, then right). */
+.nice-home .pulse:nth-child(n + 9) {
+  stroke: var(--nh-blue);
+}
+
+.nice-home .pulse:nth-child(4n) {
+  stroke: #fff;
+  filter: drop-shadow(0 0 4px #fff);
+}
+
+@keyframes nice-home-flow {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+.nice-home .nodes {
+  position: relative;
+  display: grid;
+  grid-template-rows: repeat(4, 1fr);
+  align-items: center;
+  height: 100%;
+}
+
+.nice-home .nodes > :is(a, span) {
+  display: inline-flex;
+  align-items: center;
+  width: 146px;
+  height: 44px;
+  gap: 12px;
+  padding: 0 18px;
+  border: 1px solid var(--nh-wire);
+  border-radius: 8px;
+  background: linear-gradient(115deg, var(--nh-glass), color-mix(in srgb, var(--nh-base) 84%, transparent));
+  box-shadow: 0 4px 14px #1112;
+  backdrop-filter: blur(10px);
+  font: 600 17px Arial, sans-serif;
+  letter-spacing: -.02em;
+}
+
+.nice-home .nodes > a:hover {
+  transform: translateY(-3px);
+  background: var(--nh-base);
+  box-shadow: 0 6px 18px #68432822;
+  color: var(--nh-blue);
+}
+
+.nice-home .nodes :is(img, svg) {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+
+.nice-home .nodes img {
+  object-fit: contain;
+}
+
+.nice-home .nodes.scenarios > :is(a, span) {
+  justify-content: center;
+  font-family: inherit;
+  font-size: 16px;
+  letter-spacing: .035em;
+}
+
+.nice-home .scenarios svg {
+  width: 22px;
+  height: 22px;
+  color: var(--nh-blue);
+  stroke-width: 2;
+}
+
+.nice-home .scenarios > :nth-child(even) svg {
+  color: var(--nh-end);
+}
+
+.nice-home .hub {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 100px;
+  height: 100px;
+  translate: -50% -50%;
+  border: 1.5px solid var(--nh-wire);
+  border-radius: 50%;
+  background: var(--nh-glass);
+  box-shadow: 0 10px 28px #1112, 0 0 0 12px #ffffff1c, 0 0 65px 22px var(--nh-aura);
+}
+
+.nice-home .hub::before,
+.nice-home .hub::after {
+  position: absolute;
+  inset: -15px;
+  border: 1px solid #fff9;
+  border-radius: 50%;
+  pointer-events: none;
+  content: '';
+}
+
+.nice-home .hub::after {
+  inset: -33px;
+  transform: rotate(25deg);
+  border-style: dashed;
+  mask-image: linear-gradient(#000 52%, transparent 86%);
+}
+
+.nice-home a.hub:hover {
+  transform: scale(1.06);
+  color: var(--nh-ink);
+}
+
+.nice-home .hub img {
+  width: 67%;
+  border-radius: 50%;
+  box-shadow: 0 4px 14px #16162022;
+}
+
+.nice-home .hub span {
+  position: absolute;
+  top: calc(100% + 24px);
+  font: bold 18px Arial, sans-serif;
+  letter-spacing: -.04em;
+}
+
+/* Benefits and shared section layout */
+.nice-home .benefits {
+  border-bottom: 1px solid var(--nh-line);
+}
+
+.nice-home .benefits .wrap {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 31px 0;
+}
+
+.nice-home .benefits a {
+  justify-content: center;
+  gap: 17px;
+}
+
+.nice-home .benefits a + a {
+  border-left: 1px solid var(--nh-line);
+}
+
+.nice-home .benefits svg {
+  width: 29px;
+  height: 29px;
+  stroke-width: 1.65;
+}
+
+.nice-home .benefits h3 {
+  font-size: 16px;
+}
+
+.nice-home .benefits p {
+  margin-top: 2px;
+  color: var(--nh-muted);
+  font-size: 13px;
+}
+
+.nice-home .section {
+  padding: 92px 0;
+}
+
+.nice-home :is(.section-head, .toolbar, .model-head, .model-foot, footer) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.nice-home .section-head {
+  align-items: flex-end;
+  margin-bottom: 34px;
+}
+
+.nice-home :is(.section-head p, .hint, .redeem, .plan-grid p, .split p, footer,
+  .model-head span, .model-description) {
+  color: var(--nh-muted);
+}
+
+/* Catalog */
+.nice-home .toolbar {
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--nh-line);
+}
+
+.nice-home .filters {
+  display: flex;
+  gap: 8px;
+}
+
+.nice-home .filters button,
+.nice-home .search {
+  min-height: 40px;
+  padding: 0 17px;
+  border: 1px solid var(--nh-edge);
+  border-radius: 5px;
+  font-size: 14px;
+}
+
+.nice-home .filters button {
+  transition: border-color .18s;
+}
+
+.nice-home .filters button[aria-pressed='true'] {
+  border-color: var(--nh-action);
+  background: var(--nh-action);
+  color: #fff;
+}
+
+.nice-home .search {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 9px;
+  padding-inline: 12px;
+  color: var(--nh-muted);
+}
+
+.nice-home .search:focus-within {
+  border-color: var(--nh-blue);
+  outline: 2px solid var(--nh-blue);
+  outline-offset: 1px;
+}
+
+.nice-home .search input {
+  width: 100%;
+  min-width: 0;
+  outline: none;
+}
+
+.nice-home .search input::placeholder {
+  color: var(--nh-muted);
+}
+
+.nice-home #catalog,
+.nice-home .plan-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.nice-home #catalog {
+  column-gap: 48px;
+}
+
+.nice-home .model {
+  padding: 30px 0;
+  border-bottom: 1px dashed var(--nh-line);
+}
+
+.nice-home .model:only-child,
+.nice-home .plan-grid > :only-child {
+  grid-column: 1 / -1;
+}
+
+.nice-home .model-head {
+  justify-content: flex-start;
+  gap: 14px;
+  line-height: 1.3;
+}
+
+.nice-home .model-head img {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  object-fit: contain;
+}
+
+.nice-home .model-head h3 {
+  font-size: 21px;
+  letter-spacing: -.035em;
+}
+
+.nice-home :is(.model-head span, .hint) {
+  font-size: 13px;
+}
+
+.nice-home .model-head small {
+  margin-left: auto;
+  padding: 5px 9px;
+  border-radius: 4px;
+  background: var(--nh-paper);
+  color: var(--nh-muted);
+  overflow-wrap: anywhere;
+}
+
+.nice-home .model-description {
+  margin-top: 12px;
+  font-size: 14px;
+}
+
+.nice-home .sample {
+  margin: 20px 0 14px;
+  padding: 18px 20px;
+  border-radius: 7px;
+  background: var(--nh-paper);
+}
+
+.nice-home .sample strong {
+  color: var(--nh-muted);
+  font-size: 13px;
+}
+
+.nice-home .sample p {
+  min-height: 3.5em;
+  margin-top: 6px;
+  line-height: 1.75;
+}
+
+.nice-home .model:only-child .sample p {
+  min-height: 0;
+}
+
+.nice-home .model-foot {
+  font-size: 14px;
+}
+
+.nice-home :is(.model-foot a, .redeem a, .text-link, .questions a),
+.nice-home #empty button {
+  color: var(--nh-blue);
+  font-weight: 550;
+}
+
+.nice-home :is(.model-foot a, .redeem a, .text-link, .questions a):hover,
+.nice-home #empty button:hover {
+  text-decoration: underline;
+}
+
+.nice-home .hint {
+  margin-top: 20px;
+}
+
+.nice-home #empty {
+  padding: 60px 0;
+  text-align: center;
+}
+
+/* Plans */
+.nice-home .plans {
+  border-block: 1px solid var(--nh-line);
+  background: var(--nh-paper);
+}
+
+.nice-home .plans .section-head p {
+  margin-top: 12px;
+  text-wrap: pretty;
+}
+
+.nice-home .pay {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 7px;
+  font-size: 14px;
+}
+
+.nice-home .pay img {
+  width: 22px;
+}
+
+.nice-home .pay img[src$="wechat.svg"] {
+  filter: brightness(0) saturate(100%) invert(55%) sepia(82%) saturate(1021%)
+    hue-rotate(95deg) brightness(91%);
+}
+
+.nice-home .pay img + img {
+  margin-left: 16px;
+}
+
+.nice-home .pay img[src$="alipay.svg"] {
+  filter: brightness(0) saturate(100%) invert(39%) sepia(99%) saturate(2468%)
+    hue-rotate(198deg);
+}
+
+.nice-home .plan-grid {
+  gap: 24px;
+}
+
+.nice-home .plan-grid article {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 40px;
+  border: 1px solid var(--nh-line);
+  border-radius: 10px;
+  background: var(--nh-base);
+}
+
+.nice-home .plan-grid article > span {
+  color: var(--nh-blue);
+  font: 600 13px/1.8 Arial, sans-serif;
+}
+
+.nice-home .plan-grid h3 {
+  margin: 8px 0 12px;
+  font-size: 26px;
+}
+
+.nice-home .plan-grid ul {
+  width: 100%;
+  margin: 24px 0;
+  padding: 20px 0;
+  border-top: 1px dashed var(--nh-line);
+  list-style: none;
+}
+
+.nice-home .plan-grid li {
+  padding: 4px 0;
+}
+
+.nice-home .plan-grid li::before {
+  margin-right: 10px;
+  color: var(--nh-success);
+  content: '✓';
+}
+
+.nice-home .plan-grid .btn {
+  min-height: 46px;
+  margin-top: auto;
+  font-size: 15px;
+}
+
+.nice-home .redeem {
+  margin-top: 25px;
+  text-align: center;
+  font-size: 14px;
+}
+
+/* Quick start, FAQ, and footer */
+.nice-home .split {
+  display: grid;
+  grid-template-columns: 36% minmax(0, 1fr);
+  gap: 40px;
+}
+
+.nice-home .split + .split {
+  border-top: 1px solid var(--nh-line);
+}
+
+.nice-home .text-link {
+  margin-top: 22px;
+}
+
+.nice-home .split ol {
+  padding: 0;
+  list-style: none;
+  counter-reset: nice-home-steps;
+}
+
+.nice-home .split li {
+  position: relative;
+  padding: 0 0 36px 65px;
+  counter-increment: nice-home-steps;
+}
+
+.nice-home .split li:last-child {
+  padding-bottom: 0;
+}
+
+.nice-home .split li::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 40px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--nh-blue) 9%, var(--nh-base));
+  color: var(--nh-blue);
+  text-align: center;
+  font: 600 15px/40px Arial, sans-serif;
+  content: counter(nice-home-steps, decimal-leading-zero);
+}
+
+.nice-home .split li:not(:last-child)::after {
+  position: absolute;
+  top: 48px;
+  left: 20px;
+  height: calc(100% - 56px);
+  border-left: 1px dashed var(--nh-line);
+  content: '';
+}
+
+.nice-home :is(.split li, .text-link) svg {
+  width: 16px;
+}
+
+.nice-home .split p {
+  margin-top: 8px;
+  line-height: 1.9;
+}
+
+.nice-home .questions details {
+  border-bottom: 1px solid var(--nh-line);
+}
+
+.nice-home .questions summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 19px 0;
+  cursor: pointer;
+  font-size: 17px;
+  font-weight: 550;
+  list-style: none;
+}
+
+.nice-home .questions summary::-webkit-details-marker {
+  display: none;
+}
+
+.nice-home .questions summary::after {
+  font: 23px/1 Arial, sans-serif;
+  content: '+';
+}
+
+.nice-home .questions details[open] summary::after {
+  content: '−';
+}
+
+.nice-home .questions details p {
+  padding-bottom: 22px;
+}
+
+.nice-home .questions a {
+  display: inline;
+}
+
+.nice-home .closing {
+  padding: 68px 16px;
+  background:
+    radial-gradient(ellipse at 12% 126%, var(--nh-silver), transparent 59%),
+    radial-gradient(ellipse at 100% 120%, var(--nh-cobalt), transparent 55%),
+    linear-gradient(var(--nh-base), color-mix(in srgb, var(--nh-light-blue) 26%, var(--nh-base)));
+  text-align: center;
+}
+
+.nice-home .closing .btn {
+  margin-top: 25px;
+}
+
+.nice-home footer {
+  padding: 38px 0;
+  font-size: 14px;
+}
+
+.nice-home footer div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+
+.nice-home footer .brand {
+  color: var(--nh-ink);
+  font-size: 21px;
+}
+
+@media (max-width: 1080px) {
+  .nice-home .help {
+    display: none;
+  }
+
+  .nice-home .actions {
+    gap: 16px;
+  }
+
+  .nice-home .wrap {
+    width: 92%;
+  }
+
+  .nice-home .map {
+    width: 85%;
+  }
+
+  .nice-home .header-row nav {
+    gap: 17px;
+  }
+
+  .nice-home .filters button {
+    padding-inline: 12px;
+  }
+}
+
+@media (max-width: 900px) {
+  .nice-home {
+    --nh-nav-height: 64px;
+  }
+
+  .nice-home .mobile-only {
+    display: inline-flex;
+  }
+
+  .nice-home .actions button {
+    width: 36px;
+    height: 40px;
+    font-size: 19px;
+  }
+
+  .nice-home .header-row nav {
+    display: none;
+  }
+
+  .nice-home .header-row nav.open {
+    position: absolute;
+    max-height: calc(100dvh - var(--nh-nav-height) - 38px);
+    overflow-y: auto;
+    inset: 100% 0 auto;
+    display: grid;
+    gap: 0;
+    padding: 8px 5% 18px;
+    background: var(--nh-base);
+    box-shadow: 0 12px 15px #0001;
+  }
+
+  .nice-home nav a {
+    min-height: 44px;
+    border-bottom: 1px solid var(--nh-line);
+  }
+
+  .nice-home .intro p {
+    max-width: 600px;
+    margin-inline: auto;
+  }
+
+  .nice-home .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .nice-home .filters {
+    flex-wrap: wrap;
+  }
+
+  .nice-home .search {
+    order: -1;
+  }
+
+  .nice-home .benefits .wrap {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px 0;
+  }
+
+  .nice-home .benefits a:nth-child(3) {
+    border-left: 0;
+  }
+
+  .nice-home .plan-grid article {
+    padding: 25px;
+  }
+
+  .nice-home .section {
+    padding: 65px 0;
+  }
+
+  .nice-home .split {
+    grid-template-columns: 30% minmax(0, 1fr);
+    gap: 30px;
+  }
+
+  .nice-home #catalog {
+    column-gap: 24px;
+  }
+
+  .nice-home .model-head {
+    gap: 10px;
+  }
+
+  .nice-home .model-head img {
+    width: 30px;
+  }
+
+  .nice-home .model-head h3 {
+    font-size: 18px;
+  }
+
+  .nice-home .model-head small {
+    font-size: 12px;
+  }
+
+  .nice-home footer {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 700px) {
+  .nice-home .wrap {
+    width: 90%;
+  }
+
+  .nice-home .section-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+
+  .nice-home .announcement {
+    height: 34px;
+    padding-inline: 36px;
+  }
+
+  .nice-home .announcement a {
+    gap: 5px;
+    font-size: 12px;
+  }
+
+  .nice-home .announcement button {
+    right: 0;
+    height: 34px;
+  }
+
+  .nice-home .announcement b {
+    font-size: 12px;
+  }
+
+  .nice-home .brand {
+    gap: 7px;
+    font-size: 20px;
+  }
+
+  .nice-home .brand img {
+    width: 28px;
+    height: 28px;
+  }
+
+  .nice-home .actions {
+    gap: 13px;
+    font-size: 14px;
+  }
+
+  .nice-home .btn.small {
+    min-height: 34px;
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+
+  .nice-home .btn.small svg {
+    display: none;
+  }
+
+  .nice-home .actions button {
+    width: 24px;
+  }
+
+  .nice-home .hero {
+    padding: 36px 0 32px;
+  }
+
+  .nice-home .badge {
+    padding: 4px 12px;
+    font-size: 12px;
+  }
+
+  .nice-home .intro h1 {
+    margin: 18px 0 14px;
+    font-size: clamp(37px, 10.3vw, 50px);
+    line-height: 1.19;
+    text-wrap: balance;
+  }
+
+  .nice-home .intro p {
+    max-width: 355px;
+    font-size: 15px;
+    line-height: 1.8;
+  }
+
+  .nice-home .intro p span {
+    display: block;
+  }
+
+  .nice-home .hero-links {
+    gap: 12px;
+    margin-top: 23px;
+  }
+
+  .nice-home .hero-links .btn {
+    min-height: 46px;
+    gap: 8px;
+    padding-inline: 17px;
+    font-size: 15px;
+  }
+
+  .nice-home .hero-links .primary-action svg:last-child {
+    margin-left: 0;
+  }
+
+  .nice-home .map {
+    width: 92%;
+    height: 208px;
+    margin-top: 30px;
+  }
+
+  .nice-home .nodes > :is(a, span) {
+    width: 106px;
+    height: 38px;
+    gap: 7px;
+    padding-inline: 10px;
+    border-radius: 6px;
+    font-size: 14px;
+  }
+
+  .nice-home .nodes.scenarios > :is(a, span) {
+    font-size: 13px;
+    letter-spacing: 0;
+  }
+
+  .nice-home .nodes :is(img, svg) {
+    width: 18px;
+    height: 18px;
+  }
+
+  .nice-home .hub {
+    width: 58px;
+    height: 58px;
+  }
+
+  .nice-home .hub::before {
+    inset: -8px;
+  }
+
+  .nice-home .hub::after {
+    inset: -17px;
+  }
+
+  .nice-home .hub span {
+    top: calc(100% + 15px);
+    font-size: 13px;
+  }
+
+  .nice-home :is(.wire, .pulse) {
+    vector-effect: non-scaling-stroke;
+  }
+
+  .nice-home .benefits .wrap {
+    width: 98%;
+    padding: 24px 0;
+  }
+
+  .nice-home .benefits a {
+    gap: 10px;
+  }
+
+  .nice-home .benefits h3 {
+    font-size: 14px;
+  }
+
+  .nice-home .benefits p {
+    font-size: 12px;
+  }
+
+  .nice-home .benefits svg {
+    width: 23px;
+    height: 23px;
+  }
+
+  .nice-home .section {
+    padding: 48px 0;
+  }
+
+  .nice-home .filters {
+    display: grid;
+    grid-template-columns: .75fr repeat(4, 1fr);
+    gap: 4px;
+  }
+
+  .nice-home .filters button {
+    padding-inline: 2px;
+    font-size: 13px;
+  }
+
+  .nice-home .toolbar {
+    gap: 10px;
+  }
+
+  .nice-home .model {
+    padding: 23px 0;
+  }
+
+  .nice-home #catalog,
+  .nice-home .plan-grid,
+  .nice-home .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .nice-home .plan-grid {
+    gap: 14px;
+  }
+
+  .nice-home .sample {
+    padding: 14px;
+  }
+
+  .nice-home .sample p {
+    font-size: 14px;
+  }
+
+  .nice-home .plan-grid article {
+    padding: 22px;
+  }
+
+  .nice-home .plan-grid h3 {
+    font-size: 22px;
+  }
+
+  .nice-home .plan-grid .btn {
+    align-self: stretch;
+  }
+
+  .nice-home .split {
+    gap: 22px;
+  }
+
+  .nice-home .split li {
+    padding-left: 48px;
+  }
+
+  .nice-home .split li::before {
+    width: 34px;
+    line-height: 34px;
+  }
+
+  .nice-home .split li:not(:last-child)::after {
+    top: 41px;
+    left: 17px;
+  }
+
+  .nice-home .text-link {
+    margin-top: 12px;
+  }
+
+  .nice-home .questions summary {
+    font-size: 16px;
+  }
+
+  .nice-home .closing h2 {
+    font-size: 25px;
+  }
+
+  .nice-home footer div {
+    justify-content: center;
+    gap: 12px 20px;
+  }
+}
+
+@media (max-width: 375px) {
+  .nice-home .brand {
+    font-size: 17px;
+    gap: 4px;
+  }
+
+  .nice-home .actions a {
+    white-space: nowrap;
+    font-size: 12px;
+  }
+
+  .nice-home .actions .btn.small {
+    padding-inline: 5px;
+  }
+  .nice-home .nodes > :is(a, span) {
+    width: 96px;
+    gap: 5px;
+    padding-inline: 7px;
+    font-size: 13px;
+  }
+
+  .nice-home .hub {
+    width: 50px;
+    height: 50px;
+  }
+
+  .nice-home .actions {
+    gap: 9px;
+  }
+
+  .nice-home .benefits a {
+    gap: 6px;
+  }
+
+  .nice-home .hero-links .btn {
+    padding-inline: 13px;
+  }
+
+  .nice-home .filters button {
+    font-size: 12px;
+  }
+
+  .nice-home .btn.small {
+    padding-inline: 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nice-home .pulse {
+    display: none;
+  }
+
+  .nice-home :is(a, button, .filters button) {
+    transition: none;
+  }
+
+  .nice-home :is(.btn, .nodes > a, a.hub):hover {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .nice-home .intro h1 span {
+    background: none;
+    color: LinkText;
+  }
+}

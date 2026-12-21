@@ -35,19 +35,3 @@ export const copyToClipboard = async (text: string): Promise<boolean> => {
     }
 };
 
-export interface WeChatEnvironmentInfo {
-    isWeChat: boolean;
-    isMiniProgram: boolean;
-    currentUrl: string;
-    userAgent: string;
-}
-
-export const getWeChatEnvironmentInfo = (): WeChatEnvironmentInfo => {
-    const userAgent = typeof window !== 'undefined' ? navigator.userAgent : '';
-    return {
-        isWeChat: isWeChatBrowser(),
-        isMiniProgram: /miniprogram/.test(userAgent.toLowerCase()),
-        currentUrl: getCurrentPageUrl(),
-        userAgent,
-    };
-};

@@ -3,9 +3,7 @@ import { Helmet } from 'react-helmet-async';
 import { useLocation } from 'react-router-dom';
 import { useWhiteLabel } from '../contexts/WhiteLabelContext';
 import { useIsMobile } from '../hooks/useIsMobile';
-import { homeSEOConfig } from '../config/seo';
 import { siteBrand, siteIdentity } from '../utils/siteBrand';
-import SEOHead from './SEOHead';
 
 const neutralIcon = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const publicUrl = process.env.PUBLIC_URL || '';
@@ -138,26 +136,28 @@ export default function SiteHead() {
   const path = pathname.replace(/\/+$/, '').toLowerCase() || '/';
   const isHome = path === '/';
   const page = path === '/user-center' ? centerPageTitle(search, isMobile) : sitePages[path] || '首页';
-  const title = isHome ? (isSelf ? homeSEOConfig.title : brand || '首页') : brand ? `${page} - ${brand}` : page;
+  const title = isHome ? brand || '首页' : brand ? `${page} - ${brand}` : page;
+  const selfHome = isHome && isSelf;
   const favicon = logo || (isSelf ? `${publicUrl}/favicon.ico` : neutralIcon);
 
   return (
     <>
       <Helmet>
-        <title>{title}</title>
-        <meta property="og:title" content={title} />
-        <meta property="og:type" content="website" />
-        <meta name="twitter:title" content={title} />
-        {brand && <meta property="og:site_name" content={brand} />}
-        {image && <meta property="og:image" content={image} />}
-        {image && <meta name="twitter:image" content={image} />}
+        {!selfHome && <title>{title}</title>}
+        {!selfHome && <meta property="og:title" content={title} />}
+        {!selfHome && <meta property="og:type" content="website" />}
+        {!selfHome && <meta name="twitter:title" content={title} />}
+        {!selfHome && brand && <meta property="og:site_name" content={brand} />}
+        {!selfHome && image && <meta property="og:image" content={image} />}
+        {!selfHome && image && <meta name="twitter:image" content={image} />}
+        {!selfHome && !site.loading && <meta name="robots" content="noindex, follow" />}
+        <meta name="theme-color" content={selfHome ? '#fafbfc' : '#ffffff'} />
         {brand && <meta name="application-name" content={brand} />}
         {brand && <meta name="apple-mobile-web-app-title" content={brand} />}
         <link rel="icon" href={favicon} />
         {image && <link rel="apple-touch-icon" href={image} />}
         <link rel="manifest" href={manifest} />
       </Helmet>
-      {isHome && isSelf && <SEOHead config={homeSEOConfig} />}
     </>
   );
 }

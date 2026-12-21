@@ -1,108 +1,48 @@
-import React, { Suspense } from 'react';
-import Header from '../components/Header';
-import Hero from '../components/Hero';
-import LatestModels from '../components/LatestModels';
-import Footer from '../components/Footer';
-import WeChatBrowserTip from '../components/WeChatBrowserTip';
-import ForceBrowserPage from '../components/ForceBrowserPage';
-import { HomeInfoProvider } from '../contexts/HomeInfoContext';
-import { useWeChatDetection } from '../hooks/useWeChatDetection';
+import { useEffect, useState } from 'react';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useWhiteLabel } from '../contexts/WhiteLabelContext';
 import { siteBrand, siteIdentity } from '../utils/siteBrand';
-import { Link } from 'react-router-dom';
-import { Button, Card, CardBody } from '@heroui/react';
-import { UserMarkdown } from '../components/UserMarkdown';
-import CustomerServiceEntry from '../components/chat/CustomerServiceEntry';
+import { isWeChatBrowser } from '../utils/weChatUtils';
+import { getCookie } from '../utils/cookies';
+import { announcementApi } from '../services/userApi';
+import type { HomeInfo } from '../types/homeInfo';
+import ForceBrowserPage from '../components/ForceBrowserPage';
+import Landing from '../components/home/Landing';
+import SEOHead from '../components/SEOHead';
+import '../components/home/landing.css';
 
-// 骨架屏组件
-const HomePageSkeleton: React.FC = () => (
-  <div className="min-h-screen bg-white">
-    <div className="animate-pulse">
-      {/* Header skeleton */}
-      <div className="h-16 bg-default-100"></div>
-      {/* Hero skeleton */}
-      <div className="h-96 bg-default-200"></div>
-      {/* LatestModels skeleton */}
-      <div className="py-20">
-        <div className="max-w-7xl mx-auto px-4">
-          <div className="h-8 bg-default-200 rounded w-48 mx-auto mb-4"></div>
-          <div className="h-4 bg-default-200 rounded w-96 mx-auto mb-8"></div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {[...Array(6)].map((_, i) => (
-              <div key={i} className="h-64 bg-default-200 rounded-lg"></div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-);
-
-const HomePage: React.FC = () => {
+function SelfHome() {
   const site = useWhiteLabel();
-  const { loading: siteLoading } = site;
-  const { forceBlockWeChat, showBrowserTip, hideTip } = useWeChatDetection({ forceMode: true });
+  const [info, setInfo] = useState<HomeInfo>({});
+  useEffect(() => {
+    let active = true;
+    announcementApi.getPublicAndHomeInfo().then(({ data }) => {
+      if (active && data.home_info) setInfo(data.home_info);
+    }).catch(() => { /* The optional banner and contact settings must not block the homepage. */ });
+    return () => { active = false; };
+  }, []);
 
-  // Wait for site configuration so branded content cannot flash on managed hosts.
-  if (siteLoading) {
-    return <div className="min-h-screen bg-white" />;
-  }
+  return <Landing site={site} brand={siteBrand(site)} info={info}
+    signedIn={Boolean(getCookie('xuserid') && getCookie('xtoken'))} />;
+}
+
+export default function HomePage() {
+  const site = useWhiteLabel();
+  const { search } = useLocation();
+  if (site.loading) return <div className="min-h-screen bg-white" aria-busy="true" />;
   const identity = siteIdentity(site);
-  if (!identity) return <main className="mx-auto max-w-xl p-8" role="alert"><h1 className="text-xl font-semibold">站点配置暂时不可用</h1>{site.error && <p className="my-4 text-default-600">{site.error}</p>}<Button onPress={() => window.location.reload()}>重新加载</Button></main>;
-  if (identity === 'agent' || (!forceBlockWeChat && identity === 'generic_white')) {
-    return (
-      <main className="min-h-screen bg-default-50 px-5 py-12">
-        <div className="mx-auto max-w-3xl space-y-6">
-          <header className="flex items-center gap-4">
-            {site.logo_url && <img src={site.logo_url} alt="" className="h-12 w-12 rounded-xl object-contain" />}
-            <h1 className="text-3xl font-semibold text-default-900">{siteBrand(site) || '首页'}</h1>
-          </header>
-          <Card shadow="sm"><CardBody className="gap-5 p-7">
-            <h2 className="text-xl font-medium">在本站管理您的服务</h2>
-            <p className="text-default-600">{site.features.online_purchase ? '查看套餐、购买或续费，订单均可在会员中心查看。' : '使用激活码开通服务，已开通的套餐可继续使用。'}</p>
-            {site.status === 'paused' && <p className="text-warning-700">本站暂停售卖新套餐，已有账号和服务不受影响。</p>}
-            <div className="flex flex-wrap gap-3"><Button as={Link} to="/user-center" color="primary">进入会员中心</Button>{site.features.cdk_exchange && site.status !== 'paused' && <Button as={Link} to="/redeem" variant="flat">兑换激活码</Button>}{site.features.register && <Button as={Link} to="/register" variant="light">注册账号</Button>}</div>
-          </CardBody></Card>
-          {site.notice && <Card shadow="sm"><CardBody className="gap-4 p-7"><h2 className="text-lg font-semibold">站点公告</h2><UserMarkdown>{site.notice}</UserMarkdown></CardBody></Card>}
-        </div>
-        <CustomerServiceEntry mode="guest" />
-      </main>
-    );
-  }
-
-  // 如果在微信中且启用强制模式，显示强制浏览器打开页面
-  if (forceBlockWeChat) {
-    return (
-      <ForceBrowserPage
-        siteName=""
-        customTitle="需要在浏览器中打开"
-        customDescription="暂不支持在微信内置浏览器中访问。请您使用浏览器打开本页面，享受完整功能。"
-        showCurrentUrl={true}
-      />
-    );
-  }
-
-  return (
-    <HomeInfoProvider>
-      <Suspense fallback={<HomePageSkeleton />}>
-        <div className="HomePage">
-          <Header />
-          <main>
-            <Hero />
-            <LatestModels />
-          </main>
-          <Footer />
-
-          {/* 微信浏览器提示组件（强制模式下不会显示，保留用于其他模式） */}
-          <WeChatBrowserTip
-            show={showBrowserTip}
-            onHide={hideTip}
-            customMessage="为了获得最佳浏览体验，推荐您在浏览器中打开本页面"
-          />
-        </div>
-      </Suspense>
-    </HomeInfoProvider>
+  if (!identity) return (
+    <main className="mx-auto max-w-xl p-8" role="alert">
+      <h1 className="text-xl font-semibold">站点配置暂时不可用</h1>
+      <button className="mt-4 text-primary" onClick={() => window.location.reload()}>重新加载</button>
+    </main>
   );
-};
-
-export default HomePage;
+  if (identity !== 'self') return <Navigate replace to={{ pathname: '/login', search }} />;
+  return <>
+    <SEOHead site={site} brand={siteBrand(site)} />
+    {isWeChatBrowser() ? (
+      <ForceBrowserPage siteName="" customTitle="需要在浏览器中打开"
+        customDescription="暂不支持在微信内置浏览器中访问。请您使用浏览器打开本页面，享受完整功能。" />
+    ) : <SelfHome />}
+  </>;
+}

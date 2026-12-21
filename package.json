@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "craco start",
     "start": "craco start",
-    "build": "craco build",
+    "build": "craco build && node scripts/render-home.cjs",
     "test": "craco test",
     "eject": "react-scripts eject",
     "lint": "eslint src --ext .js,.jsx,.ts,.tsx",

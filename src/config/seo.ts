@@ -1,11 +1,29 @@
-import { SEOConfig } from '../types/seo';
+import { homeOptions, homeQuestions, models } from './homeContent';
+import type { HomeSite } from './homeContent';
 
-export const homeSEOConfig: SEOConfig = {
-    title: 'NiceAIGC - 一站式 AI 服务平台',
-    description: '探索NiceAIGC智能AI平台，获取最新AI模型、原生应用和技术更新。提供GPT、Claude、Midjourney等主流AI工具，助力您的创作与工作效率。',
-    keywords: 'NiceAIGC, AI平台, GPT, Claude, Midjourney, AI模型, 人工智能工具, 智能创作, AI应用',
+// Only the canonical public storefront serves the pre-rendered entry.
+export const canonical = 'https://nice188.com/';
+export const shareImage = canonical + 'img/home/share.jpg';
+export const shareAlt = 'NiceAIGC · ChatGPT、Claude、Gemini、Grok 多模型 AI 聚合平台';
 
-    ogDescription: '探索最新AI模型与应用，提升您的创作与工作效率',
-
-    robots: 'index, follow'
-}; 
+export function homeSEOConfig(site: HomeSite, brand: string) {
+  const options = homeOptions(site);
+  const title = `ChatGPT 镜像站 | ${models[0].version}、Claude、Gemini 国内直连与 AI 中转 - ${brand}`;
+  const description = [
+    `${brand} 是一站式 ChatGPT 镜像与 AI 对话中转平台，国内直连 GPT、Claude、Gemini 和 Grok，用于问答、写作、编程和学习研究。`,
+    options.purchase && `提供低价天卡、多等级会员${options.team ? '和团队套餐' : ''}。`,
+    options.paymentText && `支持${options.paymentText}。`,
+    '自 2023 年 3 月起运营。',
+  ].filter(Boolean).join('');
+  const keywords = [brand, 'ChatGPT 镜像站', 'GPT 中转', 'AI 中转', 'ChatGPT 国内直连', 'Claude 镜像', 'Gemini 镜像',
+    '多模型 AI 聚合平台', ...models.map(m => m.version), options.purchase && '低价天卡', options.team && '团队套餐', options.paymentText].filter(Boolean).join(', ');
+  const graph = [
+    { '@type': 'Organization', '@id': canonical + '#organization', name: brand, url: canonical, logo: canonical + 'img/logo.png' },
+    { '@type': 'WebSite', name: brand, url: canonical, inLanguage: 'zh-CN', publisher: { '@id': canonical + '#organization' } },
+    { '@type': 'WebApplication', name: brand, url: canonical, description, applicationCategory: 'ProductivityApplication', operatingSystem: 'Web' },
+    { '@type': 'ItemList', name: '模型广场', itemListElement: models.map((m, i) => ({ '@type': 'ListItem', position: i + 1, name: m.name + ' · ' + m.version })) },
+    { '@type': 'FAQPage', mainEntity: homeQuestions(options).map(q => ({ '@type': 'Question', name: q.question,
+      acceptedAnswer: { '@type': 'Answer', text: q.answer } })) },
+  ];
+  return { title, description, keywords, structuredData: JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c') };
+}

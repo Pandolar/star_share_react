@@ -1,0 +1,16 @@
+# Import inside the web origin's route, before its SPA fallback, with root set to current.
+# Do not expose branded snapshots as direct URLs, including on managed storefronts.
+@homePrivate path /self-home /self-home/*
+respond @homePrivate 404
+
+@selfHome {
+    host nice188.com
+    path / /robots.txt /sitemap.xml
+    file /self-home/index.html
+}
+handle @selfHome {
+    header Cache-Control "no-cache"
+    header +Vary Host
+    rewrite * /self-home{path}
+    file_server
+}

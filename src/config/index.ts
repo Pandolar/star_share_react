@@ -39,8 +39,6 @@ const config = {
 
     // 业务配置
     business: {
-        // 轮播图自动播放间隔 (毫秒)
-        carouselInterval: 3000,
         // 分页默认大小
         pageSize: 10,
         // 上传文件最大大小 (MB)

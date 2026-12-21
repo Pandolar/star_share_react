@@ -1,5 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import SEOHead from '../../components/SEOHead';
+import React, { useEffect, useRef, useState } from 'react';
 
 type NodeInfo = {
     url: string;
@@ -34,12 +33,6 @@ const ShareSpeedTestPage: React.FC = () => {
     const [nodes, setNodes] = useState<NodeInfo[]>([]);
     const hasRedirectedRef = useRef<boolean>(false);
     const autoTimerRef = useRef<number | null>(null);
-
-    const seoConfig = useMemo(() => ({
-        title: '请稍后...',
-        description: '为您自动测试最优节点并跳转，通常耗时数秒。',
-        noindex: true
-    }), []);
 
     useEffect(() => {
         const fetchNodesAndTest = async () => {
@@ -161,8 +154,6 @@ const ShareSpeedTestPage: React.FC = () => {
 
     return (
         <div className="min-h-screen bg-white flex flex-col items-center justify-center px-4">
-            <SEOHead config={seoConfig} />
-
             <div className="w-full max-w-md">
                 <div className="flex flex-col items-center text-center">
                     <Spinner />

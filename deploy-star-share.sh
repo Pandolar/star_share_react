@@ -28,6 +28,8 @@ DEPLOY_BRANCH=${DEPLOY_BRANCH:-master}
 KEEP_RELEASES=${KEEP_RELEASES:-10}
 ASSET_RETENTION_DAYS=${ASSET_RETENTION_DAYS:-30}
 HEALTHCHECK_URL=${HEALTHCHECK_URL:-http://127.0.0.1:29724/}
+# Set only when the host-restricted scripts/self-home.caddy route is installed.
+SELF_HOME_ENABLED=${SELF_HOME_ENABLED:-0}
 DEPLOY_PULL=${DEPLOY_PULL:-1}
 LOCK_DIR=$RELEASE_ROOT/.deploy.lock
 TEMP_RELEASE=
@@ -118,6 +120,11 @@ fi
 
 [ -z "$(git status --porcelain)" ] || fail '代码更新过程中工作区发生变化，已停止发布'
 [ -f build/index.html ] || fail '缺少 build/index.html'
+case "$SELF_HOME_ENABLED" in
+    0) ;;
+    1) [ -s build/self-home/index.html ] && [ -s build/self-home/sitemap.xml ] && [ -s build/self-home/robots.txt ] || fail '缺少自营首页产物' ;;
+    *) fail 'SELF_HOME_ENABLED 只能设置为 0 或 1' ;;
+esac
 [ -f build/asset-manifest.json ] || fail '缺少 build/asset-manifest.json'
 [ -d build/starstatic ] || fail '缺少 build/starstatic 目录'
 
@@ -190,6 +197,9 @@ PY
 commit=$(git rev-parse HEAD)
 short_commit=$(git rev-parse --short=12 HEAD)
 release_dir=$RELEASE_ROOT/release-$short_commit
+if [ "$SELF_HOME_ENABLED" = 1 ]; then
+    release_dir=$release_dir-self
+fi
 shared_assets=$RELEASE_ROOT/shared-starstatic
 mkdir -p "$shared_assets"
 
@@ -228,6 +238,9 @@ else
     rm -rf -- "$TEMP_RELEASE"
     mkdir "$TEMP_RELEASE"
     cp -a build/. "$TEMP_RELEASE/"
+    if [ "$SELF_HOME_ENABLED" = 0 ]; then
+        rm -rf -- "$TEMP_RELEASE/self-home"
+    fi
     rm -rf -- "$TEMP_RELEASE/starstatic"
     ln -s "$shared_assets" "$TEMP_RELEASE/starstatic"
     printf '%s\n' "$commit" > "$TEMP_RELEASE/REVISION"
@@ -251,6 +264,13 @@ if [ "$HEALTHCHECK_URL" != off ]; then
     KEEP_FILE=$health_body
     curl --fail --silent --show-error --max-time 15 "$HEALTHCHECK_URL" -o "$health_body"
     cmp "$health_body" "$release_dir/index.html" >/dev/null 2>&1 || fail "健康检查响应与新版本入口不一致：$HEALTHCHECK_URL"
+    if [ "$SELF_HOME_ENABLED" = 1 ]; then
+        curl --fail --silent --show-error --max-time 15 -H 'Host: nice188.com' "$HEALTHCHECK_URL" -o "$health_body"
+        cmp "$health_body" "$release_dir/self-home/index.html" >/dev/null 2>&1 || fail '自营首页预渲染健康检查失败'
+        if curl --silent --fail --max-time 15 "${HEALTHCHECK_URL%/}/self-home/index.html" -o "$health_body"; then
+            fail '通用域名不允许直接访问预渲染文件'
+        fi
+    fi
     rm -f -- "$health_body"
     KEEP_FILE=
     log '本机健康检查通过'
