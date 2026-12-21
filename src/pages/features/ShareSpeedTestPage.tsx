@@ -1,4 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { useWhiteLabel } from '../../contexts/WhiteLabelContext';
+import { siteIdentity } from '../../utils/siteBrand';
 
 type NodeInfo = {
     url: string;
@@ -15,16 +18,10 @@ type SpeedTestResult = {
     status: 'pending' | 'success' | 'fail';
 };
 
-type TestResult = {
-    node: string;
-    weight: number;
-    isPrimary: boolean;
-    success: boolean;
-    durationMs: number;
-    status: 'pending' | 'success' | 'fail';
-};
-
 const SPEEDTEST_TIMEOUT_MS = 3000;
+const ticketFragment = /^#ns-ticket=([\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})$/i;
+// The live speed list may include other hosts. Only our NS endpoints can receive login tickets.
+const trustedNode = /^(?:https:\/\/)?(node[1-8]\.nice188\.com|node[15]\.niceaigc\.net|node1\.niceaigc\.vip)\/?$/i;
 
 const ShareSpeedTestPage: React.FC = () => {
     const [statusText, setStatusText] = useState<string>('正在获取可用节点...');
@@ -32,9 +29,37 @@ const ShareSpeedTestPage: React.FC = () => {
     const [results, setResults] = useState<SpeedTestResult[]>([]);
     const [nodes, setNodes] = useState<NodeInfo[]>([]);
     const hasRedirectedRef = useRef<boolean>(false);
-    const autoTimerRef = useRef<number | null>(null);
+    const autoTimerRef = useRef<number | undefined>(undefined);
+    const location = useLocation();
+    const site = useWhiteLabel();
+    const ticket = siteIdentity(site) === 'self' && ['nice188.com', 'niceaigc.net'].includes(window.location.hostname)
+        ? ticketFragment.exec(location.hash)?.[1] : undefined;
+    const [attempt, setAttempt] = useState(0);
+
+    const go = React.useCallback((node: string, fallback = false) => {
+        if (hasRedirectedRef.current) return;
+        let destination: string;
+        if (ticket) {
+            const host = trustedNode.exec(node)?.[1];
+            if (!host) return;
+            destination = `https://${host}/service-api/chat/select-car/callback?ticket=${ticket}&isPlus=1`;
+        } else {
+            destination = `${toHttpsUrl(node).replace(/\/$/, '')}/${fallback ? '' : 'home'}`;
+        }
+        hasRedirectedRef.current = true;
+        window.clearTimeout(autoTimerRef.current);
+        window.location.replace(destination);
+    }, [ticket]);
 
     useEffect(() => {
+        // Keep the ticket only in this router location, not in the address bar or storage.
+        if (location.hash.startsWith('#ns-ticket=')) {
+            window.history.replaceState(window.history.state, '', location.pathname + location.search);
+        }
+        let active = true;
+        hasRedirectedRef.current = false;
+        setErrorText('');
+        setResults([]);
         const fetchNodesAndTest = async () => {
             try {
                 setStatusText('正在获取可用节点...');
@@ -43,7 +68,9 @@ const ShareSpeedTestPage: React.FC = () => {
                     throw new Error(`获取节点失败: ${resp.status}`);
                 }
                 const data = await resp.json();
-                const fetchedNodes = normalizeNodes(extractRawNodes(data?.data));
+                if (!active) return;
+                const available = normalizeNodes(extractRawNodes(data?.data));
+                const fetchedNodes = ticket ? available.filter(node => trustedNode.test(node.url)) : available;
 
                 if (fetchedNodes.length === 0) {
                     throw new Error('未获取到任何节点');
@@ -61,13 +88,14 @@ const ShareSpeedTestPage: React.FC = () => {
                 const runTests = async (targets: NodeInfo[]) => Promise.all(
                     targets.map((nodeInfo) =>
                         testNode(nodeInfo).then((result) => {
-                            setResults((prev) => updateResultRow(prev, nodeInfo.url, result));
+                            if (active) setResults(prev => prev.map(row => row.node === result.node ? result : row));
                             return result;
                         })
                     )
                 );
 
                 const primaryResults = await runTests(nodesToProbe);
+                if (!active || hasRedirectedRef.current) return;
                 const primarySuccessful = primaryResults.filter((result) => result.success);
 
                 let selectionPool = primarySuccessful;
@@ -79,6 +107,7 @@ const ShareSpeedTestPage: React.FC = () => {
                     ]));
 
                     const backupResults = await runTests(backupNodes);
+                    if (!active || hasRedirectedRef.current) return;
                     const backupSuccessful = backupResults.filter((result) => result.success);
 
                     if (backupSuccessful.length > 0) {
@@ -87,29 +116,19 @@ const ShareSpeedTestPage: React.FC = () => {
                 }
 
                 if (selectionPool.length === 0) {
-                    setErrorText('所有测速节点均不可用，正在随机尝试打开一个节点...');
-
-                    if (!hasRedirectedRef.current && fetchedNodes.length > 0) {
-                        hasRedirectedRef.current = true;
-                        const randIndex = Math.floor(Math.random() * fetchedNodes.length);
-                        const randNode = fetchedNodes[randIndex];
-                        const nodeUrl = toHttpsUrl(randNode.url);
-                        const fromUrl = `${nodeUrl}/`;
-                        // 当前页面打开
-                        window.location.replace(fromUrl);
+                    if (ticket) {
+                        setStatusText('暂时没有可用线路');
+                        setErrorText('所有节点测速失败，尚未发送登录票据。');
+                    } else {
+                        setStatusText('所有测速节点均不可用，正在随机尝试打开一个节点...');
+                        go(fetchedNodes[Math.floor(Math.random() * fetchedNodes.length)].url, true);
                     }
                     return;
                 }
 
                 if (selectionPool.length === 1) {
-                    if (!hasRedirectedRef.current) {
-                        hasRedirectedRef.current = true;
-                        const onlyIndex = fetchedNodes.findIndex((node) => node.url === selectionPool[0].node);
-                        setStatusText(`正在跳转至可用节点（节点${onlyIndex + 1}）...`);
-                        const nodeUrl = toHttpsUrl(selectionPool[0].node);
-                        const fromUrl = `${nodeUrl}/home`;
-                        window.location.replace(fromUrl);
-                    }
+                    setStatusText('正在跳转至可用节点…');
+                    go(selectionPool[0].node);
                     return;
                 }
 
@@ -129,39 +148,33 @@ const ShareSpeedTestPage: React.FC = () => {
 
                 setStatusText('测速完成，2秒后自动跳转至优选节点…');
 
-                autoTimerRef.current = window.setTimeout(() => {
-                    if (hasRedirectedRef.current) return;
-                    const pickIndex = fetchedNodes.findIndex((node) => node.url === pick.node);
-                    setStatusText(`正在跳转至优选节点（节点${pickIndex + 1}）...`);
-                    const nodeUrl = toHttpsUrl(pick.node);
-                    const fromUrl = `${nodeUrl}/home`;
-                    window.location.replace(fromUrl);
-                }, 2000);
-
-            } catch (err: any) {
-                setErrorText(err?.message || '测速过程发生错误');
+                autoTimerRef.current = window.setTimeout(() => go(pick.node), 2000);
+            } catch (err: unknown) {
+                if (!active) return;
+                setErrorText(err instanceof Error ? err.message : '测速过程发生错误');
                 setStatusText('无法完成测速');
             }
         };
 
         fetchNodesAndTest();
         return () => {
-            if (autoTimerRef.current) {
-                clearTimeout(autoTimerRef.current);
-            }
+            active = false;
+            window.clearTimeout(autoTimerRef.current);
         };
-    }, []);
+    }, [attempt, go, location, ticket]);
 
     return (
         <div className="min-h-screen bg-white flex flex-col items-center justify-center px-4">
             <div className="w-full max-w-md">
                 <div className="flex flex-col items-center text-center">
-                    <Spinner />
+                    {!errorText && <Spinner />}
                     <h1 className="mt-4 text-xl font-semibold text-default-900">优选最佳线路中</h1>
                     <p className="mt-2 text-sm text-default-600">{statusText}</p>
                     <p className="mt-1 text-xs text-default-500">{nodes.length > 0 ? `共 ${nodes.length} 个节点` : ''}</p>
                     {errorText && (
-                        <div className="mt-3 text-red-600 text-sm">{errorText}</div>
+                        <div role="alert" className="mt-3 text-red-600 text-sm">{errorText}
+                            <button className="ml-2 text-blue-600 underline" onClick={() => setAttempt(n => n + 1)}>重新测速</button>
+                        </div>
                     )}
 
                     {results.length > 0 && (
@@ -176,23 +189,12 @@ const ShareSpeedTestPage: React.FC = () => {
                                             <div className="text-xs tabular-nums text-default-700 min-w-[88px] text-right">
                                                 {r.status === 'pending'
                                                     ? '测试中…'
-                                                    : (r.success ? `${(r.durationMs / 1000).toFixed(3)} 秒` : 'wait')}
+                                                    : (r.success ? `${(r.durationMs / 1000).toFixed(3)} 秒` : '不可用')}
                                             </div>
                                             <button
                                                 className="px-2 py-1 text-xs rounded border border-default-200 hover:bg-default-50 text-blue-600 disabled:text-default-400 disabled:border-default-100"
-                                                onClick={() => {
-                                                    if (hasRedirectedRef.current) return;
-                                                    // 用户手动点击则立即跳转并取消自动跳转
-                                                    hasRedirectedRef.current = true;
-                                                    if (autoTimerRef.current) {
-                                                        clearTimeout(autoTimerRef.current);
-                                                        autoTimerRef.current = null;
-                                                    }
-                                                setStatusText(`正在跳转至节点（节点${i + 1}）...`);
-                                                    const nodeUrl = toHttpsUrl(r.node);
-                                                    const fromUrl = `${nodeUrl}/home`;
-                                                    window.location.replace(fromUrl);
-                                                }}
+                                                disabled={Boolean(ticket) && !r.success}
+                                                onClick={() => go(r.node)}
                                                 aria-label={`直达节点${i + 1}`}
                                             >
                                                 直达
@@ -201,7 +203,7 @@ const ShareSpeedTestPage: React.FC = () => {
                                     </li>
                                 ))}
                             </ul>
-                            <p className="mt-3 text-xs text-default-500">即将自动跳转至优选节点</p>
+                            {!errorText && <p className="mt-3 text-xs text-default-500">测速成功后自动跳转至优选节点</p>}
                         </div>
                     )}
                 </div>
@@ -391,24 +393,7 @@ function createPendingResults(nodes: NodeInfo[]): SpeedTestResult[] {
     }));
 }
 
-function updateResultRow(previous: SpeedTestResult[], nodeUrl: string, result: TestResult): SpeedTestResult[] {
-    return previous.map((item) => {
-        if (item.node !== nodeUrl) {
-            return item;
-        }
-
-        return {
-            node: result.node,
-            weight: result.weight,
-            isPrimary: result.isPrimary,
-            success: result.success,
-            durationMs: result.durationMs,
-            status: result.success ? 'success' : 'fail',
-        };
-    });
-}
-
-async function testNode(nodeInfo: NodeInfo): Promise<TestResult> {
+async function testNode(nodeInfo: NodeInfo): Promise<SpeedTestResult> {
     const start = performance.now();
 
     const controller = new AbortController();
@@ -421,6 +406,10 @@ async function testNode(nodeInfo: NodeInfo): Promise<TestResult> {
         const resp = await fetch(url, {
             method: 'GET',
             signal: controller.signal,
+            credentials: 'omit',
+            referrerPolicy: 'no-referrer',
+            redirect: 'error',
+            cache: 'no-store',
             headers: {
                 'Accept': 'application/json'
             }
