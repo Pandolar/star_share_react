@@ -28,7 +28,7 @@ DEPLOY_BRANCH=${DEPLOY_BRANCH:-master}
 KEEP_RELEASES=${KEEP_RELEASES:-10}
 ASSET_RETENTION_DAYS=${ASSET_RETENTION_DAYS:-30}
 HEALTHCHECK_URL=${HEALTHCHECK_URL:-http://127.0.0.1:29724/}
-# Set only when the host-restricted scripts/self-home.caddy route is installed.
+# Enable only when the origin already isolates the pre-rendered home by host.
 SELF_HOME_ENABLED=${SELF_HOME_ENABLED:-0}
 DEPLOY_PULL=${DEPLOY_PULL:-1}
 LOCK_DIR=$RELEASE_ROOT/.deploy.lock

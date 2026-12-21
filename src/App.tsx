@@ -21,7 +21,6 @@ const LoginPage = lazyWithRetry(() => import('./pages/auth/LoginPage'), 'LoginPa
 const RegisterPage = lazyWithRetry(() => import('./pages/auth/RegisterPage'), 'RegisterPage');
 const ForgotPasswordPage = lazyWithRetry(() => import('./pages/auth/ForgotPasswordPage'), 'ForgotPasswordPage');
 const CustomerServicePage = lazyWithRetry(() => import('./pages/features/CustomerServicePage'), 'CustomerServicePage');
-const IOSInstallPage = lazyWithRetry(() => import('./pages/features/IOSInstallPage'), 'IOSInstallPage');
 const AdminLoginPage = lazyWithRetry(() => import('./pages/admin/AdminLoginPage'), 'AdminLoginPage');
 const AdminLayout = lazyWithRetry(() => import('./components/admin/AdminLayout'), 'AdminLayout');
 const OverviewDashboardPage = lazyWithRetry(() => import('./pages/admin/OverviewDashboardPage'), 'OverviewDashboardPage');
@@ -69,13 +68,6 @@ const RouteLoadingFallback: React.FC = () => (
     页面加载中...
   </div>
 );
-
-const NonAgentRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { loading, error, isAgentStorefront } = useWhiteLabel();
-  if (loading) return <RouteLoadingFallback />;
-  if (error || isAgentStorefront) return <Navigate to="/" replace />;
-  return <>{children}</>;
-};
 
 const SiteFeatureRoute: React.FC<{ feature: SiteFeatureName; children: React.ReactNode }> = ({ feature, children }) => {
   const { features, loading, error } = useWhiteLabel();
@@ -151,7 +143,7 @@ const App: React.FC = () => {
                     <Route path="/handle_callback" element={<RedirectPage />} />
                     <Route path="/sharespeedtest" element={<SiteFeatureRoute feature="speedtest"><ShareSpeedTestPage /></SiteFeatureRoute>} />
                     <Route path="/jumpns" element={<JumpNsPage />} />
-                    <Route path="/ios" element={<NonAgentRoute><IOSInstallPage /></NonAgentRoute>} />
+                    <Route path="/ios" element={<Navigate to="/" replace />} />
                     <Route path="/customer-service" element={<SiteFeatureRoute feature="customer_service"><CustomerServicePage /></SiteFeatureRoute>} />
 
                     {/* 分销商路由（结构对齐 /star-admin/：登录页独立，其余在 /distributor 受保护壳下） */}

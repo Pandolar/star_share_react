@@ -17,7 +17,6 @@ const sitePages: Record<string, string> = {
   '/handle_callback': '登录回调',
   '/sharespeedtest': '线路测速',
   '/jumpns': '进入服务',
-  '/ios': '安装到桌面',
   '/customer-service': '在线客服',
   '/embed/chat': '在线客服',
   '/distributor': '分销中心',
@@ -153,9 +152,7 @@ export default function SiteHead() {
         {!selfHome && !site.loading && <meta name="robots" content="noindex, follow" />}
         <meta name="theme-color" content={selfHome ? '#fafbfc' : '#ffffff'} />
         {brand && <meta name="application-name" content={brand} />}
-        {brand && <meta name="apple-mobile-web-app-title" content={brand} />}
         <link rel="icon" href={favicon} />
-        {image && <link rel="apple-touch-icon" href={image} />}
         {manifest && <link rel="manifest" href={manifest} />}
       </Helmet>
     </>

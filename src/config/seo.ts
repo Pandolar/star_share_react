@@ -8,7 +8,7 @@ export const shareAlt = 'NiceAIGC · ChatGPT、Claude、Gemini、Grok 多模型 
 
 export function homeSEOConfig(site: HomeSite, brand: string) {
   const options = homeOptions(site);
-  const title = `ChatGPT 镜像站 | ${models[0].version}、Claude、Gemini 国内直连与 AI 中转 - ${brand}`;
+  const title = 'NiceAIGC | ChatGPT、Claude、Gemini 国内镜像直连与 AI 中转';
   const description = [
     `${brand} 是一站式 ChatGPT 镜像与 AI 对话中转平台，国内直连 GPT、Claude、Gemini 和 Grok，用于问答、写作、编程和学习研究。`,
     options.purchase && `提供低价天卡、多等级会员${options.team ? '和团队套餐' : ''}。`,
