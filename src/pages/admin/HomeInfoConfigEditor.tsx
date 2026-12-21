@@ -17,7 +17,7 @@ export function HomeInfoConfigEditor({ value, onChange, disabled }: Props) {
   const update = (patch: HomeInfo) => onChange(JSON.stringify({ ...config, ...patch }, null, 2));
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Input className="sm:col-span-2" label="自营首页短公告" description="清空可关闭公告。点击公告会进入模型广场。"
+      <Input className="sm:col-span-2" label="自营首页短公告" description="点击公告进入测速页；未开启测速时进入模型广场。清空可关闭公告。"
         maxLength={48} value={config.announcement ?? defaultAnnouncement} isDisabled={disabled}
         onValueChange={announcement => update({ announcement })} />
       <Input label="联系邮箱" type="email" value={site?.contactInfo?.email || ''} isDisabled={disabled}

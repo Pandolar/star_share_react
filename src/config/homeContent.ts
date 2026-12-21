@@ -21,14 +21,12 @@ export const links = {
   download: 'https://app.niceaigc.net',
   guide: 'https://dqr.cn/oCygyY/qvRrPMe',
   art: 'https://art.nice188.com',
-  subscription: '/user-center?tab=subscription',
-  orders: '/user-center?tab=orders',
-  team: '/user-center?tab=team',
 };
 
 export type HomeSite = Pick<SiteModePayload, 'features' | 'status' | 'payment_methods' | 'logo_url'>;
 
 export interface HomeOptions {
+  memberLink: (tab?: 'subscription' | 'orders' | 'team' | 'support') => string;
   purchase: boolean;
   redeem: boolean;
   team: boolean;
@@ -40,7 +38,11 @@ export interface HomeOptions {
   register: boolean;
 }
 
-export function homeOptions({ features, status, payment_methods }: HomeSite): HomeOptions {
+export function homeOptions({ features, status, payment_methods }: HomeSite, signedIn = false): HomeOptions {
+  const memberLink: HomeOptions['memberLink'] = tab => {
+    const target = tab ? `/user-center?tab=${tab}` : '/user-center';
+    return signedIn ? target : `/login?fromurl=${encodeURIComponent(target)}`;
+  };
   const purchase = status === 'active' && !!features.online_purchase;
   const redeem = status === 'active' && !!features.cdk_exchange;
   const team = purchase && !!features.team;
@@ -48,7 +50,7 @@ export function homeOptions({ features, status, payment_methods }: HomeSite): Ho
     ? { name: '微信支付', icon: '/img/home/wechat.svg' }
     : { name: '支付宝', icon: '/img/home/alipay.svg' }) : [];
   const paymentText = payments.map(p => p.name).join('、');
-  return { purchase, redeem, team, payments, paymentText, plans: purchase || redeem,
+  return { memberLink, purchase, redeem, team, payments, paymentText, plans: purchase || redeem,
     speedTest: !!features.speedtest, support: !!features.customer_service, register: !!features.register };
 }
 
@@ -63,16 +65,16 @@ export function homeQuestions(options: HomeOptions) {
     { question: '开通会员后，所有模型都能无限使用吗？', answer: '不同套餐的模型范围、使用次数和有效期不同，请在会员中心核对当前权益。' },
   ];
   if (options.purchase) {
-    questions.push({ question: '有没有低价天卡，可以先体验一天吗？', answer: '可以。首次体验或临时使用可选择低价天卡，长期使用可按需求挑选不同等级和时长的套餐。', link: links.subscription, label: '查看套餐' });
+    questions.push({ question: '有没有低价天卡，可以先体验一天吗？', answer: '可以。首次体验或临时使用可选择低价天卡，长期使用可按需求挑选不同等级和时长的套餐。', link: options.memberLink('subscription'), label: '查看套餐' });
     if (options.paymentText) questions.push({ question: '支持哪些国内支付方式？', answer: `当前支持${options.paymentText}，可用渠道以结算页为准。` });
   }
-  questions.push({ question: '怎么查看订单和会员有效期？', answer: '登录会员中心可查看套餐状态与有效期，付款记录可在「我的订单」中查询。', link: links.orders, label: '订单记录' });
+  questions.push({ question: '怎么查看订单和会员有效期？', answer: '登录会员中心可查看套餐状态与有效期，付款记录可在「我的订单」中查询。', link: options.memberLink('orders'), label: '订单记录' });
   if (options.team) questions.push({ question: '团队套餐需要共享账号吗？', answer: '不需要。每位成员使用自己的账号，额度按账号计算。团队管理页不能查看其他成员的聊天记录。个人套餐尚未到期时，需等套餐结束后再加入团队。' });
   questions.push(
     { question: '手机和电脑可以同步聊天记录吗？', answer: '支持多端同步，登录同一账号即可接着聊。', link: links.download, label: '下载客户端' },
     { question: '可以使用 AI 生成图片吗？', answer: '可以使用对话页中支持绘图的模型。专业绘图也可以使用 NiceArt，按量独立计费，不包含在本站会员套餐内。', link: links.art, label: '打开 NiceArt' },
     { question: '聊天记录需要自己备份吗？', answer: '建议及时复制或导出重要对话并在本地保存。请勿在对话中提交密码、验证码等敏感资料。' },
-    { question: '平台运营多久了？遇到问题怎么处理？', answer: 'NiceAIGC 自 2023 年 3 月起运营。反馈问题时请说明故障时间和错误提示，不要发送密码或验证码。', link: options.support ? '/customer-service' : undefined, label: '联系在线客服' },
+    { question: '平台运营多久了？遇到问题怎么处理？', answer: 'NiceAIGC 自 2023 年 3 月起运营。反馈问题时请说明故障时间和错误提示，不要发送密码或验证码。', link: options.support ? options.memberLink('support') : undefined, label: '联系在线客服' },
   );
   return questions;
 }

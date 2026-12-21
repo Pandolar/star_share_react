@@ -6,7 +6,7 @@ import { Icon } from './Icons';
 
 const noticeKey = 'home:dismissed-announcement';
 
-export function Announcement({ message }: { message?: string }) {
+export function Announcement({ message, speedTest }: { message?: string; speedTest: boolean }) {
   const [hidden, setHidden] = useState(() => {
     try { return localStorage.getItem(noticeKey); } catch { return null; }
   });
@@ -18,7 +18,8 @@ export function Announcement({ message }: { message?: string }) {
   }
   return (
     <div className="announcement">
-      <a href="#models"><Icon name="star" /><span>{text}</span><b>探索最新模型</b><Icon name="arrow" /></a>
+      {speedTest ? <Link to="/sharespeedtest"><Icon name="star" /><span>{text}</span><b>立即测速</b><Icon name="arrow" /></Link>
+        : <a href="#models"><Icon name="star" /><span>{text}</span><b>探索最新模型</b><Icon name="arrow" /></a>}
       <button aria-label="关闭公告" onClick={close}><Icon name="cross" /></button>
     </div>
   );
@@ -58,12 +59,12 @@ export function Navigation({ options, signedIn, ...branding }: Branding & { opti
         {options.plans && <a href="#plans">会员套餐</a>}
         <a href="#steps">快速上手</a><a href="#faq">常见问题</a>
         <a href={links.download} target="_blank" rel="noopener noreferrer">客户端下载 <Icon name="external" /></a>
-        {options.support && <Link className="mobile-only" to="/customer-service">在线客服</Link>}
+        {options.support && <Link className="mobile-only" to={options.memberLink('support')}>在线客服</Link>}
       </nav>
       <div className="actions">
-        {options.support && <Link className="help" to="/customer-service"><Icon name="headset" />在线客服</Link>}
+        {options.support && <Link className="help" to={options.memberLink('support')}><Icon name="headset" />在线客服</Link>}
         {signedIn ? <>
-          <Link to="/user-center">会员中心</Link>
+          <Link to={options.memberLink()}>会员中心</Link>
           {options.speedTest && <Link className="btn primary-action small" to="/sharespeedtest">开始对话 <Icon name="arrow" /></Link>}
         </> : <>
           <Link to="/login">登录</Link>
@@ -90,8 +91,9 @@ const paths = [models, tasks].map((nodes, side) => nodes.map(({ name }, i) => {
   </Fragment>;
 }));
 
-export function Start({ speedTest }: { speedTest: boolean }) {
-  return <Link className="btn primary-action" to={speedTest ? '/sharespeedtest' : '/user-center'}>
+export function Start({ options }: { options: HomeOptions }) {
+  const { speedTest, memberLink } = options;
+  return <Link className="btn primary-action" to={speedTest ? '/sharespeedtest' : memberLink()}>
     <Icon name="chat" />{speedTest ? '开始对话' : '会员中心'}<Icon name="arrow" />
   </Link>;
 }
@@ -110,7 +112,7 @@ export function Hero({ options, logo, brand }: Branding & { options: HomeOptions
         <h1 id="title">一个入口，<wbr />畅用<span>全球 AI</span></h1>
         <p>一站式 ChatGPT 镜像聚合平台，<span>国内直连{paymentText && `，支持${paymentText}`}。</span></p>
         <div className="hero-links">
-          <Start speedTest={speedTest} />
+          <Start options={options} />
           <a className="btn secondary-action" href={plans ? '#plans' : '#models'}><Icon name="crown" />{plans ? '查看套餐' : '模型广场'}</a>
         </div>
       </div>

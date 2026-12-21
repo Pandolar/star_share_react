@@ -40,13 +40,13 @@ function Plans({ options }: { options: HomeOptions }) {
         <span>01 / 个人</span><h3>自己用</h3>
         <p>按使用频率选套餐，在会员中心查看可用模型、使用次数和有效期。</p>
         <ul><li>个人账号独立使用</li><li>在线购买、续费和查询订单</li><li>手机、电脑同步对话记录</li></ul>
-        <Link className="btn primary-action" to={links.subscription}>查看个人套餐与价格 <Icon name="arrow" /></Link>
+        <Link className="btn primary-action" to={options.memberLink('subscription')}>查看个人套餐与价格 <Icon name="arrow" /></Link>
       </article>
       {team && <article>
         <span>02 / 团队</span><h3>和团队一起用</h3>
         <p>适合工作室、课题组和企业。选好套餐与人数后，查看总价和人均费用。</p>
         <ul><li>按注册邮箱邀请，无需共享密码</li><li>每个账号单独计算使用次数</li><li>创建者统一付款、管理席位和续费</li></ul>
-        <Link className="btn secondary-action" to={links.team}>查看团队套餐与价格 <Icon name="arrow" /></Link>
+        <Link className="btn secondary-action" to={options.memberLink('team')}>查看团队套餐与价格 <Icon name="arrow" /></Link>
       </article>}
     </div>}
     {redeem && <div className="redeem">已有激活码？<Link to="/redeem">直接兑换 <Icon name="external" /></Link></div>}
@@ -59,7 +59,7 @@ function Steps({ options, signedIn }: { options: HomeOptions; signedIn: boolean 
     <div><h2>快速上手</h2><a className="text-link" href={links.guide}>查看使用手册 <Icon name="external" /></a></div>
     <ol>
       <li>
-        <h3><Link to={signedIn ? '/user-center' : create ? '/register' : '/login'}>
+        <h3><Link to={signedIn ? options.memberLink() : create ? '/register' : '/login'}>
           {signedIn ? '查看会员中心' : create ? '注册 NiceAIGC 账号' : '登录账号'} <Icon name="external" />
         </Link></h3>
         <p>{create && '用常用邮箱注册，已有账号可以直接登录。'}电脑和手机使用同一个账号。</p>
@@ -80,7 +80,7 @@ function Steps({ options, signedIn }: { options: HomeOptions; signedIn: boolean 
 function Questions({ options }: { options: HomeOptions }) {
   return <section id="faq" className="wrap section split">
     <div><h2>常见问题</h2>
-      {options.support && <Link className="text-link" to="/customer-service">联系在线客服 <Icon name="external" /></Link>}
+      {options.support && <Link className="text-link" to={options.memberLink('support')}>联系在线客服 <Icon name="external" /></Link>}
     </div>
     <div className="questions">
       {homeQuestions(options).map(({ question, answer, link, label }) => (
@@ -96,7 +96,7 @@ function Questions({ options }: { options: HomeOptions }) {
 interface LandingProps { site: HomeSite; brand: string; signedIn: boolean; info: HomeInfo }
 
 export default function Landing({ site, brand, signedIn, info }: LandingProps) {
-  const options = homeOptions(site);
+  const options = homeOptions(site, signedIn);
   const logo = site.logo_url || '/img/logo.png';
   const email = info.siteInfo?.contactInfo?.email?.trim();
   const icp = info.siteInfo?.icpNumber?.trim();
@@ -105,7 +105,7 @@ export default function Landing({ site, brand, signedIn, info }: LandingProps) {
   }, []);
   return <div className="nice-home" id="home">
     <Symbols />
-    <Announcement message={info.announcement} />
+    <Announcement message={info.announcement} speedTest={options.speedTest} />
     <Navigation brand={brand} logo={logo} options={options} signedIn={signedIn} />
     <main>
       <Hero brand={brand} logo={logo} options={options} />
@@ -114,14 +114,14 @@ export default function Landing({ site, brand, signedIn, info }: LandingProps) {
       {options.plans && <Plans options={options} />}
       <Steps options={options} signedIn={signedIn} />
       <Questions options={options} />
-      {options.speedTest && <section className="closing"><h2>今天，想和 AI 聊点什么？</h2><Start speedTest /></section>}
+      {options.speedTest && <section className="closing"><h2>今天，想和 AI 聊点什么？</h2><Start options={options} /></section>}
     </main>
     <footer className="wrap">
       <Brand logo={logo} brand={brand} />
       <div>
-        <Link to="/user-center">会员中心</Link>
+        <Link to={options.memberLink()}>会员中心</Link>
         {options.redeem && <Link to="/redeem">激活码兑换</Link>}
-        {options.support && <Link to="/customer-service">在线客服</Link>}
+        {options.support && <Link to={options.memberLink('support')}>在线客服</Link>}
         {email && <a href={`mailto:${email}`}>{email}</a>}
         {icp && <a href="https://beian.miit.gov.cn/">{icp}</a>}
       </div>
