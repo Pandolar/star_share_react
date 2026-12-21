@@ -365,6 +365,9 @@ function DesktopOrderHistory({ orders, loading, error, fetchOrders }: DesktopOrd
                             {!order.is_cdk && (
                               <div className="space-y-1.5">
                                 <div className="flex flex-wrap items-center gap-2">{invoiceStatusChip(order)}</div>
+                                {order.invoice_requested && order.invoice_status === 'on_hold' && (
+                                  <p className="text-xs text-default-500">开票申请已保留，如需恢复开票请联系客服。</p>
+                                )}
                                 {(order.invoice_status === 'pending_issue' || order.invoice_status === 'processing') && (
                                   <p className="text-xs text-default-500">
                                     预计 {order.invoice_delivery_workdays || 7} 个工作日内开出，并发送到开票邮箱，请注意查收。

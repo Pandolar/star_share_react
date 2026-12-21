@@ -4,9 +4,9 @@ import {
   ModalFooter, ModalHeader, Pagination, Select, SelectItem, Spinner, Table, TableBody,
   TableCell, TableColumn, TableHeader, TableRow, Textarea, useDisclosure,
 } from '@heroui/react';
-import { Copy, Download, FileText, PlayCircle, RefreshCw, Search } from 'lucide-react';
+import { Copy, Download, FileText, RefreshCw, Search } from 'lucide-react';
 import adminApiService from '../../services/adminApi';
-import type { InvoiceQueryParams, InvoiceRecord } from '../../types/admin';
+import type { InvoiceQueryParams, InvoiceRecord, InvoiceTarget } from '../../types/admin';
 import { showToast } from '../../components/Toast';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 
@@ -14,11 +14,28 @@ const statusLabels: Record<string, string> = {
   awaiting_payment: '待支付',
   pending_issue: '待开票',
   processing: '开票中',
+  on_hold: '暂缓开票',
   issued: '已开票',
   cancelled: '已取消',
   payment_exception: '异常到账',
 };
 
+const actions: Record<InvoiceTarget, {
+  label: string;
+  color: 'primary' | 'success' | 'warning' | 'danger';
+  from: string[];
+  hint: string;
+}> = {
+  processing: { label: '开始开票', color: 'primary', from: ['pending_issue'], hint: '确认将这些申请移入开票中？' },
+  issued: { label: '标记已开票', color: 'success', from: ['processing'], hint: '请确认财务已实际开具发票。标记后不可撤回。' },
+  on_hold: { label: '暂缓开票', color: 'warning', from: ['pending_issue', 'processing'], hint: '保留申请，移出开票队列，需手动恢复。已交给财务的资料请另行通知暂停。' },
+  pending_issue: { label: '恢复开票', color: 'primary', from: ['on_hold'], hint: '恢复后回到待开票队列，不会直接开始开票。' },
+  cancelled: { label: '取消开票', color: 'danger', from: ['pending_issue', 'processing', 'on_hold'], hint: '取消后不可恢复。如只需延期，请选择暂缓开票。' },
+};
+const targets = Object.keys(actions) as InvoiceTarget[];
+const canTransition = (row: InvoiceRecord, target: InvoiceTarget) =>
+  row.order_status === 'paid' && !row.invoice_issued_at && actions[target].from.includes(row.invoice_status);
+const holdReasons = ['用户要求延期开票', '等待用户确认', '开票资料需要核实', '管理员误操作'];
 
 const parseCsvRows = (text: string): string[][] => {
   const rows: string[][] = [];
@@ -82,8 +99,9 @@ const InvoicesManagePage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [copying, setCopying] = useState(false);
-  const [batchUpdating, setBatchUpdating] = useState(false);
-  const [updatingId, setUpdatingId] = useState<number | null>(null);
+  const [change, setChange] = useState<{ target: InvoiceTarget; records: InvoiceRecord[]; batch: boolean } | null>(null);
+  const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
   const [queryInput, setQueryInput] = useState('');
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('pending_issue');
@@ -101,19 +119,17 @@ const InvoicesManagePage: React.FC = () => {
   const selectedOnPage = rows.reduce((count, row) => count + Number(selectedRows.has(row.id)), 0);
   const allOnPageSelected = rows.length > 0 && selectedOnPage === rows.length;
   const someOnPageSelected = selectedOnPage > 0 && !allOnPageSelected;
-  const selectedIds = useMemo(() => Array.from(selectedRows.keys()), [selectedRows]);
-  const processableSelectedIds = useMemo(() => Array.from(selectedRows.values())
-    .filter((record) => record.order_status === 'paid' && record.invoice_status === 'pending_issue')
-    .map((record) => record.id), [selectedRows]);
-  const issuableSelectedIds = useMemo(() => Array.from(selectedRows.values())
-    .filter((record) => record.order_status === 'paid' && record.invoice_status === 'processing')
-    .map((record) => record.id), [selectedRows]);
-  const cancellableSelectedIds = useMemo(() => Array.from(selectedRows.values())
-    .filter((record) => record.order_status === 'paid' && (record.invoice_status === 'pending_issue' || record.invoice_status === 'processing'))
-    .map((record) => record.id), [selectedRows]);
-  const [cancelTarget, setCancelTarget] = useState<InvoiceRecord | 'batch' | null>(null);
-  const [cancelReason, setCancelReason] = useState('');
-  const [cancelSaving, setCancelSaving] = useState(false);
+  const selected = useMemo(() => Array.from(selectedRows.values()), [selectedRows]);
+  const historyOnly = status === 'on_hold';
+  const exportIds = useMemo(() => selected
+    .filter((row) => historyOnly || row.invoice_status !== 'on_hold')
+    .map((row) => row.id), [selected, historyOnly]);
+  const nothingExportable = selected.length > 0 && !exportIds.length;
+  const exportParams = {
+    ...(query ? { querystring: query } : {}),
+    ...(status !== 'all' ? { invoice_status: status } : {}),
+    ...(exportIds.length ? { ids: exportIds.join(',') } : {}),
+  };
 
   const queryParams = useCallback((): InvoiceQueryParams => ({
     current_page: page,
@@ -182,97 +198,35 @@ const InvoicesManagePage: React.FC = () => {
     }
   };
 
-  const updateStatus = async (record: InvoiceRecord, target: 'processing' | 'issued') => {
-    setUpdatingId(record.id);
+  const confirmChange = (target: InvoiceTarget, records: InvoiceRecord[], batch: boolean) => {
+    setReason('');
+    setChange({ target, records, batch });
+  };
+
+  const submitChange = async () => {
+    if (!change || saving) return;
+    const { target, records, batch } = change;
+    const remarks = reason.trim() || undefined;
+    if (target === 'on_hold' && !remarks) return;
+    setSaving(true);
     try {
-      const response = await adminApiService.updateInvoiceStatus(record.id, target);
+      const ids = records.map((row) => row.id);
+      const response = batch
+        ? await adminApiService.updateInvoiceStatuses(ids, target, remarks)
+        : await adminApiService.updateInvoiceStatus(ids[0], target, remarks);
       if (response.code !== 20000) throw new Error(response.msg || '更新开票状态失败');
-      showToast(target === 'processing' ? '已标记为开票中' : '已标记为已开票', 'success');
-      setSelectedRows((current) => { const next = new Map(current); next.delete(record.id); return next; });
+      showToast(response.msg || `${actions[target].label}成功`, 'success');
+      setSelectedRows((current) => {
+        const next = new Map(current);
+        ids.forEach((id) => next.delete(id));
+        return next;
+      });
+      setChange(null);
       await load();
     } catch (error) {
       showToast(error instanceof Error ? error.message : '更新开票状态失败', 'error');
     } finally {
-      setUpdatingId(null);
-    }
-  };
-
-  const batchStartProcessing = async () => {
-    if (!processableSelectedIds.length) {
-      showToast('请先选择待开票的已支付订单', 'warning');
-      return;
-    }
-    setBatchUpdating(true);
-    try {
-      const response = await adminApiService.updateInvoiceStatuses(processableSelectedIds, 'processing');
-      if (response.code !== 20000) throw new Error(response.msg || '批量开始开票失败');
-      const updatedCount = Number(response.data?.updated_count) || processableSelectedIds.length;
-      showToast(`已将 ${updatedCount} 条订单标记为开票中`, 'success');
-      setSelectedRows((current) => {
-        const next = new Map(current);
-        processableSelectedIds.forEach((id) => next.delete(id));
-        return next;
-      });
-      await load();
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : '批量开始开票失败', 'error');
-    } finally {
-      setBatchUpdating(false);
-    }
-  };
-  const batchMarkIssued = async () => {
-    if (!issuableSelectedIds.length) {
-      showToast('请先选择开票中的已支付订单', 'warning');
-      return;
-    }
-    setBatchUpdating(true);
-    try {
-      const response = await adminApiService.updateInvoiceStatuses(issuableSelectedIds, 'issued');
-      if (response.code !== 20000) throw new Error(response.msg || '批量标记已开票失败');
-      const updatedCount = Number(response.data?.updated_count) || issuableSelectedIds.length;
-      showToast(`已将 ${updatedCount} 条订单标记为已开票`, 'success');
-      setSelectedRows((current) => {
-        const next = new Map(current);
-        issuableSelectedIds.forEach((id) => next.delete(id));
-        return next;
-      });
-      await load();
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : '批量标记已开票失败', 'error');
-    } finally {
-      setBatchUpdating(false);
-    }
-  };
-
-
-  const submitCancel = async () => {
-    if (!cancelTarget) return;
-    setCancelSaving(true);
-    try {
-      const reason = cancelReason.trim();
-      if (cancelTarget === 'batch') {
-        const response = await adminApiService.updateInvoiceStatuses(cancellableSelectedIds, 'cancelled', reason || undefined);
-        if (response.code !== 20000) throw new Error(response.msg || '批量取消开票失败');
-        const updatedCount = Number(response.data?.updated_count) || cancellableSelectedIds.length;
-        showToast(`已取消 ${updatedCount} 条开票申请`, 'success');
-        setSelectedRows((current) => {
-          const next = new Map(current);
-          cancellableSelectedIds.forEach((id) => next.delete(id));
-          return next;
-        });
-      } else {
-        const response = await adminApiService.updateInvoiceStatus(cancelTarget.id, 'cancelled', reason || undefined);
-        if (response.code !== 20000) throw new Error(response.msg || '取消开票失败');
-        showToast('已取消开票', 'success');
-        setSelectedRows((current) => { const next = new Map(current); next.delete(cancelTarget.id); return next; });
-      }
-      setCancelTarget(null);
-      setCancelReason('');
-      await load();
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : '取消开票失败', 'error');
-    } finally {
-      setCancelSaving(false);
+      setSaving(false);
     }
   };
 
@@ -280,14 +234,13 @@ const InvoicesManagePage: React.FC = () => {
     setExporting(true);
     try {
       const blob = await adminApiService.exportInvoices({
-        ...(query ? { querystring: query } : {}),
-        ...(status !== 'all' ? { invoice_status: status } : {}),
-        ...(selectedIds.length ? { ids: selectedIds.join(',') } : {}),
+        ...exportParams,
+        ...(historyOnly ? { export_mode: 'history' } : {}),
       });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = `invoice-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+      anchor.download = `${historyOnly ? '暂缓开票记录-请勿开具' : 'invoice-orders'}-${new Date().toISOString().slice(0, 10)}.csv`;
       anchor.click();
       URL.revokeObjectURL(url);
     } catch {
@@ -300,14 +253,10 @@ const InvoicesManagePage: React.FC = () => {
   const openCopy = async () => {
     setCopying(true);
     try {
-      const blob = await adminApiService.exportInvoices({
-        ...(query ? { querystring: query } : {}),
-        ...(status !== 'all' ? { invoice_status: status } : {}),
-        ...(selectedIds.length ? { ids: selectedIds.join(',') } : {}),
-      });
-      if (!blob.size) { showToast('没有可复制的开票记录', 'warning'); return; }
-      const csvText = await blob.text();
-      setInvoiceSummaryPreview(invoiceSummaryFromCsv(csvText));
+      const blob = await adminApiService.exportInvoices(exportParams);
+      const preview = invoiceSummaryFromCsv(await blob.text());
+      if (!preview) { showToast('没有可复制的开票记录', 'warning'); return; }
+      setInvoiceSummaryPreview(preview);
       copyModal.onOpen();
     } catch {
       showToast('生成复制文本失败', 'error');
@@ -333,11 +282,21 @@ const InvoicesManagePage: React.FC = () => {
           <div><h1 className="text-2xl font-bold">开票管理</h1><p className="text-sm text-default-500">处理开票申请，并按筛选或选中记录导出财务明细</p></div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {canUpdate && <Button color="primary" variant="flat" startContent={<PlayCircle size={16} />} onPress={batchStartProcessing} isLoading={batchUpdating} isDisabled={!processableSelectedIds.length}>批量开始开票{processableSelectedIds.length ? `（${processableSelectedIds.length}）` : ''}</Button>}
-          {canUpdate && <Button color="success" variant="flat" onPress={batchMarkIssued} isLoading={batchUpdating} isDisabled={!issuableSelectedIds.length}>批量标记已开票{issuableSelectedIds.length ? `（${issuableSelectedIds.length}）` : ''}</Button>}
-          {canUpdate && <Button color="danger" variant="flat" onPress={() => { setCancelTarget('batch'); setCancelReason(''); }} isDisabled={!cancellableSelectedIds.length}>批量取消开票{cancellableSelectedIds.length ? `（${cancellableSelectedIds.length}）` : ''}</Button>}
-          {canExport && <Button startContent={<Copy size={16} />} onPress={openCopy} isLoading={copying}>复制文本{selectedIds.length ? `（${selectedIds.length}）` : ''}</Button>}
-          {canExport && <Button startContent={<Download size={16} />} onPress={exportCsv} isLoading={exporting}>导出{selectedIds.length ? `选中 ${selectedIds.length} 条` : '当前筛选'}</Button>}
+          {canUpdate && targets.map((target) => {
+            const action = actions[target];
+            if (status !== 'all' && !action.from.includes(status)) return null;
+            const eligible = selected.filter((row) => canTransition(row, target));
+            return (
+              <Button key={target} color={action.color} variant="flat" isDisabled={!eligible.length || saving}
+                onPress={() => confirmChange(target, eligible, true)}>
+                批量{action.label}{eligible.length ? `（${eligible.length}）` : ''}
+              </Button>
+            );
+          })}
+          {canExport && !historyOnly && <Button startContent={<Copy size={16} />} onPress={openCopy} isLoading={copying} isDisabled={nothingExportable}>复制文本{selected.length ? `（${exportIds.length}）` : ''}</Button>}
+          {canExport && <Button startContent={<Download size={16} />} onPress={exportCsv} isLoading={exporting} isDisabled={nothingExportable}>
+            {historyOnly ? '导出暂缓记录' : '导出'}{selected.length ? `（${exportIds.length}）` : historyOnly ? '' : '当前筛选'}
+          </Button>}
         </div>
       </div>
 
@@ -346,6 +305,7 @@ const InvoicesManagePage: React.FC = () => {
         <Select className="sm:max-w-44" selectedKeys={[status]} onSelectionChange={(keys) => { setStatus(String(Array.from(keys)[0] || 'all')); setPage(1); setSelectedRows(new Map()); }} aria-label="开票状态">
           <SelectItem key="all">全部开票状态</SelectItem><SelectItem key="awaiting_payment">待支付</SelectItem>
           <SelectItem key="pending_issue">待开票</SelectItem><SelectItem key="processing">开票中</SelectItem>
+          <SelectItem key="on_hold">暂缓开票</SelectItem>
           <SelectItem key="issued">已开票</SelectItem><SelectItem key="cancelled">已取消</SelectItem>
           <SelectItem key="payment_exception">异常到账</SelectItem>
         </Select>
@@ -354,7 +314,9 @@ const InvoicesManagePage: React.FC = () => {
       </CardBody></Card>
 
       <div className="flex items-center gap-2 text-sm text-default-600">
-        <span>共 {total} 条</span>{selectedIds.length > 0 && <Chip color="primary" variant="flat" size="sm">已选 {selectedIds.length} 条</Chip>}
+        <span>共 {total} 条</span>{selected.length > 0 && <Chip color="primary" variant="flat" size="sm">已选 {selected.length} 条</Chip>}
+        {historyOnly && <span className="text-warning-700">仅供核对，暂缓记录请勿开具。恢复后将回到待开票。</span>}
+        {status === 'all' && canExport && <span>复制和导出自动排除暂缓记录</span>}
       </div>
 
       <Table aria-label="开票订单列表" classNames={{ wrapper: 'overflow-x-auto', table: 'min-w-[1120px]' }}>
@@ -370,9 +332,29 @@ const InvoicesManagePage: React.FC = () => {
               <TableCell><div className="space-y-1"><code className="text-xs">{record.order_id}</code><p className="text-xs text-default-500">#{record.user_id} {record.user_email}</p><div className="flex flex-wrap items-center gap-1"><p className="text-xs">{record.package_name}</p>{record.pricing_type === 'team' && <Chip size="sm" color="secondary" variant="flat">团队 #{record.team_id}</Chip>}</div></div></TableCell>
               <TableCell><div className="space-y-1"><p>{record.title}</p><code className="text-xs text-default-500">{record.tax_number}</code></div></TableCell>
               <TableCell><div className="space-y-1 text-sm"><p>实付 ¥{record.paid_amount ?? record.payable_amount}</p><p className="text-default-500">{record.pricing_type === 'team' ? '席位原价' : '套餐原价'} ¥{record.original_amount ?? record.base_amount}</p>{Number(record.discount_amount || 0) > 0 && <p className="text-success">{record.pricing_type === 'team' ? '团队折扣' : `优惠码 ${record.promotion_code || ''}`}：-¥{Number(record.discount_amount).toFixed(2)}</p>}{Number(record.cashback_credit_amount || 0) > 0 && <p className="text-success">返现抵扣：-¥{Number(record.cashback_credit_amount).toFixed(2)}</p>}{Number(record.invoice_base_amount || 0) > 0 && <p className="text-default-500">开票计价基数 ¥{Number(record.invoice_base_amount).toFixed(2)}</p>}{Number(record.surcharge_amount || 0) > 0 && <p className="text-warning">开票加价 +¥{Number(record.surcharge_amount).toFixed(2)}</p>}</div></TableCell>
-              <TableCell><Chip size="sm" color={record.invoice_status === 'issued' ? 'success' : record.invoice_status === 'processing' ? 'primary' : record.invoice_status === 'pending_issue' ? 'warning' : 'default'} variant="flat">{statusLabels[record.invoice_status]}</Chip></TableCell>
+              <TableCell>
+                <Chip size="sm" color={record.invoice_status === 'issued' ? 'success' : record.invoice_status === 'processing' ? 'primary' : record.invoice_status === 'pending_issue' || record.invoice_status === 'on_hold' ? 'warning' : 'default'} variant="flat">{statusLabels[record.invoice_status]}</Chip>
+                {record.invoice_status === 'on_hold' && (
+                  <div className="mt-1 min-w-28 max-w-56 break-words text-xs text-default-600">
+                    <p>{record.invoice_status_history?.at(-1)?.reason}</p>
+                    <p className="text-default-500">操作人：{record.invoice_status_history?.at(-1)?.by}</p>
+                  </div>
+                )}
+              </TableCell>
               <TableCell><div className="text-xs"><p>支付：{record.paid_at || '-'}</p><p>开票：{record.invoice_issued_at || '-'}</p>{record.invoice_status_history?.length ? <p className="text-default-500">最近流转：{record.invoice_status_history.at(-1)?.at}</p> : null}</div></TableCell>
-              <TableCell><div className="flex flex-wrap items-center gap-1.5">{canUpdate && record.order_status === 'paid' && record.invoice_status === 'pending_issue' ? <Button size="sm" color="primary" variant="flat" isLoading={updatingId === record.id} onPress={() => updateStatus(record, 'processing')}>开始开票</Button> : canUpdate && record.order_status === 'paid' && record.invoice_status === 'processing' ? <Button size="sm" color="success" isLoading={updatingId === record.id} onPress={() => updateStatus(record, 'issued')}>标记已开票</Button> : null}{canUpdate && (record.invoice_status === 'pending_issue' || record.invoice_status === 'processing') && <Button size="sm" variant="light" onPress={() => openAmountEditor(record)}>修改金额</Button>}{canUpdate && record.order_status === 'paid' && (record.invoice_status === 'pending_issue' || record.invoice_status === 'processing') && <Button size="sm" color="danger" variant="light" isDisabled={updatingId === record.id} onPress={() => { setCancelTarget(record); setCancelReason(''); }}>取消开票</Button>}{!(canUpdate && (record.invoice_status === 'pending_issue' || record.invoice_status === 'processing')) && '-'}</div></TableCell>
+              <TableCell>
+                {canUpdate && canTransition(record, 'cancelled') ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {targets.map((target) => canTransition(record, target) && (
+                      <Button key={target} size="sm" color={actions[target].color} isDisabled={saving}
+                        variant={target === 'cancelled' ? 'light' : 'flat'} onPress={() => confirmChange(target, [record], false)}>
+                        {actions[target].label}
+                      </Button>
+                    ))}
+                    {record.invoice_status !== 'on_hold' && <Button size="sm" variant="light" onPress={() => openAmountEditor(record)}>修改金额</Button>}
+                  </div>
+                ) : '-'}
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -387,21 +369,33 @@ const InvoicesManagePage: React.FC = () => {
         <ModalContent><ModalHeader>开票信息简版</ModalHeader><ModalBody><div className="space-y-2"><p className="text-sm text-default-500">开票信息简版，每条记录一行。</p><Textarea aria-label="开票信息简版文本" value={invoiceSummaryPreview} onValueChange={setInvoiceSummaryPreview} minRows={12} /></div></ModalBody><ModalFooter><Button variant="light" onPress={copyModal.onClose}>关闭</Button><Button color="primary" startContent={<Copy size={16} />} onPress={() => copyText(invoiceSummaryPreview, '开票信息简版已复制')}>复制开票信息</Button></ModalFooter></ModalContent>
       </Modal>
 
-      <Modal isOpen={cancelTarget !== null} onOpenChange={(open) => { if (!open && !cancelSaving) { setCancelTarget(null); setCancelReason(''); } }} size="sm" placement="center">
+      <Modal isOpen={change !== null} onOpenChange={(open) => { if (!open && !saving) setChange(null); }} size="md" placement="center">
         <ModalContent>
-          <ModalHeader>确认取消开票</ModalHeader>
-          <ModalBody className="gap-3">
-            <p className="text-xs text-default-500">
-              {cancelTarget === 'batch'
-                ? `将取消选中的 ${cancellableSelectedIds.length} 条开票申请。取消后记录保留在列表中并标记为「已取消」，不可再进入开票流程；如需开票，请让用户重新申请。`
-                : `订单 ${cancelTarget?.order_id} · ${cancelTarget?.title}。取消后记录保留在列表中并标记为「已取消」，不可再进入开票流程；如需开票，请让用户重新申请。`}
-            </p>
-            <Textarea label="取消原因（选填，记入状态流转历史）" value={cancelReason} onValueChange={setCancelReason} minRows={2} placeholder="例：用户重复申请 / 抬头填写错误" />
-          </ModalBody>
-          <ModalFooter>
-            <Button variant="light" isDisabled={cancelSaving} onPress={() => { setCancelTarget(null); setCancelReason(''); }}>返回</Button>
-            <Button color="danger" isLoading={cancelSaving} onPress={() => void submitCancel()}>确认取消开票</Button>
-          </ModalFooter>
+          {change && <>
+            <ModalHeader>确认{change.batch ? '批量' : ''}{actions[change.target].label}</ModalHeader>
+            <ModalBody className="gap-3">
+              <p className="text-sm">{change.batch
+                ? `已选 ${selected.length} 条，本次处理 ${change.records.length} 条`
+                : `${change.records[0].order_id} · ${change.records[0].title}`}
+                {' · 实付合计 ¥'}{(change.records.reduce((sum, row) => sum + Math.round(row.paid_amount * 100), 0) / 100).toFixed(2)}
+              </p>
+              <p className="text-sm text-default-600">{actions[change.target].hint}</p>
+              {change.target === 'on_hold' && <>
+                <div className="flex flex-wrap gap-2">
+                  {holdReasons.map((preset) => <Button key={preset} size="sm" variant="flat" onPress={() => setReason(preset)}>{preset}</Button>)}
+                </div>
+                <Textarea label="暂缓原因（仅后台可见）" isRequired maxLength={200} value={reason} onValueChange={setReason}
+                  minRows={2} placeholder="选择上方原因或自行填写，可补充备注" />
+              </>}
+              {change.target === 'cancelled' && <Textarea label="取消原因（选填）" value={reason} onValueChange={setReason} minRows={2} placeholder="例：用户重复申请 / 抬头填写错误" />}
+            </ModalBody>
+            <ModalFooter>
+              <Button variant="light" isDisabled={saving} onPress={() => setChange(null)}>返回</Button>
+              <Button color={actions[change.target].color} isLoading={saving} isDisabled={change.target === 'on_hold' && !reason.trim()} onPress={submitChange}>
+                确认{actions[change.target].label}
+              </Button>
+            </ModalFooter>
+          </>}
         </ModalContent>
       </Modal>
 

@@ -150,6 +150,9 @@ function OrderDetail({ row, onClose }: { row: OrderRow; onClose: () => void }) {
                   <Chip size="sm" color={invoice.color} variant="flat">{invoice.label}</Chip>
                 </div>
                 {order.invoice_requested && order.invoice_status === 'issued' && <p className="text-sm text-default-600">发票已发送至开票邮箱，请注意查收。</p>}
+                {order.invoice_requested && order.invoice_status === 'on_hold' && (
+                  <p className="text-sm text-default-600">开票申请已保留，如需恢复开票请联系客服。</p>
+                )}
                 {order.invoice_requested && (order.invoice_status === 'pending_issue' || order.invoice_status === 'processing') && (
                   <p className="text-sm text-default-600">预计 {order.invoice_delivery_workdays || 7} 个工作日内开出，并发送至开票邮箱。</p>
                 )}

@@ -8,7 +8,7 @@ export interface OrderInfo {
   is_cdk: boolean;
   checkout_id?: string | null;
   invoice_requested?: boolean;
-  invoice_status?: 'not_requested' | 'awaiting_payment' | 'pending_issue' | 'processing' | 'issued' | 'cancelled' | 'payment_exception' | null;
+  invoice_status?: 'not_requested' | 'awaiting_payment' | 'pending_issue' | 'processing' | 'on_hold' | 'issued' | 'cancelled' | 'payment_exception' | null;
   invoice_delivery_workdays?: number | null;
   payable_amount?: number | null;
   paid_amount?: number | null;
@@ -47,6 +47,7 @@ const INVOICE_STATUS: Record<string, { label: string; color: 'default' | 'warnin
   awaiting_payment: { label: '开票待支付', color: 'warning' },
   pending_issue: { label: '待开票', color: 'warning' },
   processing: { label: '开票中', color: 'primary' },
+  on_hold: { label: '暂缓开票', color: 'warning' },
   issued: { label: '已开票', color: 'success' },
   cancelled: { label: '开票已取消', color: 'default' },
   payment_exception: { label: '开票异常到账', color: 'danger' },

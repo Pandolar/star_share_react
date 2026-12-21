@@ -583,7 +583,7 @@ export interface Order {
     way?: string;
     remarks?: string;
     invoice_requested?: boolean;
-    invoice_status?: 'not_requested' | 'awaiting_payment' | 'pending_issue' | 'processing' | 'issued' | 'cancelled' | 'payment_exception' | null;
+    invoice_status?: 'not_requested' | InvoiceRecord['invoice_status'] | null;
     base_amount?: number | null;
     payable_amount?: number | null;
     paid_amount?: number | null;
@@ -629,7 +629,7 @@ export interface InvoiceRecord {
     pricing_type?: 'personal' | 'team';
     original_amount?: number;
     order_status: 'pending' | 'paid' | 'failed';
-    invoice_status: 'awaiting_payment' | 'pending_issue' | 'processing' | 'issued' | 'cancelled' | 'payment_exception';
+    invoice_status: 'awaiting_payment' | 'pending_issue' | 'processing' | 'on_hold' | 'issued' | 'cancelled' | 'payment_exception';
     base_amount: number;
     surcharge_amount: number;
     payable_amount: number;
@@ -649,8 +649,12 @@ export interface InvoiceRecord {
         from: string;
         to: string;
         at: string;
+        by?: string;
+        reason?: string;
     }>;
 }
+
+export type InvoiceTarget = 'processing' | 'issued' | 'on_hold' | 'pending_issue' | 'cancelled';
 
 export interface InvoiceQueryParams extends CommonQueryParams {
     invoice_status?: string;

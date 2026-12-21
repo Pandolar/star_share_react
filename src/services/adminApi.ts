@@ -36,6 +36,7 @@ import type {
     BatchUpdateWorkOrderResult,
     InvoiceRecord,
     InvoiceQueryParams,
+    InvoiceTarget,
     AuditLogQueryParams,
     AuditLogResponseData,
     AuditLogRetentionPolicy,
@@ -702,17 +703,17 @@ class AdminApiService {
         return response.data;
     }
 
-    async updateInvoiceStatus(id: number, invoice_status: 'processing' | 'issued' | 'cancelled', remarks?: string): Promise<AdminApiResponse> {
+    async updateInvoiceStatus(id: number, invoice_status: InvoiceTarget, remarks?: string): Promise<AdminApiResponse> {
         const response = await this.api.put('/star/invoices', { id, invoice_status, remarks });
         return response.data;
     }
 
-    async updateInvoiceStatuses(ids: number[], invoice_status: 'processing' | 'issued' | 'cancelled', remarks?: string): Promise<AdminApiResponse> {
+    async updateInvoiceStatuses(ids: number[], invoice_status: InvoiceTarget, remarks?: string): Promise<AdminApiResponse> {
         const response = await this.api.put('/star/invoices', { ids, invoice_status, remarks });
         return response.data;
     }
 
-    async exportInvoices(params: InvoiceQueryParams = {}): Promise<Blob> {
+    async exportInvoices(params: InvoiceQueryParams & { export_mode?: 'history' } = {}): Promise<Blob> {
         const queryString = this.buildQueryString(params);
         const response = await this.api.get(`/star/invoices/export?${queryString}`, { responseType: 'blob' });
         return response.data;

@@ -40,6 +40,7 @@ const INVOICE_STATUS_LABELS: Record<string, string> = {
   awaiting_payment: '待支付',
   pending_issue: '待开票',
   processing: '开票中',
+  on_hold: '暂缓开票',
   issued: '已开票',
   cancelled: '已取消',
   payment_exception: '支付异常',
