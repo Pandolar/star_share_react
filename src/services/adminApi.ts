@@ -1005,24 +1005,6 @@ class AdminApiService {
         return response.data.data;
     }
 
-    async listCsKbCandidates(params: { status?: string; query?: string; current_page?: number; page_size?: number } = {}): Promise<{ data: Array<Record<string, unknown>>; total: number }> {
-        const response = await this.api.get(`/star/cs_kb_candidates?${this.buildQueryString(params)}`);
-        if (response.data.code !== 20000) throw new Error(response.data.msg || '获取知识库候选失败');
-        return { data: response.data.data || [], total: Number(response.data.total) || 0 };
-    }
-
-    async createCsKbCandidate(data: { question: string; answer: string; source?: string }): Promise<Record<string, unknown>> {
-        const response = await this.api.post('/star/cs_kb_candidates', data);
-        if (response.data.code !== 20000) throw new Error(response.data.msg || '创建知识库候选失败');
-        return response.data.data;
-    }
-
-    async updateCsKbCandidate(data: { id: number; revision: number; action: 'edit' | 'approve' | 'reject' | 'merge' | 'retry' | 'disable'; question?: string; answer?: string; target_id?: number }): Promise<Record<string, unknown>> {
-        const response = await this.api.put('/star/cs_kb_candidates', data);
-        if (response.data.code !== 20000) throw new Error(response.data.msg || '更新知识库候选失败');
-        return response.data.data;
-    }
-
     async listCsTodos(): Promise<{ revision: number; items: Array<Record<string, unknown>>; todo_count: number }> {
         const response = await this.api.get('/star/cs_todos');
         if (response.data.code !== 20000) throw new Error(response.data.msg || '获取待办失败');
@@ -1041,26 +1023,13 @@ class AdminApiService {
         return response.data.data;
     }
 
-    async mineCsKb(data: { conversation_ids?: number[]; before_id?: number; limit?: number } = {}): Promise<{ queued: number }> {
-        const response = await this.api.post('/star/cs_kb_mine', data);
-        if (response.data.code !== 20000) throw new Error(response.data.msg || '提交知识挖掘失败');
-        return response.data.data;
-    }
-
-    async getCsMineProgress(): Promise<Record<string, unknown>> {
-        const response = await this.api.get('/star/cs_kb_mine');
-        if (response.data.code !== 20000) throw new Error(response.data.msg || '获取知识挖掘进度失败');
-        return response.data.data;
-    }
-
-
     async postCsAiAudit(data: { message_id: number; score: 'correct' | 'incorrect' | 'tone'; comment?: string }): Promise<void> {
         const response = await this.api.post('/star/cs_ai_audit', data);
         if (response.data.code !== 20000) throw new Error(response.data.msg || '提交 AI 审核失败');
     }
 
-    async getCsAiStats(days?: number): Promise<Record<string, unknown>> {
-        const response = await this.api.get(`/star/cs_ai_stats${days ? `?days=${days}` : ''}`);
+    async getCsAiStats(days?: number, product_id = 0): Promise<Record<string, unknown>> {
+        const response = await this.api.get('/star/cs_ai_stats', { params: { days, product_id } });
         if (response.data.code !== 20000) throw new Error(response.data.msg || '获取 AI 统计失败');
         return response.data.data;
     }

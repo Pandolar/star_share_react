@@ -95,7 +95,8 @@ export const CsAiManagementPanel: React.FC<Props> = ({ selectedConversationIds, 
   const [auditComment, setAuditComment] = useState('');
   const canReadConfig = can('customer_service.runtime_config.read');
   const canReadConversation = can('customer_service.conversation.read');
-  const [activeTab, setActiveTab] = useState(knowledgeMessageId ? 'knowledge' : 'config');
+  const canManageAI = can('customer_service.ai.manage');
+  const [activeTab, setActiveTab] = useState(knowledgeMessageId || !canManageAI ? 'knowledge' : 'config');
   useEffect(() => { if (knowledgeMessageId) setActiveTab('knowledge'); }, [knowledgeMessageId]);
   const loadSettings = useCallback(async () => {
     if (!canReadConfig) return;
@@ -104,7 +105,7 @@ export const CsAiManagementPanel: React.FC<Props> = ({ selectedConversationIds, 
   }, [canReadConfig]);
   const refreshStats = async (days = statsDays) => {
     setStatsLoading(true);
-    try { setStats(await adminApiService.getCsAiStats(days)); }
+    try { setStats(await adminApiService.getCsAiStats(days, selectedProductId)); }
     catch (e) { setError(e instanceof Error ? e.message : '统计加载失败'); }
     finally { setStatsLoading(false); }
   };
@@ -116,12 +117,20 @@ export const CsAiManagementPanel: React.FC<Props> = ({ selectedConversationIds, 
     finally { setBusy(false); }
   };
   useEffect(() => {
-    if (!canReadConfig && !canReadConversation) return;
-    void run(async () => {
-      if (canReadConfig) await loadSettings();
-      if (canReadConversation) setStats(await adminApiService.getCsAiStats());
-    }, '');
-  }, [canReadConfig, canReadConversation, loadSettings]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (canManageAI && canReadConfig) void run(loadSettings, '');
+  }, [canManageAI, canReadConfig, loadSettings]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (activeTab !== 'audit' || !canReadConversation) return;
+    let active = true;
+    setStats({});
+    void adminApiService.getCsAiStats(statsDays, selectedProductId).then(value => { if (active) setStats(value); })
+      .catch(e => { if (active) setError(e instanceof Error ? e.message : '统计加载失败'); });
+    return () => { active = false; };
+  }, [activeTab, canReadConversation, selectedProductId, statsDays]);
+  if (!canManageAI) return <div className="space-y-3">
+    {onClose && <div className="flex justify-end"><Button size="sm" onPress={onClose}>返回会话</Button></div>}
+    {canReadConversation && <CsKnowledgeWorkspace selectedConversationIds={selectedConversationIds} selectedProductId={selectedProductId} initialMessageId={knowledgeMessageId} onOpenConversation={onOpenConversation} />}
+  </div>;
   const publishedAi = object(settings.ai);
   const strategyDirty = JSON.stringify(ai) !== JSON.stringify(publishedAi)
     || JSON.stringify(learning) !== JSON.stringify(object(settings.learning))
@@ -139,7 +148,7 @@ export const CsAiManagementPanel: React.FC<Props> = ({ selectedConversationIds, 
           <p className="text-sm font-semibold">第 1 步 · 打开需要的开关</p>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="space-y-1"><Switch isSelected={ai.enabled === true} isDisabled={!can('customer_service.ai.manage')} onValueChange={(enabled) => setAi({ ...ai, enabled })}>启用 AI 代答</Switch><p className="text-xs text-default-500 pl-1">总开关。关闭时全部人工。建议知识库有一定数量且验收过再开。</p></div>
-            <div className="space-y-1"><Switch isSelected={learning.enabled === true} isDisabled={!can('customer_service.ai.manage')} onValueChange={(enabled) => setLearning({ ...learning, enabled })}>自动学习已解决会话（只生成候选）</Switch><p className="text-xs text-default-500 pl-1">与代答独立，可先开：会话结束后自动提炼人工答复为待审知识，AI 不回复任何用户。</p></div>
+            <div className="space-y-1"><Switch isSelected={learning.enabled === true} isDisabled={!canManageAI} onValueChange={(enabled) => setLearning({ ...learning, enabled })}>自动学习已解决会话</Switch><p className="text-xs text-default-500 pl-1">从有效人工答复提炼候选。是否允许低风险知识自动发布，在知识管理中按产品单独设置。</p></div>
             <div className="space-y-1 md:col-span-2"><Switch isSelected={sla.enabled === true} isDisabled={!can('customer_service.ai.manage')} onValueChange={(enabled) => setSla({ ...sla, enabled })}>开启 SLA 超时提醒（默认关闭）</Switch><p className="text-xs text-default-500 pl-1">开启后人工超时未回复的会话自动升级到「主管待处理」组；不会回溯标记历史会话。</p></div>
             {sla.enabled ? <NumberInput label="人工首次回复时限（秒）" value={number(sla.first_response_seconds)} step={30} onValueChange={(value) => setSla({ ...sla, first_response_seconds: value })} isDisabled={!can('customer_service.ai.manage')} /> : null}
             <div className="space-y-1 md:col-span-2"><NumberInput label="接管后多久没回复就交还 AI（分钟，0=不自动交还）" value={number(ai.takeover_expire_minutes)} step={5} onValueChange={(value) => setAi({ ...ai, takeover_expire_minutes: value })} isDisabled={!can('customer_service.ai.manage')} /><p className="text-xs text-default-500 pl-1">从客服最后一次回复开始计时：超过该时长没再回复，自动取消接管，未处理的用户消息交回 AI（若 AI 已开启）。敏感话题（退款、投诉等）的会话不会被自动交还。客服一回复就重新计时。</p></div>
@@ -187,7 +196,7 @@ export const CsAiManagementPanel: React.FC<Props> = ({ selectedConversationIds, 
       <Tab key="connections" title="模型连接" isDisabled={!can('customer_service.ai.manage')}><CsAiConnectionsPanel /></Tab>
       <Tab key="audit" title="统计质检"><div className="space-y-4 mt-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Select size="sm" label="统计周期" className="w-36" selectedKeys={[String(statsDays)]} onSelectionChange={(keys) => { const next = Number(Array.from(keys)[0] || 7); setStatsDays(next); void refreshStats(next); }}>
+          <Select size="sm" label="统计周期" className="w-36" selectedKeys={[String(statsDays)]} onSelectionChange={(keys) => setStatsDays(Number(Array.from(keys)[0] || 7))}>
             {[7, 14, 30, 90].map((days) => <SelectItem key={String(days)}>近 {days} 天</SelectItem>)}
           </Select>
           <Button size="sm" isLoading={statsLoading} onPress={() => void refreshStats()}>刷新统计</Button>
@@ -232,8 +241,8 @@ export const CsAiManagementPanel: React.FC<Props> = ({ selectedConversationIds, 
         <section className="space-y-2">
           <p className="text-sm font-semibold">知识库健康</p>
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-            <StatCard label="已生效知识" value={number(object(stats.knowledge).synced)} tone="success" hint="AI 正在引用" />
-            <StatCard label="待审核" value={number(object(stats.knowledge).pending)} tone={number(object(stats.knowledge).pending) > 0 ? 'warning' : 'default'} hint="需要人工批准" />
+            <StatCard label="已同步知识" value={number(object(stats.knowledge).synced)} tone="success" hint="引用前仍需核对风险和适用条件" />
+            <StatCard label="待处理" value={number(object(stats.knowledge).pending)} tone={number(object(stats.knowledge).pending) > 0 ? 'warning' : 'default'} hint="启用知识治理后只统计今日推荐" />
             <StatCard label="同步失败" value={number(object(stats.knowledge).error)} tone={number(object(stats.knowledge).error) > 0 ? 'danger' : 'default'} hint="需重试同步" />
             <StatCard label="本周期新增" value={number(object(stats.knowledge).mined_in_period)} hint="学习+手动录入合计" />
           </div>

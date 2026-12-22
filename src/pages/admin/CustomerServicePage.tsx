@@ -138,6 +138,7 @@ const CustomerServicePage: React.FC = () => {
   const navigate = useNavigate();
   const canSend = can('customer_service.message.send');
   const canManageAi = can('customer_service.ai.manage');
+  const canViewKnowledge = can('customer_service.conversation.read');
   const [aiManagementOpen, setAiManagementOpen] = useState(false);
   const [knowledgeMessageId, setKnowledgeMessageId] = useState<number | null>(null);
   const inspectKnowledge = (messageId: number) => { setKnowledgeMessageId(messageId); setAiManagementOpen(true); };
@@ -1079,7 +1080,7 @@ const CustomerServicePage: React.FC = () => {
             <SelectItem key="all">全部产品</SelectItem>,
           ]}
         </Select>
-        {canManageAi && <Button size="sm" variant="flat" startContent={<ShieldCheck className="h-4 w-4" />} onPress={() => setAiManagementOpen((value) => !value)}>AI 管理</Button>}
+        {canViewKnowledge && <Button size="sm" variant="flat" startContent={<ShieldCheck className="h-4 w-4" />} onPress={() => { setKnowledgeMessageId(null); setAiManagementOpen(value => !value); }}>{canManageAi ? 'AI 管理' : '知识管理'}</Button>}
         <Popover placement="bottom-start" showArrow>
           <PopoverTrigger>
             <Button size="sm" variant="flat" startContent={<ListTodo className="h-4 w-4" />}>
@@ -1134,7 +1135,7 @@ const CustomerServicePage: React.FC = () => {
           )}
         </div>
       </header>
-      {aiManagementOpen && canManageAi && <div className="min-h-0 flex-1 overflow-y-auto border-b border-divider bg-content1 p-3"><CsAiManagementPanel selectedConversationIds={Array.from(batchSelection)} selectedProductId={productId === 'all' ? undefined : Number(productId)} knowledgeMessageId={knowledgeMessageId} onOpenConversation={(id) => { void adminApiService.getCsConversation(id).then((conversation) => { setAiManagementOpen(false); void openConversation(conversation); }).catch((error) => showToast(error instanceof Error ? error.message : '无法打开来源会话', 'error')); }} onClose={() => setAiManagementOpen(false)} /></div>}
+      {aiManagementOpen && canViewKnowledge && <div className="min-h-0 flex-1 overflow-y-auto border-b border-divider bg-content1 p-3"><CsAiManagementPanel selectedConversationIds={Array.from(batchSelection)} selectedProductId={productId === 'all' ? undefined : Number(productId)} knowledgeMessageId={knowledgeMessageId} onOpenConversation={(id) => { void adminApiService.getCsConversation(id).then((conversation) => { setAiManagementOpen(false); void openConversation(conversation); }).catch((error) => showToast(error instanceof Error ? error.message : '无法打开来源会话', 'error')); }} onClose={() => setAiManagementOpen(false)} /></div>}
       <div className={`${aiManagementOpen ? 'hidden' : 'grid'} min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden p-3 lg:grid-cols-[340px_minmax(0,1fr)] lg:p-4 xl:grid-cols-[340px_minmax(0,1fr)_320px]`}>
         <Card className={`${mobileChat ? 'hidden lg:block' : 'block'} min-h-0 overflow-hidden`}>
           <CardBody className="flex h-full min-h-0 flex-col gap-3 overflow-hidden p-3">
@@ -1332,7 +1333,7 @@ const CustomerServicePage: React.FC = () => {
                     <AttachmentSummary key={attachment.id} attachment={attachment} />
                   ))}
                 <div className="min-h-0 flex-1 overflow-hidden">
-                  <ChatMessageList messages={messages.filter((message) => message.content_type !== 'ai_draft')} conversationKey={selected.id} selfRole="admin" loading={messageLoading} emptyText="暂无消息" scope="admin" hasMore={hasMoreMessages} loadingMore={loadingMoreMessages} onLoadMore={() => void loadMoreMessages()} userLastReadMessageId={selected.user_last_read_message_id} recallWindowMinutes={canRecall ? recallWindowMinutes : undefined} onRecall={canRecall ? setRecallTarget : undefined} onInspectKnowledge={canManageAi ? inspectKnowledge : undefined} />
+                  <ChatMessageList messages={messages.filter((message) => message.content_type !== 'ai_draft')} conversationKey={selected.id} selfRole="admin" loading={messageLoading} emptyText="暂无消息" scope="admin" hasMore={hasMoreMessages} loadingMore={loadingMoreMessages} onLoadMore={() => void loadMoreMessages()} userLastReadMessageId={selected.user_last_read_message_id} recallWindowMinutes={canRecall ? recallWindowMinutes : undefined} onRecall={canRecall ? setRecallTarget : undefined} onInspectKnowledge={canViewKnowledge ? inspectKnowledge : undefined} />
                 </div>
                 <div className="mb-2 flex items-center justify-end gap-2">
                   <Tooltip content={selected.last_message_role === 'user' ? '让 AI 立刻生成回复并填入输入框' : '当前没有待回复的用户消息'}>

@@ -120,7 +120,7 @@ export default function CsPolicyRevisionDialog({ productId, productName, onClose
               <p className="font-medium">#{item.id} {item.question}</p>
               <Chip size="sm" variant="flat" color={item.status === 'synced' ? 'success' : item.status === 'error' ? 'danger' : 'default'}>{statusLabels[item.status]}</Chip>
             </div>
-            {item.status === 'error' && <p className="mt-2 text-danger">{item.error || '知识库同步失败'}。可在「已发布」列表中重试同步。</p>}
+            {item.status === 'error' && <p className="mt-2 text-danger">{item.error || '知识库同步失败'}。可在「风险」中打开详情重试同步。</p>}
             {item.previous_answer !== undefined && <details className="mt-2">
               <summary className="cursor-pointer text-default-600">查看旧答案</summary>
               <p className="mt-2 whitespace-pre-wrap break-words">{item.previous_answer}</p>
@@ -151,7 +151,7 @@ export default function CsPolicyRevisionDialog({ productId, productName, onClose
                 description={((overrides[row.id] ?? answer).trim() === row.answer) ? '答案未修改' : undefined} />}
             </div>
           </section>)}
-          {selectedRows.length > 0 && <Alert color="warning" title="确认后先停用所选知识的旧版，再同步新版。" />}
+          {selectedRows.length > 0 && <Alert color="warning" title="确认后将提交所选知识的修订。已启用治理的产品在新版验证通过后切换，未接管的旧知识可能在同步期间暂停引用。" />}
         </>}
       </ModalBody>
       <ModalFooter>
