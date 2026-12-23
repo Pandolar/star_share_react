@@ -55,7 +55,7 @@ export interface ChatSurchargeCard {
   payment_method: string;
   note?: string;
   order_id?: string;
-  status: 'unpaid' | 'pending' | 'paid' | 'failed';
+  status: 'unpaid' | 'pending' | 'paid' | 'failed' | 'received' | 'review' | 'refund_pending' | 'refunded';
   paid_amount?: string;
   paid_at?: string | null;
 }

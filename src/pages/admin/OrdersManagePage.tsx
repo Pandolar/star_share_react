@@ -58,6 +58,7 @@ const OrdersManagePage: React.FC = () => {
     const { can } = useAdminAuth();
     const canUpdate = can('order.update');
     const canDelete = can('order.delete');
+    const canRefund = can('order.refund.manage');
     const canFulfill = can('order.exception.fulfill');
     const [urlSearchParams, setUrlSearchParams] = useSearchParams();
     const urlQuery = (urlSearchParams.get('query') || '').trim();
@@ -67,6 +68,7 @@ const OrdersManagePage: React.FC = () => {
     const [searchInput, setSearchInput] = useState(urlQuery);
     const [searchQuery, setSearchQuery] = useState(urlQuery);
     const [statusFilter, setStatusFilter] = useState<string>('all');
+    const [paymentStateFilter, setPaymentStateFilter] = useState<string>('all');
     const [sourceDomainFilter, setSourceDomainFilter] = useState('');
     const [exactDraft, setExactDraft] = useState<Record<string, string>>({});
     const [exactFilters, setExactFilters] = useState<Record<string, string>>({});
@@ -77,12 +79,15 @@ const OrdersManagePage: React.FC = () => {
     const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
     const [formData, setFormData] = useState<Partial<UpdateOrderRequest>>({});
     const [fulfillmentSubmitting, setFulfillmentSubmitting] = useState(false);
+    const [refundSubmitting, setRefundSubmitting] = useState(false);
+    const [refundRemark, setRefundRemark] = useState('');
 
     // Modal控制
     const { isOpen: isEditOpen, onOpen: onEditOpen, onClose: onEditClose } = useDisclosure();
     const { isOpen: isViewOpen, onOpen: onViewOpen, onClose: onViewClose } = useDisclosure();
     const { isOpen: isDeleteOpen, onOpen: onDeleteOpen, onClose: onDeleteClose } = useDisclosure();
     const { isOpen: isFulfillmentOpen, onOpen: onFulfillmentOpen, onClose: onFulfillmentClose } = useDisclosure();
+    const { isOpen: isRefundOpen, onOpen: onRefundOpen, onClose: onRefundClose } = useDisclosure();
 
     const [pageSize, setPageSize] = useState<number>(10);
 
@@ -93,6 +98,13 @@ const OrdersManagePage: React.FC = () => {
     { key: 'paid', label: '已支付' },
     { key: 'failed', label: '支付失败' },
   ];
+    const paymentStateOptions = [
+        { key: 'all', label: '全部资金状态' },
+        { key: 'received', label: '到账处理中' },
+        { key: 'review', label: '待核对' },
+        { key: 'refund_pending', label: '待退款' },
+        { key: 'refunded', label: '已退款' },
+    ];
 
     // 获取订单列表
     const fetchOrders = useCallback(async () => {
@@ -110,6 +122,7 @@ const OrdersManagePage: React.FC = () => {
             if (statusFilter !== 'all') {
                 params.status = statusFilter as 'pending' | 'paid' | 'failed';
             }
+            if (paymentStateFilter !== 'all') params.payment_state = paymentStateFilter;
             if (sourceDomainFilter.trim()) {
                 params.source_domain = sourceDomainFilter.trim().toLowerCase();
             }
@@ -145,7 +158,7 @@ const OrdersManagePage: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    }, [currentPage, exactFilters, searchQuery, statusFilter, sourceDomainFilter, pageSize]);
+    }, [currentPage, exactFilters, searchQuery, statusFilter, paymentStateFilter, sourceDomainFilter, pageSize]);
 
 
     useEffect(() => {
@@ -182,6 +195,7 @@ const OrdersManagePage: React.FC = () => {
         setSearchInput('');
         setSearchQuery('');
         setStatusFilter('all');
+        setPaymentStateFilter('all');
         setExactDraft({});
         setExactFilters({});
         setCurrentPage(1);
@@ -279,8 +293,32 @@ const OrdersManagePage: React.FC = () => {
         }
     };
 
+    const openRefundModal = (order: Order) => {
+        setSelectedOrder(order);
+        setRefundRemark('');
+        onRefundOpen();
+    };
+    const handleRefundAction = async () => {
+        if (!selectedOrder || refundSubmitting || !refundRemark.trim()) return;
+        const action = selectedOrder.refund_status === 'pending' ? 'refund_confirm' : 'refund_pending';
+        setRefundSubmitting(true);
+        try {
+            const response = await adminApiService.updateOrderRefund({ id: selectedOrder.id, action, ...(action === 'refund_confirm' ? { remark: refundRemark.trim() } : { reason: refundRemark.trim() }) });
+            if (response.code !== 20000) throw new Error(response.msg || '退款登记失败');
+            showToast(action === 'refund_confirm' ? '已登记渠道退款完成' : '已转为待退款', 'success');
+            onRefundClose(); setSelectedOrder(null); setRefundRemark(''); await fetchOrders();
+        } catch (error) { showToast(error instanceof Error ? error.message : '退款登记失败', 'error'); }
+        finally { setRefundSubmitting(false); }
+    };
+
     // 状态渲染
-    const renderStatus = (status: string) => {
+    const renderStatus = ({status, payment_state: state}: Order) => {
+        if (state) {
+            const labels = { active: '待支付', superseded: '已替换', expired: '已超时', cancelled: '已取消',
+                received: '已到账，处理中', fulfilled: '已完成', review: '到账待核对', refund_pending: '待退款', refunded: '已退款' };
+            const color = state === 'fulfilled' ? 'success' : ['active', 'received', 'review', 'refund_pending'].includes(state) ? 'warning' : 'default';
+            return <Chip color={color} variant="flat" size="sm">{labels[state]}</Chip>;
+        }
         const colorMap = {
             pending: 'warning',
             paid: 'success',
@@ -319,11 +357,12 @@ const OrdersManagePage: React.FC = () => {
                     isIconOnly
                     variant="light"
                     size="sm"
+                    aria-label="订单操作"
                 >
                     <MoreVertical className="w-4 h-4" />
                 </Button>
             </DropdownTrigger>
-            <DropdownMenu aria-label="订单操作" disabledKeys={[...(!canUpdate ? ['edit'] : []), ...(!canDelete ? ['delete'] : []), ...(!canFulfill ? ['fulfill'] : [])]}>
+            <DropdownMenu aria-label="订单操作" disabledKeys={[...(!canUpdate || order.financial_order ? ['edit'] : []), ...(!canDelete || order.financial_order ? ['delete'] : [])]}>
                 <DropdownItem
                     key="view"
                     startContent={<Eye className="w-4 h-4" />}
@@ -339,6 +378,11 @@ const OrdersManagePage: React.FC = () => {
                         onPress={() => openFulfillmentModal(order)}
                     >
                         一键补单
+                    </DropdownItem>
+                ) : null}
+                {canRefund && order.status === 'failed' && order.paid_amount != null && order.refund_status !== 'refunded' ? (
+                    <DropdownItem key="refund" color="warning" onPress={() => openRefundModal(order)}>
+                        {order.refund_status === 'pending' ? '确认渠道已退款' : '转为待退款'}
                     </DropdownItem>
                 ) : null}
                 <DropdownItem
@@ -400,6 +444,15 @@ const OrdersManagePage: React.FC = () => {
                                     {option.label}
                                 </SelectItem>
                             ))}
+                        </Select>
+                        <Select
+                            aria-label="资金状态"
+                            placeholder="资金状态"
+                            selectedKeys={[paymentStateFilter]}
+                            onSelectionChange={(keys) => { setPaymentStateFilter(String(Array.from(keys)[0] || 'all')); setCurrentPage(1); }}
+                            className="w-full sm:w-40"
+                        >
+                            {paymentStateOptions.map((option) => <SelectItem key={option.key}>{option.label}</SelectItem>)}
                         </Select>
                         <Input
                             aria-label="来源域名"
@@ -474,7 +527,7 @@ const OrdersManagePage: React.FC = () => {
                             emptyContent="暂无订单数据"
                         >
                             {orders.map((order) => (
-                                <TableRow key={order.id} onDoubleClick={() => { if (canUpdate) openEditModal(order); }}>
+                                <TableRow key={order.id} onDoubleClick={() => { if (canUpdate && !order.financial_order) openEditModal(order); }}>
                                     <TableCell>
                                         <div className="max-w-72 space-y-1">
                                             <p className="break-all text-sm font-medium" title={order.order_id}>{order.order_id}</p>
@@ -491,14 +544,9 @@ const OrdersManagePage: React.FC = () => {
                                     <TableCell><code className="text-xs text-default-600">{order.source_domain || '历史记录 / 未知来源'}</code></TableCell>
                                     <TableCell>
                                         <div className="space-y-1.5">
-                                            {renderStatus(order.status)}
-                                            <p className="text-xs text-default-500">
-                                                {order.paid_amount != null
-                                                    ? `实付 ¥${Number(order.paid_amount).toFixed(2)}`
-                                                    : order.payable_amount != null
-                                                        ? `应付 ¥${Number(order.payable_amount).toFixed(2)}`
-                                                        : '金额未记录'}
-                                            </p>
+                                            {renderStatus(order)}
+                                            <p className="text-xs text-default-500">{order.paid_amount != null ? `实付 ¥${Number(order.paid_amount).toFixed(2)}` : order.payable_amount != null ? `应付 ¥${Number(order.payable_amount).toFixed(2)}` : '金额未记录'}</p>
+                                            {order.gateway_paid_at ? <p className="text-[11px] text-default-400">渠道到账：{dayjs(order.gateway_paid_at).format('YYYY-MM-DD HH:mm')}</p> : null}
                                         </div>
                                     </TableCell>
                                     <TableCell>{renderInvoiceStatus(order)}</TableCell>
@@ -621,7 +669,7 @@ const OrdersManagePage: React.FC = () => {
                                     </div>
                                     <div>
                                         <span className="text-sm text-default-500">订单状态</span>
-                                        <div className="mt-1">{renderStatus(selectedOrder.status)}</div>
+                                        <div className="mt-1">{renderStatus(selectedOrder)}</div>
                                     </div>
                                     <div>
                                         <span className="text-sm text-default-500">开票状态</span>
@@ -650,6 +698,7 @@ const OrdersManagePage: React.FC = () => {
                                         <div className="break-all font-medium">{selectedOrder.source_domain || '历史记录 / 未知来源'}</div>
                                     </div>
                                 </div>
+                                {selectedOrder.refund_remark && <Alert isVisible color="default" title="退款登记" description={selectedOrder.refund_remark} />}
                                 {selectedOrder.remarks && (
                                     <Alert isVisible color="default" variant="flat" title="备注" description={selectedOrder.remarks} />
                                 )}
@@ -693,6 +742,21 @@ const OrdersManagePage: React.FC = () => {
                 </ModalContent>
             </Modal>
 
+            <Modal isOpen={isRefundOpen} onClose={onRefundClose} size="lg">
+                <ModalContent>
+                    <ModalHeader>{selectedOrder?.refund_status === 'pending' ? '登记渠道退款完成' : '转为待退款'}</ModalHeader>
+                    <ModalBody>
+                        <Alert isVisible color="warning" variant="flat" title="仅登记，不会自动退款" description={selectedOrder?.refund_status === 'pending' ? '请核对渠道实际退款结果，再填写凭证。' : '此操作将停止补单，转入人工退款队列。'} />
+                        <p className="break-all">订单：{selectedOrder?.order_id} · 实付 ¥{selectedOrder?.paid_amount}</p>
+                        <p className="break-all">交易号：{selectedOrder?.trade_no}</p>
+                        <Textarea label={selectedOrder?.refund_status === 'pending' ? '退款凭证 / 备注' : '待退款原因'} value={refundRemark} onValueChange={setRefundRemark} minRows={3} isRequired />
+                    </ModalBody>
+                    <ModalFooter>
+                        <Button variant="light" onPress={onRefundClose} isDisabled={refundSubmitting}>取消</Button>
+                        <Button color="warning" onPress={handleRefundAction} isLoading={refundSubmitting} isDisabled={!refundRemark.trim()}>{selectedOrder?.refund_status === 'pending' ? '确认已退款' : '登记待退款'}</Button>
+                    </ModalFooter>
+                </ModalContent>
+            </Modal>
             {/* 删除确认Modal */}
             <Modal
                 isOpen={isDeleteOpen}

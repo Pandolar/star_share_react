@@ -688,6 +688,10 @@ class AdminApiService {
         const response = await this.api.post('/star/order/fulfill', { id });
         return response.data;
     }
+    async updateOrderRefund(data: { id: number; action: 'refund_pending' | 'refund_confirm'; reason?: string; remark?: string }): Promise<AdminApiResponse> {
+        const response = await this.api.post('/star/order/refund', data);
+        return response.data;
+    }
 
     /**
      * 删除订单

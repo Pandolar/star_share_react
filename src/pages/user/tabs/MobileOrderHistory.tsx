@@ -38,7 +38,8 @@ function getRecentOrders(orders: OrderInfo[]) {
     const status = getOrderStatusConfig(order.status);
     const row: OrderRow = { order, status };
     const checkoutId = order.is_cdk ? undefined : order.checkout_id;
-    if (!checkoutId) {
+    // Keep each real receipt visible even when another candidate won this checkout.
+    if (!checkoutId || (order.paid_amount != null && status.filterValue !== 'completed')) {
       rows.push(row);
       continue;
     }

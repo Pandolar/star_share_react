@@ -17,7 +17,11 @@ const STATUS_VIEW: Record<string, { label: string; color: 'default' | 'warning' 
   unpaid: { label: '待支付', color: 'warning' },
   pending: { label: '支付中', color: 'warning' },
   paid: { label: '已支付', color: 'success' },
-  failed: { label: '已失效', color: 'default' },
+  failed: { label: '已超时', color: 'default' },
+  received: { label: '已到账', color: 'success' },
+  review: { label: '到账待核对', color: 'warning' },
+  refund_pending: { label: '待退款', color: 'warning' },
+  refunded: { label: '已退款', color: 'default' },
 };
 
 /**
@@ -44,7 +48,7 @@ const ChatCardView: React.FC<ChatCardViewProps> = ({ message, card, scope, onPay
             指定支付方式：{paymentMethodLabel(card.payment_method)}
             {paid && card.paid_at ? ` · ${new Date(card.paid_at).toLocaleString('zh-CN', { hour12: false })}` : ''}
           </p>
-          {scope === 'user' && !paid && (
+          {scope === 'user' && ['unpaid', 'pending', 'failed'].includes(card.status) && (
             <Button
               size="sm"
               color="primary"
@@ -63,7 +67,7 @@ const ChatCardView: React.FC<ChatCardViewProps> = ({ message, card, scope, onPay
           )}
           {!paid && card.status === 'pending' && (
             <p className="flex items-center gap-1 text-xs text-default-400">
-              <Clock3 className="h-3.5 w-3.5" /> 支付链接 10 分钟内有效，过期可重新点击获取
+              <Clock3 className="h-3.5 w-3.5" /> 超时后请勿使用旧链接，已付款请勿重复支付
             </p>
           )}
         </div>

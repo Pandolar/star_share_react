@@ -55,6 +55,14 @@ export interface OrderInfo {
     min_payable_amount?: string;
   };
   settled?: boolean;
+  reused?: boolean;
+  payment_requires_review?: boolean;
+  purchase_id?: string | null;
+  payment_state?: string | null;
+  invalid_reason?: string | null;
+  gateway_paid_at?: string | null;
+  refund_status?: 'pending' | 'refunded' | null;
+  refund_remark?: string | null;
   expires_at?: string | null;
   expires_in_seconds?: number;
   invoice_snapshot?: {

@@ -426,6 +426,12 @@ export interface CheckoutPayment {
     invoice_requested: boolean;
     expires_at: string | null;
     expires_in_seconds: number;
+    purchase_id?: string | null;
+    payment_state?: string | null;
+    invalid_reason?: string | null;
+    gateway_paid_at?: string | null;
+    refund_status?: 'pending' | 'refunded' | null;
+    refund_remark?: string | null;
 }
 
 export interface CreateOrderOptions {
@@ -437,6 +443,7 @@ export interface CreateOrderOptions {
     replace_checkout_id?: string;
     use_cashback_credit?: boolean;
     expected_price?: string;
+    refresh_checkout_id?: string;
 }
 
 type CheckoutQuoteErrorCode = 'package_price_changed' | 'package_unavailable';
@@ -494,12 +501,37 @@ export const orderUserApi = {
             min_payable_amount?: string;
         };
         settled?: boolean;
+        reused?: boolean;
+        purchase_id?: string | null;
+        payment_state?: string | null;
+        invalid_reason?: string | null;
+        gateway_paid_at?: string | null;
+        refund_status?: 'pending' | 'refunded' | null;
+        refund_remark?: string | null;
+        payment_requires_review?: boolean;
+        invoice_order?: (CheckoutPayment & { invoice_snapshot?: InvoiceOrderSnapshot | null }) | null;
         expires_at?: string | null;
         expires_in_seconds?: number;
     }> & { error_code?: CheckoutQuoteErrorCode }> => {
         return createUserRequest(getUserApiUrl('/u/pay_order'), {
             method: 'POST',
             body: JSON.stringify({ package_id, ...extraData }),
+        });
+    },
+
+    getCheckoutStatus: async (checkout_id: string): Promise<ApiResponse<{
+        paid: boolean;
+        payment_received?: boolean;
+        winning_order_id: string | null;
+        payment_requires_review?: boolean;
+        refund_status?: 'pending' | 'refunded' | null;
+        invoice_requested: boolean | null;
+        expires_at?: string | null;
+        expires_in_seconds?: number;
+        orders: Array<{ order_id: string; checkout_id?: string | null; invoice_requested: boolean; payment_method: string | null; status: string; can_verify?: boolean; payment_state?: string | null; paid_amount?: string | number | null }>;
+    }>> => {
+        return createUserRequest(getUserApiUrl(`/u/checkout_status?checkout_id=${encodeURIComponent(checkout_id)}`), {
+            method: 'GET',
         });
     },
 
@@ -521,20 +553,6 @@ export const orderUserApi = {
         return createUserRequest(getUserApiUrl('/u/checkout_payment'), {
             method: 'POST',
             body: JSON.stringify({ checkout_id, payment_method, invoice_requested, device }),
-        });
-    },
-
-    getCheckoutStatus: async (checkout_id: string): Promise<ApiResponse<{
-        paid: boolean;
-        winning_order_id: string | null;
-        payment_requires_review?: boolean;
-        invoice_requested: boolean | null;
-        expires_at?: string | null;
-        expires_in_seconds?: number;
-        orders: Array<{ order_id: string; invoice_requested: boolean; payment_method: string | null; status: string }>;
-    }>> => {
-        return createUserRequest(getUserApiUrl(`/u/checkout_status?checkout_id=${encodeURIComponent(checkout_id)}`), {
-            method: 'GET',
         });
     },
 
@@ -604,7 +622,8 @@ export const resetQuotaApi = {
     },
 
     // 创建重置配额订单（支付成功后清空本周期配额）
-    createOrder: async (extraData?: { device?: 'mobile' | 'pc'; payment_method?: PaymentMethod }): Promise<ApiResponse<{
+    createOrder: async (extraData?: { device?: 'mobile' | 'pc'; payment_method?: PaymentMethod; refresh_checkout_id?: string }): Promise<ApiResponse<{
+        settled?: boolean;
         success: boolean;
         trade_no: string;
         order_id: string;
@@ -989,8 +1008,14 @@ export interface TeamCheckout {
     invoice_requested?: boolean;
     invoice_snapshot?: InvoiceOrderSnapshot | null;
     recoverable?: boolean;
+    settled?: boolean;
+    reused?: boolean;
+    payment_requires_review?: boolean;
+    purchase_id?: string | null;
+    payment_state?: string | null;
+    refund_status?: 'pending' | 'refunded' | null;
+    refund_remark?: string | null;
 }
-
 export interface TeamExpansionEstimate {
     base_amount: string;
     old_seat_count: number;

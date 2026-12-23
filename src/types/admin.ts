@@ -587,6 +587,13 @@ export interface Order {
     base_amount?: number | null;
     payable_amount?: number | null;
     paid_amount?: number | null;
+    payment_state?: 'active' | 'superseded' | 'expired' | 'cancelled' | 'received' | 'fulfilled' | 'review' | 'refund_pending' | 'refunded' | null;
+    invalid_reason?: string | null;
+    gateway_paid_at?: string | null;
+    refund_status?: 'pending' | 'refunded' | null;
+    refund_remark?: string | null;
+    paid_at?: string | null;
+    checkout_id?: string | null;
     invoice_snapshot?: Record<string, unknown> | null;
     promotion_code?: string | null;
     discount_amount?: number | null;
@@ -596,6 +603,7 @@ export interface Order {
     source_domain?: string | null;
     cdk_id?: number | null;
     manual_fulfillment_allowed?: boolean;
+    financial_order?: boolean;
 
 }
 
@@ -617,6 +625,7 @@ export interface OrderQueryParams extends CommonQueryParams {
     way?: string;
     remarks?: string;
     source_domain?: string;
+    payment_state?: string;
 }
 export interface InvoiceRecord {
     id: number;

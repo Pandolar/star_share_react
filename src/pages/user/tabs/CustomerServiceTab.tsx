@@ -11,6 +11,7 @@ import { toast } from '../../../utils/toast';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { generateQRCodeDataUrl } from './subscription/qrCode';
 import { paymentMethodLabel } from '../../../components/PaymentMethodSelector';
+import { getCheckoutRemainingMs } from './subscription/checkoutExpiry';
 import './communityMobile.css';
 
 
@@ -39,6 +40,21 @@ export default function CustomerServiceTab(): React.ReactElement {
   const chatSection = useRef<HTMLElement>(null);
   const builtinChatReady = !loading && config?.provider === 'builtin';
   const selectedId = selected?.id;
+  useEffect(() => {
+    if (!cardPayment) return;
+    const remaining = getCheckoutRemainingMs({ expires_at: cardPayment.expires_at, expires_in_seconds: cardPayment.expires_in_seconds ?? undefined });
+    const timer = window.setTimeout(() => {
+      setCardPayment(null);
+      toast.warning('本次支付已超时，请勿再使用旧二维码；如已付款，请先核对收款卡片。');
+    }, remaining);
+    return () => window.clearTimeout(timer);
+  }, [cardPayment]);
+
+  useEffect(() => {
+    if (cardPayment && messages.some(({ card }) => card?.order_id === cardPayment.order_id && card.status === 'paid')) {
+      setCardPayment(null);
+    }
+  }, [cardPayment, messages]);
 
   const loadConversation = useCallback(async () => {
     try {

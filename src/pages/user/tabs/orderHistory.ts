@@ -33,6 +33,12 @@ export function getOrderStatusConfig(status: string): OrderStatusConfig {
     case '待支付':
     case 'pending':
       return { color: 'warning', icon: Clock, text: '待支付', filterValue: 'pending' };
+    case '已到账，正在核对':
+    case '待退款':
+      return { color: 'warning', icon: Clock, text: status, filterValue: 'all' };
+    case '已退款':
+    case '已结束':
+      return { color: 'default', icon: RefreshCw, text: status, filterValue: 'failed' };
     case '已取消':
     case '支付失败':
     case 'failed':

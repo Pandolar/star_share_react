@@ -50,7 +50,7 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
   const [loading, setLoading] = useState(true);
   const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [error, setError] = useState('');
-  const [selectedPackage, setSelectedPackage] = useState<PackageInfo | null>(null);
+  const [selectedPackage, setSelectedPackage] = useState<PackageInfoResponse | null>(null);
   const [ordinaryOrder, setOrdinaryOrder] = useState<OrderInfo | null>(null);
   const [invoiceOrder, setInvoiceOrder] = useState<OrderInfo | null>(null);
   const [orderLoading, setOrderLoading] = useState(false);
@@ -235,8 +235,8 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
   }, [fetchActiveSubscription, canPurchaseOnline]);
 
   // 创建订单
-  const createOrder = async (pkg: PackageInfoResponse) => {
-    if (firstOrderAttempt.current || orderLoading || paymentModalOpen || !canPurchaseOnline || !isPurchasablePackage(pkg)) return;
+  const createOrder = async (pkg: PackageInfoResponse, refreshCheckoutId?: string) => {
+    if (firstOrderAttempt.current || orderLoading || (paymentModalOpen && !refreshCheckoutId) || !canPurchaseOnline || !isPurchasablePackage(pkg)) return;
     if (!firstPaymentMethod) {
       toast.warning('当前暂未开放在线支付');
       return;
@@ -266,18 +266,24 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
     try {
       const response = await orderUserApi.createOrder(pkg.id, {
         ...(isMobileDevice ? { device: 'mobile' as const } : {}),
-        payment_method: firstPaymentMethod,
+        payment_method: refreshCheckoutId ? selectedPaymentMethod : firstPaymentMethod,
         expected_price: pkg.price.toFixed(2),
+        ...(refreshCheckoutId ? { refresh_checkout_id: refreshCheckoutId } : {}),
       });
-      if (firstOrderAttempt.current !== attempt) return;
+      if (firstOrderAttempt.current !== attempt || (refreshCheckoutId && activeCheckoutIdRef.current !== refreshCheckoutId)) return;
       if (response.code === 20000) {
         const responseMethod = response.data.pay_type as PaymentMethod;
+        const nextOrder = { ...response.data, qr_code: response.data.qr_code || '', pay_type: responseMethod, invoice_snapshot: response.data.invoice_snapshot || null } as OrderInfo;
         setSelectedPaymentMethod(responseMethod);
         setAgreementAccepted(true);
         setSelectedPackage(pkg);
-        setOrdinaryOrder({ ...response.data, qr_code: response.data.qr_code || '', pay_type: responseMethod, invoice_snapshot: response.data.invoice_snapshot || null });
+        activeCheckoutIdRef.current = nextOrder.checkout_id;
+        setOrdinaryOrder(nextOrder);
+        const invoiceCandidate = response.data.invoice_order;
+        setInvoiceOrder(invoiceCandidate ? { ...nextOrder, ...invoiceCandidate, invoice_requested: true, qr_code: invoiceCandidate.qr_code || '', pay_type: invoiceCandidate.pay_type as PaymentMethod, invoice_snapshot: invoiceCandidate.invoice_snapshot || null } : null);
         setPaymentModalOpen(true);
       } else if (response.error_code === 'package_price_changed') {
+        if (refreshCheckoutId) setPaymentModalOpen(false);
         const latest = await packageUserApi.getLatestPackage(pkg.id);
         if (firstOrderAttempt.current !== attempt) return;
         if (!isPurchasablePackage(latest)) {
@@ -301,11 +307,16 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
       }
     }
   };
+  const refreshCheckout = async (checkoutId: string) => {
+    if (!selectedPackage) return;
+    await createOrder(selectedPackage, checkoutId);
+  };
 
   const createInvoiceOrder = async (targetCheckoutId?: string) => {
     if (isAgreementRequired && !agreementAccepted) return null;
     const checkoutId = targetCheckoutId || ordinaryOrder?.checkout_id;
-    if (!selectedPackage || !checkoutId || (invoiceOrder && invoiceOrder.checkout_id === checkoutId)) return null;
+    if (!selectedPackage || !checkoutId) return null;
+    if (invoiceOrder?.checkout_id === checkoutId) return invoiceOrder;
     setOrderLoading(true);
     try {
       const response = await orderUserApi.createOrder(selectedPackage.id, {
@@ -316,10 +327,11 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
       });
       if (response.code === 20000) {
         if (activeCheckoutIdRef.current !== checkoutId) return null;
-        const nextOrder = { ...response.data, qr_code: response.data.qr_code || '', pay_type: response.data.pay_type as PaymentMethod, invoice_snapshot: response.data.invoice_snapshot || null };
-        setInvoiceOrder((current) => current?.checkout_id === checkoutId ? current : nextOrder);
+        const nextOrder = { ...response.data, qr_code: response.data.qr_code || '', pay_type: response.data.pay_type as PaymentMethod, invoice_snapshot: response.data.invoice_snapshot || null } as OrderInfo;
+        setInvoiceOrder(nextOrder);
         return nextOrder;
-      } else {
+      }
+      else {
         toast.error(response.msg || '创建开票订单失败');
         return null;
       }
@@ -387,7 +399,7 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
       activeCheckoutIdRef.current = nextOrder.checkout_id;
       setOrdinaryOrder((current) => current?.checkout_id === previousCheckoutId ? nextOrder : current);
       setInvoiceOrder((current) => current?.checkout_id === previousCheckoutId ? null : current);
-      toast.success(nextOrder.promotion_code
+      toast.success(nextOrder.settled ? '原订单已完成支付' : nextOrder.promotion_code
         ? `优惠码 ${nextOrder.promotion_code} 已使用`
         : '已恢复套餐原价');
       return nextOrder;
@@ -421,7 +433,7 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
       activeCheckoutIdRef.current = nextOrder.checkout_id;
       setOrdinaryOrder((current) => current?.checkout_id === previousCheckoutId ? nextOrder : current);
       setInvoiceOrder((current) => current?.checkout_id === previousCheckoutId ? null : current);
-      if (nextOrder.settled) toast.success('返现余额支付成功');
+      if (nextOrder.settled) toast.success('订单已完成支付');
       else toast.success(useCashback ? `已抵扣 ¥${nextOrder.cashback_credit_amount}` : '已取消返现抵扣');
       return nextOrder;
     } catch (err) {
@@ -922,6 +934,7 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
         invoiceOrder={invoiceOrder}
         creatingInvoiceOrder={orderLoading}
         onCreateInvoiceOrder={createInvoiceOrder}
+        onRefreshCheckout={refreshCheckout}
         promotionActionLoading={orderLoading}
         onApplyPromotionCode={applyPromotionCode}
         cashbackActionLoading={orderLoading}
@@ -931,6 +944,8 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
         agreementAccepted={agreementAccepted}
         onAgreementValueChange={setAgreementAccepted}
         onClose={() => {
+          firstOrderAttempt.current = null;
+          setFirstOrderPackageId(null);
           activeCheckoutIdRef.current = undefined;
           setPaymentModalOpen(false);
           setOrdinaryOrder(null);

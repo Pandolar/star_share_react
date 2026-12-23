@@ -21,7 +21,7 @@ import { PaymentMethodSelector, paymentMethodLabel } from '../../../../component
 import { toast } from '../../../../utils/toast';
 import { celebrateSuccess } from '../../../../utils/confetti';
 import { generateQRCodeDataUrl } from './qrCode';
-import { getCheckoutRemainingMs } from './checkoutExpiry';
+import { getCheckoutRemainingMs, formatCheckoutTime } from './checkoutExpiry';
 import { getDurationText, PackageInfo, OrderInfo } from './types';
 
 import { useWhiteLabel } from '../../../../contexts/WhiteLabelContext';
@@ -36,6 +36,7 @@ interface PaymentModalProps {
   invoiceOrder: OrderInfo | null;
   creatingInvoiceOrder: boolean;
   onCreateInvoiceOrder: (checkoutId?: string) => Promise<OrderInfo | null>;
+  onRefreshCheckout: (checkoutId: string) => Promise<void>;
   promotionActionLoading: boolean;
   onApplyPromotionCode: (promotionCode: string) => Promise<OrderInfo | null>;
   cashbackActionLoading: boolean;
@@ -47,7 +48,7 @@ interface PaymentModalProps {
   onClose: () => void;
 }
 
-type PaymentStatus = 'pending' | 'checking' | 'success' | 'failed';
+type PaymentStatus = 'pending' | 'checking' | 'success' | 'failed' | 'review';
 const getInvoiceUnavailableText = (reason?: string | null) => ({
   invoice_disabled: '开票功能暂未开放',
   below_threshold: '当前套餐金额未达到开票门槛',
@@ -82,6 +83,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   invoiceOrder,
   creatingInvoiceOrder,
   onCreateInvoiceOrder,
+  onRefreshCheckout,
   promotionActionLoading,
   onApplyPromotionCode,
   cashbackActionLoading,
@@ -98,7 +100,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const { isRequired: isAgreementRequired } = useUserAgreementRequirement();
   const navigate = useNavigate();
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('pending');
+  const [busy, setBusy] = useState(false);
+  const [refund, setRefund] = useState<'pending' | 'refunded' | null>(null);
   const [qrCodeExpired, setQrCodeExpired] = useState(false);
+  const [remainingMs, setRemainingMs] = useState(0);
   const [manualCheckLoading, setManualCheckLoading] = useState(false);
   const [eligibility, setEligibility] = useState<InvoiceEligibility | null>(null);
   const [eligibilityLoading, setEligibilityLoading] = useState(false);
@@ -147,12 +152,20 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     if (!modalInitializedRef.current) {
       modalInitializedRef.current = true;
       setPaymentStatus('pending');
+      setBusy(false);
+      setManualCheckLoading(false);
+      setSwitchingPaymentMethod(false);
+      setRefund(null);
       setQrCodeExpired(false);
-      setInvoiceSelected(false);
+      setInvoiceSelected(Boolean(ordinaryOrder?.invoice_requested));
       setInvoiceCreationFailed(false);
       setAcceptedBaseAmount('');
       setPromotionPanelOpen(false);
       setPromotionCodeInput(ordinaryOrder?.promotion_code || '');
+    }
+    if (ordinaryOrder?.settled || ordinaryOrder?.payment_requires_review) {
+      setPaymentStatus(ordinaryOrder.settled ? 'success' : 'review');
+      return;
     }
     setEligibility(null);
     setInvoiceFeatureAvailable(false);
@@ -175,6 +188,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     })();
 
     if (checkoutDeadlineRef.current?.checkoutId !== checkoutId) {
+      if (checkoutDeadlineRef.current && checkoutDeadlineRef.current.deadline <= Date.now()) {
+        setInvoiceSelected(false);
+        setPromotionCodeInput(ordinaryOrder?.promotion_code || '');
+      }
+      setQrCodeExpired(false);
       checkoutDeadlineRef.current = {
         checkoutId,
         deadline: Date.now() + getCheckoutRemainingMs({
@@ -193,16 +211,25 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       clearInterval(checkIntervalRef.current);
       checkIntervalRef.current = undefined;
     }, remainingMs);
-
+    setRemainingMs(Math.max(0, remainingMs));
+    const countdown = window.setInterval(() => {
+      const remaining = Math.max(0, (checkoutDeadlineRef.current?.deadline || 0) - Date.now());
+      setRemainingMs(remaining);
+      if (remaining === 0 || ['success', 'review'].includes(paymentStatusRef.current)) window.clearInterval(countdown);
+    }, 1000);
     checkIntervalRef.current = window.setInterval(async () => {
       const polledCheckoutId = checkoutId;
       try {
         const response = await orderUserApi.getCheckoutStatus(polledCheckoutId);
-        if (checkoutIdRef.current !== polledCheckoutId || !isOpenRef.current || paymentStatusRef.current !== 'pending') return;
+        if (checkoutIdRef.current !== polledCheckoutId || !isOpenRef.current || !['pending', 'review'].includes(paymentStatusRef.current)) return;
         if (response.code === 20000 && response.data?.paid) {
           setPaymentStatus('success');
           cleanup();
-        } else if (response.code === 20000 && response.data?.orders?.length && response.data.orders.every((order) => order.status === 'failed')) {
+        } else if (response.code === 20000 && (response.data?.payment_requires_review || response.data?.payment_received)) {
+          setRefund(response.data.refund_status ?? null);
+          setPaymentStatus('review');
+          if (response.data.payment_requires_review) cleanup();
+        } else if (response.code === 20000 && (response.data?.expires_in_seconds === 0 || (response.data?.orders?.length && response.data.orders.every((order) => order.status === 'failed')))) {
           setQrCodeExpired(true);
           cleanup();
         }
@@ -210,9 +237,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         // Transient failures do not stop checkout polling.
       }
     }, 1500);
-
-    return cleanup;
-  }, [isOpen, checkoutId, selectedPackage, ordinaryOrder?.expires_at, ordinaryOrder?.expires_in_seconds, ordinaryOrder?.promotion_code, features.invoice]);
+    return () => {
+      cleanup();
+      window.clearInterval(countdown);
+    };
+  }, [isOpen, checkoutId, selectedPackage, ordinaryOrder?.expires_at, ordinaryOrder?.expires_in_seconds, ordinaryOrder?.promotion_code, ordinaryOrder?.settled, ordinaryOrder?.payment_requires_review, ordinaryOrder?.invoice_requested, features.invoice]);
 
   useEffect(() => {
     if (!invoiceSelected) return;
@@ -248,9 +277,6 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
   const goToInvoiceProfile = (openEdit: 'email' | 'billing_profile') => {
     cleanup();
-    if (checkoutId && ordinaryOrder?.promotion_snapshot) {
-      void orderUserApi.cancelCheckout(checkoutId).catch(() => undefined);
-    }
     onClose();
     navigate('/user-center?tab=profile', { state: { openEdit } });
   };
@@ -359,7 +385,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       const candidates = await orderUserApi.getCheckoutStatus(requestedCheckoutId);
       if (candidates.code === 20000 && candidates.data?.orders) {
         await Promise.all(candidates.data.orders
-          .filter((order) => order.status === 'pending')
+          .filter((order) => order.can_verify ?? order.status === 'pending')
           .map((order) => orderUserApi.forceGetPayStatus(order.order_id)));
       }
       const response = await orderUserApi.getCheckoutStatus(requestedCheckoutId);
@@ -368,11 +394,15 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         setPaymentStatus('success');
         cleanup();
         setTimeout(() => window.location.reload(), 2000);
+      } else if (response.code === 20000 && (response.data?.payment_requires_review || response.data?.payment_received)) {
+        setRefund(response.data.refund_status ?? null);
+        setPaymentStatus('review');
+        if (response.data.payment_requires_review) cleanup();
       } else if (response.code === 20000 && response.data?.orders?.length && response.data.orders.every((order) => order.status === 'failed')) {
         setPaymentStatus('pending');
         setQrCodeExpired(true);
         cleanup();
-        toast.warning('本次结账已过期，请重新下单。');
+        toast.warning('本次结账已过期，旧二维码请勿继续支付。');
       } else {
         setPaymentStatus('pending');
         toast.warning('未检测到支付成功，请确认是否已完成付款。');
@@ -397,15 +427,23 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     onClose();
   };
 
-  const handleClose = () => {
-    if (checkoutId && (activePromotion || cashbackSelected) && paymentStatus === 'pending') {
-      void orderUserApi.cancelCheckout(checkoutId).catch(() => undefined);
-    }
-    closeModal();
+  const cancelCheckout = async () => {
+    if (!checkoutId || busy) return;
+    setBusy(true);
+    try {
+      const response = await orderUserApi.cancelCheckout(checkoutId);
+      if (checkoutIdRef.current !== checkoutId || !isOpenRef.current) return;
+      if (response.code !== 20000) toast.warning(response.msg || '取消失败，请核对支付结果');
+      else closeModal();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '取消失败，请稍后重试');
+    } finally { setBusy(false); }
   };
 
-  const handleExpiredClose = () => {
-    closeModal();
+  const refresh = async () => {
+    if (!checkoutId || busy) return;
+    setBusy(true);
+    try { await onRefreshCheckout(checkoutId); } finally { setBusy(false); }
   };
 
   const qrCodeValue = activeOrder?.qr_code || activeOrder?.payment_url || '';
@@ -416,10 +454,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const priceChanged = selectedPackage?.price !== null && selectedPackage?.price !== undefined && Number(baseAmount) !== Number(selectedPackage.price);
   const priceReady = !priceChanged || acceptedBaseAmount === baseAmount;
   const paymentReady = agreementReady && priceReady && (!invoiceSelected || (eligibility?.eligible === true && Boolean(invoiceOrder)));
-  const actionsDisabled = switchingPaymentMethod || creatingInvoiceOrder || promotionActionLoading || cashbackActionLoading;
+  const actionsDisabled = busy || switchingPaymentMethod || creatingInvoiceOrder || promotionActionLoading || cashbackActionLoading;
+  const qrImage = React.useMemo(() => qrCodeValue ? generateQRCodeDataUrl(qrCodeValue) : '', [qrCodeValue]);
 
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} size="lg" scrollBehavior="inside" hideCloseButton={paymentStatus === 'success'} classNames={{ base: 'max-h-[92vh] mx-2 sm:mx-0', body: 'py-4 sm:py-6 overflow-y-auto', footer: 'border-t border-divider bg-background sticky bottom-0' }}>
+    <Modal isOpen={isOpen} onClose={closeModal} size="lg" scrollBehavior="inside" hideCloseButton={paymentStatus === 'success'} classNames={{ base: 'max-h-[92vh] mx-2 sm:mx-0', body: 'py-4 sm:py-6 overflow-y-auto', footer: 'border-t border-divider bg-background sticky bottom-0' }}>
       <ModalContent>
         <ModalHeader className="flex items-start justify-between gap-3 pr-12">
           <div>
@@ -491,11 +530,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           )}
 
           {activeOrder && (
-            <div className="space-y-6">
+            <div className="space-y-3 sm:space-y-6">
               {paymentReady && (
                 <Card>
-                  <CardBody className="space-y-3 p-4">
-                    <div className="flex items-center justify-between"><span className="text-default-500">订单号</span><code className="rounded bg-default-100 px-2 py-1 font-mono text-xs">{activeOrder.order_id}</code></div>
+                  <CardBody className="space-y-1 p-3 sm:space-y-3 sm:p-4">
+                    <div className="flex items-center justify-between gap-2"><span className="shrink-0 text-default-500">订单号</span><code className="break-all rounded bg-default-100 px-2 py-1 font-mono text-xs">{activeOrder.order_id}</code></div>
                     {activePromotion && (
                       <>
                         <div className="flex items-center justify-between text-sm"><span className="text-default-500">套餐原价</span><span className="text-default-400 line-through">¥{activePromotion.original_amount}</span></div>
@@ -511,12 +550,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
               <div className="text-center">
                 {paymentStatus === 'pending' && !qrCodeExpired && !activeOrder.settled && (
-                  <div className="space-y-4">
+                  <div className="space-y-2 sm:space-y-4">
                     <PaymentMethodSelector methods={methods} value={paymentMethod} onChange={handlePaymentMethodChange} isDisabled={actionsDisabled} isLoading={switchingPaymentMethod} />
                     {!activeMethodEnabled && <p className="rounded-lg bg-warning-50 px-4 py-3 text-sm text-warning-700">当前支付方式已关闭，请选择其他可用方式。</p>}
-                    {paymentReady && activeMethodEnabled && !switchingPaymentMethod && <>
-                      <p className="text-sm text-default-500">本次结账 5 分钟内有效，请尽快完成支付</p>
-                      {qrCodeValue && <div className="flex justify-center"><Card className="relative p-4 shadow-sm sm:p-6"><motion.img key={activeOrder.order_id} src={generateQRCodeDataUrl(qrCodeValue)} alt={`${paymentMethodLabel(activeOrder.pay_type)}支付二维码`} className="h-44 w-44 sm:h-52 sm:w-52" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} /></Card></div>}
+                    {paymentReady && activeMethodEnabled && !actionsDisabled && <>
+                      <p className="text-sm text-default-500">请在 {formatCheckoutTime(remainingMs)} 内完成支付；超时后请勿再扫旧码</p>
+                      {qrImage && <div className="flex justify-center"><Card className="relative p-3 shadow-sm sm:p-6"><motion.img key={activeOrder.order_id} src={qrImage} alt={`${paymentMethodLabel(activeOrder.pay_type)}支付二维码`} className="h-44 w-44 sm:h-52 sm:w-52" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} /></Card></div>}
                       {activeOrder.payment_url && <a href={activeOrder.payment_url} target="_blank" rel="noopener noreferrer"><Button variant="flat" color="primary" endContent={<ExternalLink className="h-4 w-4" />}>打开{activeOrder.pay_type === 'alipay' ? '支付宝' : '微信'}支付页面</Button></a>}
                     </>}
                   </div>
@@ -592,8 +631,25 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                     )}
                   </div>
                 )}
-                {paymentStatus === 'pending' && qrCodeExpired && <div className="space-y-4"><AlertCircle className="mx-auto h-12 w-12 text-danger" /><p className="font-medium text-danger">本次结账已过期，请重新下单</p><Button color="primary" onPress={handleExpiredClose}>重新下单</Button></div>}
-                {paymentStatus === 'checking' && <div className="space-y-4"><Spinner size="lg" color="primary" /><p>正在确认支付结果...</p></div>}
+                {paymentStatus === 'checking' && <Spinner label="正在确认支付结果" />}
+                {paymentStatus === 'pending' && qrCodeExpired && (
+                  <div className="space-y-4">
+                    <AlertCircle className="mx-auto h-12 w-12 text-warning" />
+                    <p className="font-medium">本次结账已超时，请勿再扫旧码</p>
+                    <p className="text-sm text-default-500">已付款请先查询；重新生成将按当前价格结账。</p>
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <Button color="primary" onPress={handleManualCheck} isDisabled={busy}>查询支付结果</Button>
+                      <Button variant="flat" onPress={refresh} isLoading={busy}>重新生成</Button>
+                    </div>
+                  </div>
+                )}
+                {paymentStatus === 'review' && (
+                  <div className="space-y-4">
+                    <AlertCircle className="mx-auto h-12 w-12 text-warning" />
+                    <p>{refund === 'pending' ? '已到账，等待人工退款' : refund === 'refunded' ? '该笔付款已退款' : '已收到付款，正在核对'}</p>
+                    <p className="text-sm text-default-500">请勿重复付款，可在订单记录中查看进度。</p>
+                  </div>
+                )}
                 {paymentStatus === 'success' && (
                   <div className="space-y-6">
                     <CheckCircle className="mx-auto h-20 w-20 text-success" />
@@ -615,18 +671,6 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           )}
         </ModalBody>
         <ModalFooter>
-          {activeOrder && paymentStatus === 'pending' && !qrCodeExpired && (
-            <div className="mb-2 flex w-full items-center justify-between rounded-medium bg-default-50 px-3 py-2 text-sm sm:hidden">
-              <span className="min-w-0 truncate text-default-600">
-                {cashbackSelected
-                  ? `返现抵扣 -¥${Number(ordinaryOrder?.cashback_credit_amount || 0).toFixed(2)}`
-                  : Number(cashbackCredit?.available_amount || 0) > 0
-                    ? `可用返现 ¥${Number(cashbackCredit?.available_amount || 0).toFixed(2)}${invoiceSelected ? '（开票时不可用）' : ''}`
-                    : '应付金额'}
-              </span>
-              <span className="ml-3 shrink-0 font-semibold text-primary">应付 ¥{activeOrder.payable_amount || '-'}</span>
-            </div>
-          )}
           {paymentStatus === 'pending' && !qrCodeExpired && (
             <div className="flex w-full flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
@@ -650,9 +694,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   </Tooltip>
                 )}
               </div>
-              <div className="ml-auto flex items-center gap-2">
-                <Button variant="light" onPress={handleClose}>取消支付</Button>
-                <Button color="success" onPress={handleManualCheck} isLoading={manualCheckLoading} isDisabled={!paymentReady || actionsDisabled}>我已完成支付</Button>
+              <div className="ml-auto flex flex-wrap justify-end gap-1">
+                {(activePromotion || cashbackSelected) && <Button size="sm" variant="light" color="danger" onPress={cancelCheckout} isDisabled={actionsDisabled}>取消支付</Button>}
+                <Button size="sm" variant="light" onPress={closeModal}>稍后支付</Button>
+                <Button size="sm" color="success" onPress={handleManualCheck} isLoading={manualCheckLoading} isDisabled={!paymentReady || actionsDisabled}>我已完成支付</Button>
               </div>
             </div>
           )}

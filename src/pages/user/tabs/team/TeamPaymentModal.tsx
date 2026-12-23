@@ -102,8 +102,8 @@ export const TeamPaymentModal: React.FC<TeamPaymentModalProps> = ({
     try {
       const response = await orderUserApi.getCheckoutStatus(checkoutId);
       if (activeCheckoutRef.current !== checkoutId || settledRef.current || response.code !== 20000 || !response.data) return;
-      if (response.data.payment_requires_review) {
-        settledRef.current = true;
+      if (!response.data.paid && (response.data.payment_requires_review || response.data.payment_received)) {
+        settledRef.current = Boolean(response.data.payment_requires_review);
         setPaymentState('review');
         return;
       }
@@ -124,13 +124,14 @@ export const TeamPaymentModal: React.FC<TeamPaymentModalProps> = ({
   useEffect(() => {
     if (!isOpen || !checkout?.checkout_id) return;
     settledRef.current = false;
+    if (checkout.settled) { void finishSuccess(); return; }
     setPaymentState('pending');
     setManualChecking(false);
     const initialRemaining = getCheckoutRemainingMs(checkoutSnapshotRef.current || {});
     if (!deadlineRef.current || deadlineRef.current.checkoutId !== checkout.checkout_id) {
       deadlineRef.current = { checkoutId: checkout.checkout_id, deadline: Date.now() + initialRemaining };
     }
-  }, [checkout?.checkout_id, isOpen]);
+  }, [checkout?.checkout_id, checkout?.settled, finishSuccess, isOpen]);
 
   useEffect(() => {
     if (!isOpen || !deadlineRef.current || (paymentState !== 'pending' && paymentState !== 'failed')) return;
@@ -171,7 +172,7 @@ export const TeamPaymentModal: React.FC<TeamPaymentModalProps> = ({
   }, [checkout?.checkout_id, checkout?.pay_type, isOpen]);
 
   useEffect(() => {
-    if (!isOpen || !checkout?.checkout_id || paymentState !== 'pending') return;
+    if (!isOpen || !checkout?.checkout_id || settledRef.current || (paymentState !== 'pending' && paymentState !== 'review')) return;
     void checkStatus();
     const polling = window.setInterval(() => void checkStatus(), 1800);
     return () => window.clearInterval(polling);
@@ -228,6 +229,7 @@ export const TeamPaymentModal: React.FC<TeamPaymentModalProps> = ({
   const handleManualCheck = async () => {
     const checkoutId = checkout?.checkout_id;
     if (!checkoutId) return;
+    if (paymentState === 'expired') settledRef.current = false;
     setManualChecking(true);
     try {
       const response = await orderUserApi.getCheckoutStatus(checkoutId);
@@ -238,12 +240,12 @@ export const TeamPaymentModal: React.FC<TeamPaymentModalProps> = ({
         setPaymentState('review');
         return;
       }
-      await Promise.all(response.data.orders.filter((order) => order.status === 'pending').map((order) => orderUserApi.forceGetPayStatus(order.order_id)));
+      await Promise.all(response.data.orders.filter((order) => order.can_verify ?? order.status === 'pending').map((order) => orderUserApi.forceGetPayStatus(order.order_id)));
       if (activeCheckoutRef.current !== checkoutId || settledRef.current) return;
       await checkStatus();
     } catch (requestError) {
       if (activeCheckoutRef.current === checkoutId && !settledRef.current) {
-        setPaymentState('failed');
+        if (paymentState !== 'expired') setPaymentState('failed');
         toast.error(requestError instanceof Error ? requestError.message : '查询支付状态失败');
       }
     } finally {
@@ -256,7 +258,7 @@ export const TeamPaymentModal: React.FC<TeamPaymentModalProps> = ({
   const actionLabel = checkout?.action ? ACTION_LABELS[checkout.action] || '团队订阅订单' : '团队订阅订单';
   const methodLabel = paymentMethodLabel(checkout?.pay_type || paymentMethod);
   const jumpText = methodLabel === '支付宝' ? '打开支付宝支付页面' : '打开微信支付页面';
-  const totalMinutes = 5 * 60 * 1000;
+  const totalMinutes = 10 * 60 * 1000;
   const progressValue = Math.max(0, Math.min(100, (remainingMs / totalMinutes) * 100));
   const invoicePoints = Number(checkout?.invoice_snapshot?.surcharge_rate || invoiceEligibility?.surcharge_rate || 0) * 100;
   const paymentReady = !invoiceSelected || Boolean(checkout?.invoice_requested);
@@ -291,8 +293,8 @@ export const TeamPaymentModal: React.FC<TeamPaymentModalProps> = ({
             <div className="flex min-h-[280px] flex-col items-center justify-center gap-4 text-center">
               <TriangleAlert className="h-14 w-14 text-warning" />
               <div>
-                <h3 className="text-xl font-semibold">付款待人工核对</h3>
-                <p className="mt-2 text-sm text-default-500">付款已收到，团队状态有变更，需人工核对，请勿重复付款</p>
+                <h3 className="text-xl font-semibold">付款核对中</h3>
+                <p className="mt-2 text-sm text-default-500">付款已收到，正在核对，请勿重复付款。</p>
                 <p className="mt-2 text-sm">订单号：{checkout?.order_id}</p>
               </div>
             </div>
@@ -300,8 +302,8 @@ export const TeamPaymentModal: React.FC<TeamPaymentModalProps> = ({
             <div className="flex min-h-[280px] flex-col items-center justify-center gap-4 text-center">
               <TriangleAlert className="h-14 w-14 text-warning" />
               <div>
-                <h3 className="text-xl font-semibold">支付订单已失效</h3>
-                <p className="mt-2 text-sm text-default-500">关闭后可重新生成新的 5 分钟支付订单</p>
+                <h3 className="text-xl font-semibold">本次支付已超时</h3>
+                <p className="mt-2 text-sm text-default-500">关闭后可重新生成新的 10 分钟支付订单；请勿继续支付旧二维码</p>
               </div>
             </div>
           ) : (
@@ -391,7 +393,7 @@ export const TeamPaymentModal: React.FC<TeamPaymentModalProps> = ({
           )}
           <div className="ml-auto flex items-center gap-2">
             <Button variant="light" onPress={onClose} isDisabled={switchingMethod}>{paymentState === 'pending' || paymentState === 'failed' ? '稍后支付' : '完成'}</Button>
-            {(paymentState === 'pending' || paymentState === 'failed') && (
+            {(paymentState === 'pending' || paymentState === 'failed' || paymentState === 'expired') && (
               <Button color="success" onPress={handleManualCheck} isLoading={manualChecking} isDisabled={!paymentReady || switchingMethod} startContent={!manualChecking && <RefreshCw className="h-4 w-4" />}>我已完成支付</Button>
             )}
           </div>

@@ -8,7 +8,6 @@ import {
   Button,
   Card,
   CardBody,
-  Chip,
   Spinner,
 } from '@heroui/react';
 import { motion } from 'framer-motion';
@@ -17,7 +16,7 @@ import { resetQuotaApi, orderUserApi, type PaymentMethod } from '../services/use
 import { PaymentMethodSelector, paymentMethodLabel } from './PaymentMethodSelector';
 import { toast } from '../utils/toast';
 import { generateQRCodeDataUrl } from '../pages/user/tabs/subscription/qrCode';
-import { getCheckoutRemainingMs } from '../pages/user/tabs/subscription/checkoutExpiry';
+import { getCheckoutRemainingMs, formatCheckoutTime } from '../pages/user/tabs/subscription/checkoutExpiry';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { UserAgreementConsent, useUserAgreementRequirement } from './UserAgreementConsent';
 import { useWhiteLabel } from '../contexts/WhiteLabelContext';
@@ -41,7 +40,7 @@ interface ResetQuotaModalProps {
   onSuccess?: () => void;
 }
 
-type PaymentStatus = 'confirming' | 'loading' | 'pending' | 'checking' | 'success' | 'failed';
+type PaymentStatus = 'confirming' | 'loading' | 'pending' | 'checking' | 'success' | 'failed' | 'review';
 
 /**
  * 付费重置配额支付弹窗。
@@ -57,6 +56,7 @@ export const ResetQuotaModal: React.FC<ResetQuotaModalProps> = ({
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('confirming');
   const [orderInfo, setOrderInfo] = useState<OrderInfo | null>(null);
   const [qrCodeExpired, setQrCodeExpired] = useState(false);
+  const [remaining, setRemaining] = useState(0);
   const [manualCheckLoading, setManualCheckLoading] = useState(false);
   const [createError, setCreateError] = useState('');
   const [agreementAccepted, setAgreementAccepted] = useState(true);
@@ -138,9 +138,11 @@ export const ResetQuotaModal: React.FC<ResetQuotaModalProps> = ({
     setCreateError('');
     try {
       const isAndroid = /android/i.test(navigator.userAgent);
-      const response = await resetQuotaApi.createOrder({ device: isMobileDevice ? 'mobile' : 'pc', payment_method: paymentMethod });
+      const response = await resetQuotaApi.createOrder({ device: isMobileDevice ? 'mobile' : 'pc', payment_method: paymentMethod,
+        refresh_checkout_id: qrCodeExpired ? orderInfo?.checkout_id : undefined });
       if (requestRef.current !== requestId || !isOpen || settledRef.current) return;
       if (response.code === 20000 && response.data?.order_id && response.data.checkout_id) {
+        if (response.data.settled) { finishSuccess(); return; }
         activeCheckoutRef.current = response.data.checkout_id;
         deadlineRef.current = Date.now() + getCheckoutRemainingMs(response.data);
         setPaymentMethod(response.data.pay_type);
@@ -178,6 +180,9 @@ export const ResetQuotaModal: React.FC<ResetQuotaModalProps> = ({
     if (!isOpen || !orderInfo?.checkout_id) return;
     const checkoutId = orderInfo.checkout_id;
     activeCheckoutRef.current = checkoutId;
+    const tick = () => setRemaining(Math.max(0, deadlineRef.current - Date.now()));
+    tick();
+    const countdown = window.setInterval(tick, 1000);
     qrTimerRef.current = setTimeout(() => {
       setQrCodeExpired(true);
       cleanup();
@@ -188,10 +193,15 @@ export const ResetQuotaModal: React.FC<ResetQuotaModalProps> = ({
         const response = await orderUserApi.getCheckoutStatus(checkoutId);
         if (settledRef.current || activeCheckoutRef.current !== checkoutId) return;
         if (response.data?.paid) finishSuccess();
+        else if (response.data?.payment_requires_review || response.data?.payment_received) {
+          settledRef.current = Boolean(response.data.payment_requires_review);
+          setPaymentStatus('review');
+          if (settledRef.current) cleanup();
+        }
         else if (response.data?.expires_in_seconds === 0 || (response.data?.orders.length && response.data.orders.every((item) => item.status === 'failed'))) setQrCodeExpired(true);
       } catch { /* 网络异常时继续轮询 */ }
     }, 1500);
-    return cleanup;
+    return () => { window.clearInterval(countdown); cleanup(); };
   }, [isOpen, orderInfo?.checkout_id, finishSuccess, cleanup]);
 
   const handleManualCheck = async () => {
@@ -203,12 +213,17 @@ export const ResetQuotaModal: React.FC<ResetQuotaModalProps> = ({
       setPaymentStatus('checking');
       const status = await orderUserApi.getCheckoutStatus(checkoutId);
       if (requestRef.current !== requestId || activeCheckoutRef.current !== checkoutId || settledRef.current || !isOpen) return;
-      const pendingIds = status.data?.orders.filter((item) => item.status === 'pending').map((item) => item.order_id) || [];
+      const pendingIds = status.data?.orders.filter((item) => item.can_verify ?? item.status === 'pending').map((item) => item.order_id) || [];
       await Promise.all(pendingIds.map((id) => orderUserApi.forceGetPayStatus(id)));
       const refreshed = await orderUserApi.getCheckoutStatus(checkoutId);
       if (requestRef.current !== requestId || activeCheckoutRef.current !== checkoutId || settledRef.current || !isOpen) return;
       if (refreshed.data?.paid) finishSuccess();
-      else { setPaymentStatus('pending'); toast.warning('未检测到支付成功，请确认是否已完成付款。若已支付但仍无反应，请联系客服处理。'); }
+      else if (refreshed.data?.payment_requires_review || refreshed.data?.payment_received) {
+        settledRef.current = Boolean(refreshed.data.payment_requires_review);
+        if (settledRef.current) cleanup();
+        setPaymentStatus('review');
+      }
+      else { setPaymentStatus('pending'); toast.warning('未检测到支付成功，请确认是否已完成付款。'); }
     } catch {
       if (requestRef.current === requestId && isOpen) { setPaymentStatus('pending'); toast.error('查询失败，请稍后重试或联系客服。'); }
     } finally {
@@ -231,6 +246,7 @@ export const ResetQuotaModal: React.FC<ResetQuotaModalProps> = ({
   };
 
   const qrCodeValue = orderInfo?.qr_code || orderInfo?.payment_url || '';
+  const qrImage = React.useMemo(() => qrCodeValue ? generateQRCodeDataUrl(qrCodeValue) : '', [qrCodeValue]);
   const activeMethodEnabled = Boolean(orderInfo && paymentMethods.includes(orderInfo.pay_type));
 
   return (
@@ -287,7 +303,7 @@ export const ResetQuotaModal: React.FC<ResetQuotaModalProps> = ({
             <div className="text-center">
               {paymentStatus === 'confirming' && (
                 <div className="mx-auto max-w-sm space-y-3 py-4 text-left">
-                  <p className="text-sm leading-6 text-default-500">确认金额后继续，下一步将生成 5 分钟有效的支付二维码。</p>
+                  <p className="text-sm leading-6 text-default-500">确认金额后继续，下一步将生成 10 分钟有效的支付二维码。</p>
                   <PaymentMethodSelector methods={paymentMethods} value={paymentMethod} onChange={setPaymentMethod} />
                   <UserAgreementConsent isSelected={agreementAccepted} onValueChange={setAgreementAccepted} />
                 </div>
@@ -304,11 +320,11 @@ export const ResetQuotaModal: React.FC<ResetQuotaModalProps> = ({
                   <PaymentMethodSelector methods={paymentMethods} value={paymentMethod} onChange={handlePaymentMethodChange} isDisabled={isSwitching || manualCheckLoading} isLoading={isSwitching} />
                   {!activeMethodEnabled && <p className="rounded-lg bg-warning-50 px-4 py-3 text-sm text-warning-700">当前支付方式已关闭，请选择其他可用方式。</p>}
                   {!isSwitching && activeMethodEnabled && <>
-                    <p className="text-sm text-default-500">二维码 5 分钟内有效，请尽快完成支付。</p>
+                    <p className="text-sm text-default-500">请在 {formatCheckoutTime(remaining)} 内完成支付；超时后请勿再扫旧码。</p>
                     {qrCodeValue && (
                       <div className="flex justify-center">
                         <Card className="p-4 sm:p-6 relative shadow-sm">
-                          <motion.img src={generateQRCodeDataUrl(qrCodeValue)} alt="支付二维码" className="w-44 h-44 sm:w-52 sm:h-52" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.2 }} />
+                          <motion.img src={qrImage} alt="支付二维码" className="w-44 h-44 sm:w-52 sm:h-52" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.2 }} />
                         </Card>
                       </div>
                     )}
@@ -322,28 +338,15 @@ export const ResetQuotaModal: React.FC<ResetQuotaModalProps> = ({
                 </div>
               )}
 
-              {paymentStatus === 'pending' && qrCodeExpired && activeMethodEnabled && (
+              {paymentStatus === 'pending' && qrCodeExpired && (
                 <div className="space-y-4">
-                  <div className="flex justify-center">
-                    <Card className="p-4 sm:p-6 relative shadow-sm">
-                      {qrCodeValue && (
-                        <img
-                          src={generateQRCodeDataUrl(qrCodeValue)}
-                          alt="支付二维码（已过期）"
-                          className="w-44 h-44 sm:w-52 sm:h-52 opacity-20 grayscale"
-                        />
-                      )}
-                      <div className="absolute inset-0 flex items-center justify-center">
-                        <Chip color="danger" variant="solid" size="lg" className="shadow-lg">
-                          已过期
-                        </Chip>
-                      </div>
-                    </Card>
+                  <AlertCircle className="w-12 h-12 mx-auto text-danger" />
+                  <p className="font-medium text-danger">支付码已超时，请勿继续付款</p>
+                  <div className="flex justify-center gap-2">
+                    <Button variant="flat" onPress={handleManualCheck} isLoading={manualCheckLoading}>查询支付结果</Button>
+                    <Button color="warning" onPress={() => void createResetOrder()} isDisabled={isAgreementRequired && !agreementAccepted}>重新生成</Button>
+                    <Button variant="light" onPress={handleClose}>关闭</Button>
                   </div>
-                  <p className="text-danger font-medium">二维码已过期</p>
-                  <Button color="primary" onPress={handleClose}>
-                    关闭
-                  </Button>
                 </div>
               )}
 
@@ -354,6 +357,7 @@ export const ResetQuotaModal: React.FC<ResetQuotaModalProps> = ({
                 </div>
               )}
 
+              {paymentStatus === 'review' && <div className="space-y-4 py-6"><AlertCircle className="w-12 h-12 mx-auto text-warning" /><h3 className="text-lg font-semibold text-warning">已收到付款，正在核对</h3><p className="text-sm text-default-500">权益尚未更新，请勿重复支付。</p></div>}
               {paymentStatus === 'success' && (
                 <div className="space-y-6 py-4">
                   <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', duration: 0.6 }}>

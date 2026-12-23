@@ -1,4 +1,9 @@
-const DEFAULT_CHECKOUT_EXPIRY_MS = 5 * 60 * 1000;
+const DEFAULT_CHECKOUT_EXPIRY_MS = 10 * 60 * 1000;
+
+export const formatCheckoutTime = (ms: number) => {
+  const seconds = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+};
 
 interface CheckoutExpiry {
   expires_at?: string | null;
