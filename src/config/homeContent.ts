@@ -29,6 +29,9 @@ export const links = {
   art: 'https://art.nice188.com',
 };
 
+const appOrigin = 'https://node3.nice188.com';
+export const appLink = (path: string) => `${appOrigin}${path.startsWith('/') ? path : `/${path}`}`;
+
 export type HomeSite = Pick<SiteModePayload, 'features' | 'status' | 'payment_methods' | 'logo_url'>;
 
 export interface HomeOptions {
@@ -47,7 +50,7 @@ export interface HomeOptions {
 export function homeOptions({ features, status, payment_methods }: HomeSite, signedIn = false): HomeOptions {
   const memberLink: HomeOptions['memberLink'] = tab => {
     const target = tab ? `/user-center?tab=${tab}` : '/user-center';
-    return signedIn ? target : `/login?fromurl=${encodeURIComponent(target)}`;
+    return appLink(signedIn ? target : `/login?fromurl=${encodeURIComponent(target)}`);
   };
   const purchase = status === 'active' && !!features.online_purchase;
   const redeem = status === 'active' && !!features.cdk_exchange;
