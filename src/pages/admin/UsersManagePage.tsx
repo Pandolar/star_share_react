@@ -52,6 +52,7 @@ import { User, CreateUserRequest, UpdateUserRequest, UserQueryParams, UserPackag
 import { showToast } from '../../components/Toast';
 import ExactSearchPopover from '../../components/admin/ExactSearchPopover';
 import UserPasswordResetModal from '../../components/admin/UserPasswordResetModal';
+import UserOwnershipModal, { ownershipLabel } from '../../components/admin/UserOwnershipModal';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 
 /**
@@ -62,6 +63,7 @@ const UsersManagePage: React.FC = () => {
     const { can } = useAdminAuth();
     const canCreate = can('user.create');
     const canUpdate = can('user.update');
+    const canChangeOwner = can('user.ownership.update');
     const canDelete = can('user.delete');
     const canChangeStatus = can('user.status.update');
     const canResetLimit = can('user.limit.reset');
@@ -83,6 +85,7 @@ const UsersManagePage: React.FC = () => {
     const [totalPages, setTotalPages] = useState(1);
     const [total, setTotal] = useState(0);
     const [selectedUser, setSelectedUser] = useState<User | null>(null);
+    const [ownershipUser, setOwnershipUser] = useState<User | null>(null);
     const [formData, setFormData] = useState<Partial<CreateUserRequest | UpdateUserRequest>>({});
     const [passwordResetUser, setPasswordResetUser] = useState<User | null>(null);
     const [passwordResetOpen, setPasswordResetOpen] = useState(false);
@@ -525,6 +528,7 @@ const UsersManagePage: React.FC = () => {
                     isIconOnly
                     variant="light"
                     size="sm"
+                    aria-label={`用户 #${user.id} 操作`}
                 >
                     <MoreVertical className="w-4 h-4" />
                 </Button>
@@ -544,6 +548,11 @@ const UsersManagePage: React.FC = () => {
                 >
                     查看详情
                 </DropdownItem>
+                {canChangeOwner && !user.deleted_at && user.membership_version != null ? (
+                    <DropdownItem key="ownership" startContent={<Users className="w-4 h-4" />} onPress={() => setOwnershipUser(user)}>
+                        修改归属
+                    </DropdownItem>
+                ) : null}
                 <DropdownItem
                     key="reset-password"
                     onPress={() => { setPasswordResetUser(user); setPasswordResetOpen(true); }}
@@ -707,7 +716,7 @@ const UsersManagePage: React.FC = () => {
                     >
                         <TableHeader>
                             <TableColumn width={80}>ID</TableColumn>
-                            <TableColumn>用户</TableColumn>
+                            <TableColumn>用户 / 当前归属</TableColumn>
                             <TableColumn>会员与套餐</TableColumn>
                             <TableColumn>现金累充</TableColumn>
                             <TableColumn>邀请人</TableColumn>
@@ -724,7 +733,10 @@ const UsersManagePage: React.FC = () => {
                             {users.map((user) => (
                                 <TableRow key={user.id} onDoubleClick={() => { if (canUpdate) openEditModal(user); }}>
                                     <TableCell>{user.id}</TableCell>
-                                    <TableCell><span className="font-medium">{user.username || '未设置用户名'}</span></TableCell>
+                                    <TableCell>
+                                        <span className="font-medium">{user.username || '未设置用户名'}</span>
+                                        <p className="mt-1 text-xs text-default-500">{ownershipLabel(user)}</p>
+                                    </TableCell>
                                     <TableCell>{renderMembership(user, true)}</TableCell>
                                     <TableCell>
                                         <span className="whitespace-nowrap font-semibold text-success">¥{Number(user.cash_summary?.paid_amount || 0).toFixed(2)}</span>
@@ -932,6 +944,10 @@ const UsersManagePage: React.FC = () => {
                                     <div>
                                         <span className="text-sm text-default-500">邮箱</span>
                                         <div className="font-medium">{selectedUser.email}</div>
+                                    </div>
+                                    <div>
+                                        <span className="text-sm text-default-500">当前归属</span>
+                                        <div className="font-medium">{ownershipLabel(selectedUser)}</div>
                                     </div>
                                     <div>
                                         <span className="text-sm text-default-500">邀请人</span>
@@ -1246,6 +1262,9 @@ const UsersManagePage: React.FC = () => {
                     </ModalFooter>
                 </ModalContent>
             </Modal>
+            {ownershipUser && canChangeOwner && (
+                <UserOwnershipModal user={ownershipUser} onClose={() => setOwnershipUser(null)} onChanged={fetchUsers} />
+            )}
             <UserPasswordResetModal
                 isOpen={passwordResetOpen}
                 user={passwordResetUser}

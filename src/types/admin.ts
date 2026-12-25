@@ -334,6 +334,13 @@ export interface InviteCashbackUserRecord {
     withdraw_done_amount: number;
 }
 
+export interface UserOwnerOption {
+    id: number;
+    username: string;
+    parent_distributor_id: number | null;
+    hostname: string;
+}
+
 export interface User {
     id: number;
     username?: string;
@@ -341,6 +348,11 @@ export interface User {
     tel?: string;
     created_at: string;
     status: 0 | 1;
+    deleted_at?: string | null;
+    membership_type?: 'standard' | 'exclusive' | 'released';
+    owner_distributor_id?: number | null;
+    owner_distributor_name?: string | null;
+    membership_version?: number;
     preferences?: Record<string, any>;
     inviter_user?: number | string;
     inviter_code?: string;

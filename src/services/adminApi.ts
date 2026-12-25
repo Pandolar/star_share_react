@@ -8,6 +8,7 @@ import type {
     UpdatePackageRequest,
     PackageQueryParams,
     User,
+    UserOwnerOption,
     CreateUserRequest,
     UpdateUserRequest,
     UserQueryParams,
@@ -410,6 +411,16 @@ class AdminApiService {
         const response = await this.api.get(`/star/user?${queryString}`);
         return response.data;
     }
+    async getUserOwners(): Promise<AdminApiResponse<UserOwnerOption[]>> {
+        const response = await this.api.get('/star/user/ownership');
+        return response.data;
+    }
+
+    async changeUserOwner(data: { id: number; membership_version: number; owner_distributor_id: number | null; reason: string }): Promise<AdminApiResponse> {
+        const response = await this.api.post('/star/user/ownership', data);
+        return response.data;
+    }
+
 
     /**
      * 更新用户
