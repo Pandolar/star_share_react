@@ -24,6 +24,7 @@ export const tasks = [
 
 export const defaultAnnouncement = `${models[0].version} 已上线`;
 export const links = {
+  speedTest: '/sharespeedtest',
   download: 'https://app.niceaigc.net',
   guide: 'https://dqr.cn/oCygyY/qvRrPMe',
   art: 'https://art.nice188.com',

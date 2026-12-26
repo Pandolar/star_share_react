@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { appLink, models, tasks } from '../../config/homeContent';
+import { links, models, tasks } from '../../config/homeContent';
 import { prompts } from './prompts';
 
 function copySelectedPrompt(prompt: HTMLParagraphElement): boolean {
@@ -71,7 +71,7 @@ function ModelCard({ model, task, prompt, speedTest }: {
           <span aria-live="polite">{copyLabel}</span>
         </button>
         {speedTest && (
-          <a href={appLink('/sharespeedtest')}>进入对话 <svg aria-hidden="true"><use href="#external" /></svg></a>
+          <a href={links.speedTest}>进入对话 <svg aria-hidden="true"><use href="#external" /></svg></a>
         )}
       </div>
     </article>

@@ -10,7 +10,7 @@ import selfLogo from '../../assets/logo.png';
 function Services({ options }: { options: HomeOptions }) {
   const { speedTest, paymentText, team, plans } = options;
   const items = [
-    speedTest ? ['speed', '国内直连', '自动测速，优选线路', appLink('/sharespeedtest')] : ['chat', '模型广场', '查看模型和示例', '#models'],
+    speedTest ? ['speed', '国内直连', '自动测速，优选线路', links.speedTest] : ['chat', '模型广场', '查看模型和示例', '#models'],
     paymentText ? ['wallet', '便捷支付', '国内扫码付款', '#plans'] : ['book', '快速上手', '查看使用步骤', '#steps'],
     ['devices', '多端同步', '电脑和手机随时切换', links.download],
     team ? ['team', '团队套餐', '统一付费，独立额度', '#plans'] : plans && !paymentText
@@ -70,7 +70,7 @@ function Steps({ options, signedIn }: { options: HomeOptions; signedIn: boolean 
           {options.team && '收到团队邀请的成员，登录后到「组织团队」接受邀请。'}</p>
       </li>}
       {options.speedTest && <li>
-        <h3><a href={appLink('/sharespeedtest')}>打开对话页 <Icon name="external" /></a></h3>
+        <h3><a href={links.speedTest}>打开对话页 <Icon name="external" /></a></h3>
         <p>平台自动测速并跳转到优选线路。选择当前套餐可用的模型，输入第一个问题。</p>
       </li>}
     </ol>

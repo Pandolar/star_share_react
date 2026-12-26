@@ -17,7 +17,7 @@ export function Announcement({ message, speedTest }: { message?: string; speedTe
   }
   return (
     <div className="announcement">
-      {speedTest ? <a href={appLink('/sharespeedtest')}><Icon name="star" /><span>{text}</span><b>立即进入</b><Icon name="arrow" /></a>
+      {speedTest ? <a href={links.speedTest}><Icon name="star" /><span>{text}</span><b>立即进入</b><Icon name="arrow" /></a>
         : <a href="#models"><Icon name="star" /><span>{text}</span><b>探索最新模型</b><Icon name="arrow" /></a>}
       <button aria-label="关闭公告" onClick={close}><Icon name="cross" /></button>
     </div>
@@ -64,7 +64,7 @@ export function Navigation({ options, signedIn, ...branding }: Branding & { opti
         {options.support && <a className="help" href={options.memberLink('support')}><Icon name="headset" />在线客服</a>}
         {signedIn ? <>
           <a href={options.memberLink()}>会员中心</a>
-          {options.speedTest && <a className="btn primary-action small" href={appLink('/sharespeedtest')}>开始对话 <Icon name="arrow" /></a>}
+          {options.speedTest && <a className="btn primary-action small" href={links.speedTest}>开始对话 <Icon name="arrow" /></a>}
         </> : <>
           <a href={appLink('/login')}>登录</a>
           {options.register && <a className="btn primary-action small" href={appLink('/register')}>注册账号 <Icon name="external" /></a>}
@@ -92,7 +92,7 @@ const paths = [models, tasks].map((nodes, side) => nodes.map(({ name }, i) => {
 
 export function Start({ options }: { options: HomeOptions }) {
   const { speedTest, memberLink } = options;
-  return <a className="btn primary-action" href={speedTest ? appLink('/sharespeedtest') : memberLink()}>
+  return <a className="btn primary-action" href={speedTest ? links.speedTest : memberLink()}>
     <Icon name="chat" />{speedTest ? '开始对话' : '会员中心'}<Icon name="arrow" />
   </a>;
 }
@@ -119,12 +119,12 @@ export function Hero({ options, logo, brand }: Branding & { options: HomeOptions
         <svg className="lines" viewBox="0 0 1000 260" preserveAspectRatio="none" aria-hidden="true">{paths}</svg>
         <div className="nodes providers">{models.map(({ name, icon }) => {
           const node = <><img src={icon} alt="" />{name}</>;
-          return speedTest ? <a key={name} href={appLink('/sharespeedtest')}>{node}</a> : <span key={name}>{node}</span>;
+          return speedTest ? <a key={name} href={links.speedTest}>{node}</a> : <span key={name}>{node}</span>;
         })}</div>
-        {speedTest ? <a className="hub" href={appLink('/sharespeedtest')} aria-label={`${brand} 测速并开始对话`}>{center}</a> : <span className="hub">{center}</span>}
+        {speedTest ? <a className="hub" href={links.speedTest} aria-label={`${brand} 测速并开始对话`}>{center}</a> : <span className="hub">{center}</span>}
         <div className="nodes scenarios">{tasks.map(({ name, icon }) => {
           const node = <><Icon name={icon} />{name}</>;
-          return speedTest ? <a key={name} href={appLink('/sharespeedtest')}>{node}</a> : <span key={name}>{node}</span>;
+          return speedTest ? <a key={name} href={links.speedTest}>{node}</a> : <span key={name}>{node}</span>;
         })}</div>
       </div>
     </section>
