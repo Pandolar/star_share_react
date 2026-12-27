@@ -2,9 +2,9 @@ import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } fr
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Accordion, AccordionItem, Button, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, ScrollShadow, Spinner, Tooltip, User } from '@heroui/react';
 import {
-  Activity, BarChart3, Bell, Clock3, CreditCard, FileSearch, FileText, Gift, Headphones, Home, KeyRound,
+  Activity, BarChart3, Bell, CreditCard, FileSearch, FileText, Gift, Headphones, Home, KeyRound,
   Layers, LogOut, Menu, MessageSquare, Moon, Package, PanelLeftClose, PanelLeftOpen, ReceiptText,
-  ScrollText, Search, Settings, Shield, ShoppingCart, Star, Store, Sun, UserCheck, Users, Wallet, X,
+  ScrollText, Search, Settings, Shield, ShoppingCart, Star, Store, Sun, Trash2, UserCheck, Users, Wallet, X,
 } from 'lucide-react';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import adminApiService from '../../services/adminApi';
@@ -47,8 +47,7 @@ const AdminLayout: React.FC = () => {
   const [systemDark, setSystemDark] = useState(false);
   const [alerts, setAlerts] = useState<Array<{key:string;title:string;level:string}>>([]);
   const [tasks, setTasks] = useState<NoticeTask[]>([]);
-  const [recent, setRecent] = useState<string[]>([]);
-  const lastPathRef = useRef(location.pathname);
+  const [favMenu, setFavMenu] = useState<{path:string;label:string;x:number;y:number}|null>(null);
   const searchInputRef = useRef<HTMLInputElement|null>(null);
 
   const groups = useMemo(() => allowedNavigation(can, canAny), [can, canAny]);
@@ -71,14 +70,9 @@ const AdminLayout: React.FC = () => {
   useEffect(() => {
     if (active?.group.key) setExpanded(prev => prev.includes(active.group.key) ? prev : [...prev, active.group.key]);
     setMobileOpen(false);
-    if (lastPathRef.current !== location.pathname) {
-      lastPathRef.current = location.pathname;
-      setRecent(prev => [location.pathname, ...prev.filter(p => p !== location.pathname)].slice(0, 6));
-    }
   }, [location.pathname, active?.group.key]);
 
   const favoriteItems = useMemo(() => prefs.favorites.map(path => flatAdminNavigation.find(i => i.path === path)).filter((i): i is NonNullable<typeof i> => Boolean(i && !i.hidden && isNavAllowed(can, canAny, i))), [prefs.favorites, can, canAny]);
-  const recentItems = useMemo(() => recent.map(path => flatAdminNavigation.find(i => i.path === path)).filter((i): i is NonNullable<typeof i> => Boolean(i && !i.hidden && isNavAllowed(can, canAny, i))).slice(0, 4), [recent, can, canAny]);
   const searchResults = useMemo(() => {
     const term = query.trim().toLowerCase();
     const items = flatAdminNavigation.filter(i => !i.hidden && isNavAllowed(can, canAny, i) && (!term || [i.label, ...(i.keywords || [])].join(' ').toLowerCase().includes(term))).slice(0, 12);
@@ -97,7 +91,7 @@ const AdminLayout: React.FC = () => {
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setPaletteOpen(true); }
-      if (event.key === 'Escape') { setPaletteOpen(false); setMobileOpen(false); }
+      if (event.key === 'Escape') { setPaletteOpen(false); setMobileOpen(false); setFavMenu(null); }
     };
     window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler);
   }, []);
@@ -127,7 +121,7 @@ const AdminLayout: React.FC = () => {
   const handleLogout = async () => { await logout(); navigate('/star-admin/login', { replace:true }); };
   const toggleFavorite = (path: string) => setPrefs({ favorites: prefs.favorites.includes(path) ? prefs.favorites.filter(p=>p!==path) : [...prefs.favorites, path] });
 
-  const renderNavButton = (item: AdminNavItem, nested = false, utility = false) => {
+  const renderNavButton = (item: AdminNavItem, nested = false) => {
     const itemActive = location.pathname === item.path || location.pathname.startsWith(item.path + '/') || (item.key === 'operations' && location.pathname === '/star-admin/overview');
     const fav = prefs.favorites.includes(item.path);
     return (
@@ -137,7 +131,7 @@ const AdminLayout: React.FC = () => {
           size="md"
           variant={itemActive ? 'flat' : 'light'}
           color={itemActive ? 'primary' : 'default'}
-          className={`admin-heroui-nav-btn justify-start ${nested ? 'is-nested' : ''} ${utility ? 'is-utility' : ''} ${itemActive ? 'is-active' : ''}`}
+          className={`admin-heroui-nav-btn justify-start ${nested ? 'is-nested' : ''} ${itemActive ? 'is-active' : ''}`}
           startContent={<Icon name={item.icon} className="h-5 w-5 shrink-0"/>}
           onPress={() => go(item.path)}
           aria-current={itemActive ? 'page' : undefined}
@@ -145,8 +139,8 @@ const AdminLayout: React.FC = () => {
           <span className="truncate">{item.label}</span>
         </Button>
         {!prefs.collapsed && item.key !== 'security' && (
-          <Tooltip content={fav ? '取消收藏' : '收藏到常用'}>
-            <Button isIconOnly size="sm" variant="light" color={fav ? 'warning' : 'default'} className={`admin-heroui-star ${fav ? 'is-fav' : ''}`} aria-label={fav ? `取消收藏${item.label}` : `收藏${item.label}`} onPress={() => toggleFavorite(item.path)}>
+          <Tooltip content={fav ? '取消常用' : '加入常用功能'}>
+            <Button isIconOnly size="sm" variant="light" color={fav ? 'warning' : 'default'} className={`admin-heroui-star ${fav ? 'is-fav' : ''}`} aria-label={fav ? `取消常用${item.label}` : `加入常用${item.label}`} onPress={() => toggleFavorite(item.path)}>
               <Star size={14} fill={fav ? 'currentColor' : 'none'}/>
             </Button>
           </Tooltip>
@@ -154,16 +148,6 @@ const AdminLayout: React.FC = () => {
       </div>
     );
   };
-  const renderNavSection = (title: string, items: AdminNavItem[], key: 'favorites' | 'recent') => items.length ? (
-    <section className={`admin-nav-section admin-utility-section is-${key}`} key={key}>
-      <div className="admin-nav-heading admin-utility-heading">
-        {key === 'recent' ? <Clock3 className="h-4 w-4"/> : <Star className="h-4 w-4"/>}
-        <span>{title}</span>
-        <em>{key === 'recent' ? '最近打开' : '快捷入口'}</em>
-      </div>
-      <div className="admin-nav-children">{items.map(item => renderNavButton(item, false, true))}</div>
-    </section>
-  ) : null;
 
   return (
     <div className="admin-shell min-h-screen" data-theme={dark ? 'dark' : 'light'} data-density={prefs.density}>
@@ -172,7 +156,34 @@ const AdminLayout: React.FC = () => {
           <button type="button" className="admin-icon-btn lg:hidden" onClick={() => setMobileOpen(v=>!v)} aria-label={mobileOpen ? '关闭菜单' : '打开菜单'}><Menu className="h-5 w-5"/></button>
           <button type="button" className="admin-brand" onClick={() => go(defaultAdminPath(can))} aria-label="Star Share 管理后台首页"><span className="admin-brand-title">Star Share <small>管理后台</small></span></button>
         </div>
-        <button type="button" className="admin-command-trigger" onClick={() => setPaletteOpen(true)}><Search className="h-4 w-4"/><span>搜索功能…</span><kbd>Ctrl K</kbd></button>
+        {favoriteItems.length > 0 && (
+          <nav className="admin-top-favorites" aria-label="常用功能" title="右键常用功能可移除">
+            <span className="admin-top-favorites-label"><Star className="h-3.5 w-3.5" fill="currentColor"/>常用</span>
+            {favoriteItems.map(item => {
+              const itemActive = active?.item.key === item.key;
+              return (
+                <Button
+                  key={item.key}
+                  size="sm"
+                  variant={itemActive ? 'flat' : 'light'}
+                  color={itemActive ? 'primary' : 'default'}
+                  className={`admin-top-favorite-btn ${itemActive ? 'is-active' : ''}`}
+                  startContent={<Icon name={item.icon} className="h-3.5 w-3.5 shrink-0"/>}
+                  onPress={() => go(item.path)}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    setFavMenu({ path: item.path, label: item.label, x: Math.min(event.clientX, window.innerWidth - 210), y: Math.min(event.clientY, window.innerHeight - 110) });
+                  }}
+                >
+                  {item.label}
+                </Button>
+              );
+            })}
+          </nav>
+        )}
+        <Tooltip content="搜索功能（Ctrl K）" placement="bottom">
+          <button type="button" className="admin-command-trigger admin-command-collapsed" onClick={() => setPaletteOpen(true)} aria-label="打开搜索"><Search className="h-4 w-4"/></button>
+        </Tooltip>
         <div className="admin-top-actions">
           <Tooltip content={dark ? '切换浅色' : '切换深色'}><button type="button" className="admin-icon-btn" aria-label="切换明暗主题" onClick={() => setPrefs({ theme: dark ? 'light' : 'dark' })}>{dark ? <Sun className="h-4 w-4"/> : <Moon className="h-4 w-4"/>}</button></Tooltip>
           <Tooltip content={prefs.density === 'compact' ? '标准密度' : '紧凑密度'}><button type="button" className="admin-icon-btn hidden md:inline-flex" aria-label="切换信息密度" onClick={() => setPrefs({ density: prefs.density === 'compact' ? 'standard' : 'compact' })}><PanelLeftOpen className="h-4 w-4"/></button></Tooltip>
@@ -196,8 +207,6 @@ const AdminLayout: React.FC = () => {
         {mobileOpen && <button type="button" className="admin-mobile-backdrop" aria-label="关闭导航" onClick={() => setMobileOpen(false)}/>}
         <aside className={`admin-sidebar ${mobileOpen ? 'is-open' : ''} ${prefs.collapsed ? 'is-collapsed' : ''}`} aria-label="管理后台导航">
           <ScrollShadow className="admin-sidebar-scroll" size={18} hideScrollBar>
-            {renderNavSection('常用功能', favoriteItems, 'favorites')}
-            {renderNavSection('最近访问', recentItems, 'recent')}
             {prefs.collapsed ? (
               <div className="admin-collapsed-nav">
                 {groups.map(group => {
@@ -268,6 +277,17 @@ const AdminLayout: React.FC = () => {
           </main>
         </div>
       </div>
+      {favMenu && (
+        <>
+          <div className="admin-fav-context-backdrop" onMouseDown={() => setFavMenu(null)}/>
+          <div className="admin-fav-context" role="menu" aria-label={`${favMenu.label} 常用功能操作`} style={{ left: favMenu.x, top: favMenu.y }}>
+            <div className="admin-fav-context-label">{favMenu.label}</div>
+            <Button fullWidth size="sm" color="danger" variant="light" startContent={<Trash2 className="h-4 w-4"/>} onPress={() => { setPrefs({ favorites: prefs.favorites.filter(path => path !== favMenu.path) }); setFavMenu(null); }}>
+              从常用功能删除
+            </Button>
+          </div>
+        </>
+      )}
       {paletteOpen && <div className="admin-palette-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setPaletteOpen(false); }}>
         <div className="admin-palette" role="dialog" aria-modal="true" aria-label="搜索后台功能">
           <div className="admin-palette-input"><Search className="h-4 w-4"/><input ref={searchInputRef} value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜索功能、设置、用户或订单…" aria-controls="admin-palette-list" aria-activedescendant={paletteEntries[resultIndex] ? 'admin-result-' + paletteEntries[resultIndex].key : undefined} onKeyDown={e=>{ if(e.key==='ArrowDown'){e.preventDefault();setResultIndex(i=>Math.min(Math.max(0,paletteEntries.length-1),i+1));} else if(e.key==='ArrowUp'){e.preventDefault();setResultIndex(i=>Math.max(0,i-1));} else if(e.key==='Enter' && paletteEntries[resultIndex]){go(paletteEntries[resultIndex].path);} }}/><button type="button" onClick={()=>setPaletteOpen(false)} aria-label="关闭搜索"><X className="h-4 w-4"/></button></div>

@@ -81,10 +81,18 @@ a {
 .admin-brand { display: inline-flex; align-items: center; gap: 9px; color: var(--admin-accent); border: 0; background: transparent; cursor: pointer; white-space: nowrap; padding: 3px 2px; border-radius: 8px; }
 .admin-brand-title { font-weight: 760; font-size: 16px; letter-spacing: -.2px; color: var(--admin-text); }
 .admin-brand-title small { font-size: 11px; font-weight: 500; color: var(--admin-muted); margin-left: 3px; }
-.admin-command-trigger { display: flex; align-items: center; gap: 9px; width: min(430px, 36vw); margin-inline: auto; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--admin-border); background: var(--admin-surface-2); color: var(--admin-muted); cursor: pointer; font-size: 13px; transition: border-color .16s, box-shadow .16s; }
-.admin-command-trigger:hover { border-color: var(--admin-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--admin-accent) 10%, transparent); }
-.admin-command-trigger span { flex: 1; text-align: left; } .admin-command-trigger kbd { padding: 2px 6px; border: 1px solid var(--admin-border); border-radius: 5px; font-size: 10px; background: var(--admin-surface); font-family: inherit; }
-.admin-top-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.admin-command-trigger { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin-left: auto; padding: 0; border-radius: 10px; border: 1px solid var(--admin-border); background: var(--admin-surface-2); color: var(--admin-muted); cursor: pointer; font-size: 13px; transition: border-color .16s, box-shadow .16s, color .16s; flex: 0 0 auto; }
+.admin-command-trigger:hover { border-color: var(--admin-accent); color: var(--admin-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--admin-accent) 10%, transparent); }
+.admin-command-trigger span, .admin-command-trigger kbd { display: none; }
+.admin-top-actions { display: flex; align-items: center; gap: 4px; margin-left: 0; }
+.admin-top-favorites { display: flex; align-items: center; gap: 5px; min-width: 0; max-width: min(42vw, 560px); overflow-x: auto; padding: 2px 0; scrollbar-width: none; }
+.admin-top-favorites::-webkit-scrollbar { display: none; }
+.admin-top-favorites-label { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; padding: 0 4px 0 2px; font-size: 11px; font-weight: 700; color: var(--admin-warn); white-space: nowrap; }
+.admin-top-favorite-btn { flex: 0 0 auto; height: 32px !important; min-height: 32px !important; min-width: 0; padding-inline: 10px !important; border: 1px solid var(--admin-border); background: var(--admin-surface-2); font-size: 12.5px; border-radius: 9px !important; }
+.admin-top-favorite-btn.is-active { border-color: color-mix(in srgb, var(--admin-accent) 40%, var(--admin-border)); background: var(--admin-accent-soft); }
+.admin-fav-context-backdrop { position: fixed; inset: 0; z-index: 2090; }
+.admin-fav-context { position: fixed; z-index: 2100; width: 196px; padding: 7px; border-radius: 11px; border: 1px solid var(--admin-border); background: var(--admin-surface); color: var(--admin-text); box-shadow: 0 14px 36px rgba(0,0,0,.26); animation: admin-pop-in .12s ease; }
+.admin-fav-context-label { padding: 4px 8px 7px; margin-bottom: 3px; border-bottom: 1px solid var(--admin-border); font-size: 11px; color: var(--admin-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .admin-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; background: transparent; border: 0; color: var(--admin-muted); cursor: pointer; transition: background .15s, color .15s; }
 .admin-icon-btn:hover { background: var(--admin-surface-2); color: var(--admin-accent); }
 .admin-user-trigger { padding: 3px 5px; border-radius: 9px; cursor: pointer; }
@@ -216,13 +224,6 @@ a {
 /* Native HeroUI sidebar, date pickers, compact filters and sortable tables */
 .admin-sidebar.is-collapsed { width: 76px; }
 .admin-sidebar-scroll { padding: 14px 11px 14px; }
-.admin-utility-section { margin-bottom: 12px; padding: 7px 7px 8px; border: 1px solid var(--admin-border); border-radius: 14px; background: var(--admin-surface-2); }
-.admin-utility-section.is-favorites { border-color: color-mix(in srgb, var(--admin-accent) 38%, var(--admin-border)); background: color-mix(in srgb, var(--admin-accent) 7%, var(--admin-surface)); }
-.admin-utility-section.is-recent { border-left: 3px solid var(--admin-warn); }
-.admin-utility-heading { display: flex; align-items: center; gap: 7px; padding: 5px 7px 7px; margin-bottom: 2px; border-bottom: 1px dashed var(--admin-border); color: var(--admin-text); font-size: 12px; letter-spacing: .02em; }
-.admin-utility-heading svg { color: var(--admin-accent); }
-.admin-utility-section.is-recent .admin-utility-heading svg { color: var(--admin-warn); }
-.admin-utility-heading em { margin-left: auto; font-style: normal; font-weight: 500; font-size: 10px; color: var(--admin-muted); }
 .admin-heroui-accordion { padding: 0; gap: 4px; }
 .admin-heroui-accordion-item { background: transparent !important; box-shadow: none !important; border-radius: 12px !important; padding: 0 !important; }
 .admin-heroui-accordion-item.has-active { background: color-mix(in srgb, var(--admin-accent) 8%, transparent) !important; }
@@ -236,7 +237,6 @@ a {
 .admin-heroui-nav-btn { height: 48px !important; min-height: 48px !important; justify-content: flex-start; font-size: 15px; font-weight: 500; color: var(--admin-text); border-radius: 10px !important; padding-inline: 12px !important; }
 .admin-heroui-nav-btn svg { width: 19px !important; height: 19px !important; }
 .admin-heroui-nav-btn.is-nested { padding-inline: 12px 8px !important; }
-.admin-heroui-nav-btn.is-utility { background: color-mix(in srgb, var(--admin-surface) 78%, transparent); border: 1px solid color-mix(in srgb, var(--admin-border) 80%, transparent); }
 .admin-heroui-nav-btn.is-active { font-weight: 700; }
 .admin-heroui-star { min-width: 32px !important; width: 32px; height: 32px; opacity: 0; transition: opacity .15s; }
 .admin-heroui-nav-row:hover .admin-heroui-star, .admin-heroui-star.is-fav, .admin-heroui-star:focus-visible { opacity: 1; }
