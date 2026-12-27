@@ -57,6 +57,7 @@ import { CDK, CreateCDKRequest, UpdateCDKRequest, CDKQueryParams, Package as Pac
 import { showToast } from '../../components/Toast';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import { AdminPageTitle } from '../../admin/ui';
+import { AdminDatePicker } from '../../admin/date';
 
 const statusOptions = [
     { key: 'all', label: '全部状态' },
@@ -755,16 +756,19 @@ const CDKManagePage: React.FC = () => {
             )}
 
             {/* 筛选条件 */}
-            <Card>
-                <CardHeader>
+            <Card shadow="sm">
+                <CardHeader className="pb-1">
                     <div className="flex items-center gap-2">
                         <Filter className="w-4 h-4" />
                         <span className="font-medium">筛选条件</span>
+                        <span className="text-xs font-normal text-default-400">支持组合筛选，回车直接搜索</span>
                     </div>
                 </CardHeader>
-                <CardBody>
-                    <div className="admin-filter-bar grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+                <CardBody className="pt-2">
+                    <div className="admin-filter-grid">
                         <Input
+                            size="sm"
+                            className="admin-filter-search"
                             aria-label="搜索卡密 订单号 备注"
                             placeholder="搜索卡密 / 订单号 / 备注"
                             value={searchInput}
@@ -773,6 +777,7 @@ const CDKManagePage: React.FC = () => {
                             onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
                         />
                         <Select
+                            size="sm"
                             aria-label="状态筛选"
                             placeholder="选择状态"
                             selectedKeys={[statusFilter]}
@@ -786,6 +791,7 @@ const CDKManagePage: React.FC = () => {
                             ))}
                         </Select>
                         <Select
+                            size="sm"
                             aria-label="套餐筛选"
                             placeholder="选择套餐"
                             selectedKeys={[packageFilter]}
@@ -803,6 +809,7 @@ const CDKManagePage: React.FC = () => {
                             ]}
                         </Select>
                         <Select
+                            size="sm"
                             aria-label="所属代理筛选"
                             placeholder="选择所属代理"
                             selectedKeys={[distributorFilter]}
@@ -819,31 +826,30 @@ const CDKManagePage: React.FC = () => {
                                 )),
                             ]}
                         </Select>
-                        <Input
+                        <AdminDatePicker
                             aria-label="开始日期"
-                            type="date"
                             label="创建开始"
                             value={dateFrom}
                             onValueChange={(value) => { setDateFrom(value); setCurrentPage(1); }}
                         />
-                        <Input
+                        <AdminDatePicker
                             aria-label="结束日期"
-                            type="date"
                             label="创建结束"
                             value={dateTo}
                             onValueChange={(value) => { setDateTo(value); setCurrentPage(1); }}
                         />
                         <Input
+                            size="sm"
                             aria-label="兑换来源域名"
                             placeholder="筛选兑换来源域名"
                             value={sourceDomainFilter}
                             onValueChange={(value) => { setSourceDomainFilter(value); setCurrentPage(1); }}
                         />
-                        <div className="flex items-end gap-2">
-                            <Button color="primary" onPress={handleSearch} startContent={<Search className="w-4 h-4" />}>
+                        <div className="admin-filter-actions">
+                            <Button size="sm" color="primary" onPress={handleSearch} startContent={<Search className="w-4 h-4" />}>
                                 搜索
                             </Button>
-                            <Button variant="bordered" onPress={handleReset} startContent={<RefreshCw className="w-4 h-4" />}>
+                            <Button size="sm" variant="bordered" onPress={handleReset} startContent={<RefreshCw className="w-4 h-4" />}>
                                 重置
                             </Button>
                         </div>

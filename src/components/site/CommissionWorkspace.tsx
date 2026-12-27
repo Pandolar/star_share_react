@@ -7,6 +7,7 @@ import { showToast } from '../Toast';
 import AdminDistributorSelect from './AdminDistributorSelect';
 import { useDebouncedValue } from '../../admin/useAdminDraft';
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '../../admin/ui';
+import { AdminDatePicker } from '../../admin/date';
 
 const emptySummary: CommissionSummary = { timezone: 'Asia/Shanghai', period_start: '', period_end: '', as_of: '', distributor_id: null, distributor_name: null, site_id: null, sales_order_count: 0, sales_amount: '0.00', sales_scope: null, opening_net_commission: '0.00', period_commission: '0.00', period_refund_commission: '0.00', period_refund_amount: '0.00', period_net_commission: '0.00', closing_net_commission: '0.00', lifetime_net_commission: '0.00', transferred_total: '0.00', available_to_transfer: '0.00', reconciliation_text: '' };
 /** 管理员端保留会计口径的全部指标 */
@@ -145,8 +146,8 @@ export default function CommissionWorkspace({ distributor = false, fixedSiteId, 
       <span className="min-w-28 text-center font-medium tabular-nums">{monthLabel(month)}</span>
       <Button isIconOnly size="sm" variant="light" aria-label="下个月" isDisabled={month >= shanghaiMonth()} onPress={() => { setMonth((value) => shiftMonth(value, 1)); resetPage(); }}><ChevronRight size={16} /></Button>
     </div> : <>
-      <Input size="sm" className="w-40" label="开始日期" labelPlacement="outside" type="date" value={fromDate} onValueChange={(value) => { setFromDate(value); resetPage(); }} />
-      <Input size="sm" className="w-40" label="结束日期" labelPlacement="outside" type="date" value={toDate} onValueChange={(value) => { setToDate(value); resetPage(); }} />
+      <AdminDatePicker size="sm" className="w-40" aria-label="开始日期" label="开始日期" labelPlacement="outside" value={fromDate} onValueChange={(value) => { setFromDate(value); resetPage(); }} />
+      <AdminDatePicker size="sm" className="w-40" aria-label="结束日期" label="结束日期" labelPlacement="outside" value={toDate} onValueChange={(value) => { setToDate(value); resetPage(); }} />
     </>}
     <Button size="sm" variant="light" onPress={() => { setCustomRange((value) => !value); setFromDate(''); setToDate(''); resetPage(); }}>{customRange ? '恢复按月' : '自定义区间'}</Button>
     {customRange && !rangeActive && <span className="text-xs text-default-500">起止日期都填写后生效，当前仍显示 {monthLabel(month)}</span>}

@@ -3,6 +3,7 @@ import { Alert, Button, Card, CardBody, Input, NumberInput, Switch, Textarea } f
 import { Plus, Trash2 } from 'lucide-react';
 import { InviteCashbackCampaign, InviteCashbackConfig, InviteCashbackPackageRule } from '../../types/admin';
 import { toLocalDateTimeInput, fromLocalDateTimeInput } from '../../utils/localDateTime';
+import { AdminDateTimePicker } from '../../admin/date';
 
 interface Props {
   value: string;
@@ -53,8 +54,8 @@ export const InviteCashbackSettingsEditor: React.FC<Props> = ({ value, onChange,
         <Input label="活动名称" value={campaign.name} onValueChange={name => updateCampaign(index, current => ({ ...current, name }))} isDisabled={disabled} />
         <Switch isSelected={campaign.enabled} onValueChange={enabled => updateCampaign(index, current => ({ ...current, enabled }))} isDisabled={disabled}>启用活动</Switch>
         <Switch isSelected={campaign.auto_enroll_eligible === true} onValueChange={auto_enroll_eligible => updateCampaign(index, current => ({ ...current, auto_enroll_eligible }))} isDisabled={disabled}>符合资格用户默认开启</Switch>
-        <Input type="datetime-local" labelPlacement="outside" label="开始时间" value={localValue(campaign.starts_at)} onValueChange={starts_at => updateCampaign(index, current => ({ ...current, starts_at: isoValue(starts_at) }))} isDisabled={disabled} />
-        <Input type="datetime-local" labelPlacement="outside" label="结束时间" value={localValue(campaign.ends_at)} onValueChange={ends_at => updateCampaign(index, current => ({ ...current, ends_at: isoValue(ends_at) }))} isDisabled={disabled} />
+        <AdminDateTimePicker aria-label="开始时间" label="开始时间" labelPlacement="outside" value={localValue(campaign.starts_at)} onValueChange={starts_at => updateCampaign(index, current => ({ ...current, starts_at: isoValue(starts_at) }))} isDisabled={disabled} />
+        <AdminDateTimePicker aria-label="结束时间" label="结束时间" labelPlacement="outside" value={localValue(campaign.ends_at)} onValueChange={ends_at => updateCampaign(index, current => ({ ...current, ends_at: isoValue(ends_at) }))} isDisabled={disabled} />
         <NumberInput label="注册满天数" value={campaign.eligibility.min_account_age_days} minValue={0} onValueChange={amount => updateCampaign(index, current => ({ ...current, eligibility: { ...current.eligibility, min_account_age_days: Math.trunc(amount || 0) } }))} isDisabled={disabled} />
         <NumberInput label="累计现金实付" value={campaign.eligibility.min_cash_paid_amount} minValue={0} onValueChange={amount => updateCampaign(index, current => ({ ...current, eligibility: { ...current.eligibility, min_cash_paid_amount: amount || 0 } }))} isDisabled={disabled} />
         <NumberInput label="累计套餐时长（天）" value={campaign.eligibility.min_package_duration_days} minValue={0} onValueChange={amount => updateCampaign(index, current => ({ ...current, eligibility: { ...current.eligibility, min_package_duration_days: Math.trunc(amount || 0) } }))} isDisabled={disabled} />

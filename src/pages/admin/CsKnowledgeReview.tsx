@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, Button, Checkbox, Chip, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Select, SelectItem, Textarea } from '@heroui/react';
 import api, { Decision, KnowledgePreview, WorkbenchData, WorkbenchDetail, WorkbenchSettings } from '../../services/csKnowledgeApi';
+import { AdminDateTimePicker } from '../../admin/date';
 
 const labels: Record<string, string> = {
   new: '新增知识', revise: '修订口径', answer: '补充答案', conflict: '待裁决', risk: '风险保护',
@@ -139,7 +140,9 @@ export function KnowledgeReview({ detail, data, canManage, hasNext, onOpenConver
           {(row.answers.length > 1 || row.conflict_kind) && <section className="space-y-2"><h4 className="font-semibold">对照不同答案</h4>{row.answers.map((item,i) => <div key={i} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-divider p-3 text-sm"><p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{item.answer}<small className="ml-2 text-default-500">{item.count} 次记录 · {item.state === 'conflict' ? '存在差异' : item.state === 'chosen' ? '当前答案' : '备选'}</small></p>{editable && <Button size="sm" variant="flat" onPress={() => setAnswer(item.answer)}>填入草稿</Button>}</div>)}</section>}
           <details open={!!Object.keys(conditions).length}><summary className="cursor-pointer font-semibold">适用范围与实时数据</summary>
             <p className="my-2 text-xs text-default-500">留空为本产品通用。使用实时核对时，仅由后端生成事实回复，无法验证则不自动发送。时间按北京时间填写。</p>
-            <div className="grid gap-2 sm:grid-cols-2">{Object.entries(data.conditions_schema).filter(([key]) => data.product_id ? !['feature','invoice_status','channel'].includes(key) : key !== 'client').map(([key,title]) => <Input key={key} size="sm" label={title} maxLength={128} type={key.endsWith('_at') ? 'datetime-local' : 'text'} value={conditions[key] || ''} isReadOnly={!editable} onValueChange={value => setConditions({ ...conditions, [key]: value })} />)}</div>
+            <div className="grid gap-2 sm:grid-cols-2">{Object.entries(data.conditions_schema).filter(([key]) => data.product_id ? !['feature','invoice_status','channel'].includes(key) : key !== 'client').map(([key,title]) => key.endsWith('_at')
+              ? <AdminDateTimePicker key={key} size="sm" aria-label={title} label={title} value={conditions[key] || ''} isReadOnly={!editable} onValueChange={value => setConditions({ ...conditions, [key]: value })} />
+              : <Input key={key} size="sm" label={title} maxLength={128} value={conditions[key] || ''} isReadOnly={!editable} onValueChange={value => setConditions({ ...conditions, [key]: value })} />)}</div>
           </details>
           <section className="space-y-2"><h4 className="font-semibold">代表性证据</h4>{!examples.length && <p className="text-sm text-default-500">暂无可核验的原始提问，不推算人数。</p>}{examples.map((item, i) => <div key={i} className="flex items-start gap-2 text-sm"><div className="min-w-0 flex-1"><p className="whitespace-pre-wrap break-words">{item.quote}</p><small className="text-default-500">{date(item.at)} · {label(item.source)}</small></div>{item.conversation_id && onOpenConversation && <Button variant="light" size="sm" onPress={() => onOpenConversation(item.conversation_id!)}>原会话</Button>}</div>)}</section>
           {!!row.questions.length && <details><summary className="cursor-pointer">相似问法 · {row.questions.length}</summary>{row.questions.map((q,i) => <div key={i} className="my-2 flex flex-wrap gap-2 text-sm"><span className="min-w-0 flex-1 break-words">{q.question}</span>{editable && <><Button size="sm" variant="light" onPress={() => setQuestion(q.question)}>设为草稿问题</Button><Button size="sm" variant="light" onPress={() => confirm({ action: 'split', question_index: i })}>拆出</Button></>}</div>)}</details>}

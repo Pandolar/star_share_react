@@ -38,7 +38,6 @@ import {
     MoreVertical,
     Edit,
     Trash2,
-    Eye,
     Users,
     UserPlus,
     Filter,
@@ -55,6 +54,7 @@ import UserPasswordResetModal from '../../components/admin/UserPasswordResetModa
 import UserOwnershipModal, { ownershipLabel } from '../../components/admin/UserOwnershipModal';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import { AdminPageTitle } from '../../admin/ui';
+import AdminConfirmDialog, { type ConfirmRequest } from '../../admin/ConfirmDialog';
 
 /**
  * 用户管理页面
@@ -94,9 +94,9 @@ const UsersManagePage: React.FC = () => {
 
     // Modal控制
     const { isOpen: isCreateOpen, onOpen: onCreateOpen, onClose: onCreateClose } = useDisclosure();
-    const { isOpen: isEditOpen, onOpen: onEditOpen, onClose: onEditClose } = useDisclosure();
     const { isOpen: isViewOpen, onOpen: onViewOpen, onClose: onViewClose } = useDisclosure();
     const { isOpen: isDeleteOpen, onOpen: onDeleteOpen, onClose: onDeleteClose } = useDisclosure();
+    const [saveConfirm, setSaveConfirm] = useState<ConfirmRequest | null>(null);
     const { isOpen: isQuickClearOpen, onOpen: onQuickClearOpen, onClose: onQuickClearClose } = useDisclosure();
     const { isOpen: isClearLimitConfirmOpen, onOpen: onClearLimitConfirmOpen, onClose: onClearLimitConfirmClose } = useDisclosure();
     const { isOpen: isCompensationOpen, onOpen: onCompensationOpen, onClose: onCompensationClose } = useDisclosure();
@@ -315,6 +315,10 @@ const UsersManagePage: React.FC = () => {
     const handleEdit = async () => {
         try {
             if (!selectedUser) return;
+            if (!String(formData.email || '').trim()) {
+                showToast('邮箱不能为空', 'warning');
+                return;
+            }
 
             const { status, ...editableFields } = formData;
             const updateData = {
@@ -326,7 +330,7 @@ const UsersManagePage: React.FC = () => {
             const response = await adminApiService.updateUser(updateData);
             if (response.code === 20000) {
                 showToast('更新用户成功', 'success');
-                onEditClose();
+                onViewClose();
                 fetchUsers();
                 setFormData({});
                 setSelectedUser(null);
@@ -336,6 +340,25 @@ const UsersManagePage: React.FC = () => {
         } catch (error) {
             showToast('更新用户失败', 'error');
         }
+    };
+    const openSaveConfirm = () => {
+        if (!selectedUser) return;
+        const changes: string[] = [];
+        if ((formData.email || '') !== (selectedUser.email || '')) changes.push(`邮箱：${selectedUser.email || '空'} → ${formData.email || '空'}`);
+        if ((formData.username || '') !== (selectedUser.username || '')) changes.push(`用户名：${selectedUser.username || '空'} → ${formData.username || '空'}`);
+        if (canChangeStatus && formData.status !== selectedUser.status) changes.push(`状态：${selectedUser.status === 1 ? '正常' : '禁用'} → ${formData.status === 1 ? '正常' : '禁用'}`);
+        if ((formData.remarks || '') !== (selectedUser.remarks || '')) changes.push('备注内容已修改');
+        if (!changes.length) {
+            showToast('资料没有实际变化', 'warning');
+            return;
+        }
+        setSaveConfirm({
+            title: '确认保存用户修改',
+            danger: true,
+            confirmLabel: '确认写入修改',
+            description: `将直接修改用户 #${selectedUser.id}（${selectedUser.username || selectedUser.email}）的线上资料：\n\n${changes.join('\n')}\n\n请再次核对，避免误操作。`,
+            onConfirm: handleEdit,
+        });
     };
 
     // 处理删除用户
@@ -466,21 +489,15 @@ const UsersManagePage: React.FC = () => {
         await clearUserLimit(user);
     };
 
-    // 打开编辑Modal
-    const openEditModal = (user: User) => {
+    // 查看与编辑合并为同一个用户档案弹窗，保留详情加载。
+    const openViewModal = async (user: User) => {
         setSelectedUser(user);
         setFormData({
             username: user.username || '',
-            email: user.email,
+            email: user.email || '',
             status: user.status,
             remarks: user.remarks || '',
         });
-        onEditOpen();
-    };
-
-    // 打开查看Modal（同时加载该用户的套餐和订单记录）
-    const openViewModal = async (user: User) => {
-        setSelectedUser(user);
         setViewUserPackages([]);
         setViewUserOrders([]);
         setViewDetailLoading(true);
@@ -565,10 +582,10 @@ const UsersManagePage: React.FC = () => {
             ]}>
                 <DropdownItem
                     key="view"
-                    startContent={<Eye className="w-4 h-4" />}
-                    onPress={() => openViewModal(user)}
+                    startContent={<Edit className="w-4 h-4" />}
+                    onPress={() => void openViewModal(user)}
                 >
-                    查看详情
+                    查看 / 编辑
                 </DropdownItem>
                 {canChangeOwner && !user.deleted_at && user.membership_version != null ? (
                     <DropdownItem key="ownership" startContent={<Users className="w-4 h-4" />} onPress={() => setOwnershipUser(user)}>
@@ -603,13 +620,6 @@ const UsersManagePage: React.FC = () => {
                     补偿套餐
                 </DropdownItem>
                 <DropdownItem
-                    key="edit"
-                    startContent={<Edit className="w-4 h-4" />}
-                    onPress={() => openEditModal(user)}
-                >
-                    编辑
-                </DropdownItem>
-                <DropdownItem
                     key="delete"
                     color="danger"
                     startContent={<Trash2 className="w-4 h-4" />}
@@ -634,23 +644,24 @@ const UsersManagePage: React.FC = () => {
                     </div>
                 </CardHeader>
                 <CardBody>
-                    <div className="flex flex-col sm:flex-row gap-4">
+                    <div className="admin-filter-grid">
                         <Input
+                            size="sm"
+                            className="admin-filter-search"
                             placeholder="搜索用户名或邮箱..."
                             value={searchInput}
                             onValueChange={setSearchInput}
                             startContent={<Search className="w-4 h-4 text-default-400" />}
-                            className="flex-1"
                             onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
                         />
                         <Select
+                            size="sm"
                             placeholder="选择状态"
                             selectedKeys={[statusFilter]}
                             onSelectionChange={(keys) => {
                                 setStatusFilter(String(Array.from(keys)[0] || 'all'));
                                 setCurrentPage(1);
                             }}
-                            className="w-full sm:w-40"
                         >
                             {statusOptions.map((option) => (
                                 <SelectItem key={option.key}>
@@ -673,8 +684,9 @@ const UsersManagePage: React.FC = () => {
                             }}
                             onClear={() => { setExactDraft({}); setExactFilters({}); setCurrentPage(1); }}
                         />
-                        <div className="flex gap-2">
+                        <div className="admin-filter-actions">
                             <Button
+                                size="sm"
                                 color="primary"
                                 onPress={handleSearch}
                                 startContent={<Search className="w-4 h-4" />}
@@ -682,6 +694,7 @@ const UsersManagePage: React.FC = () => {
                                 搜索
                             </Button>
                             <Button
+                                size="sm"
                                 variant="bordered"
                                 onPress={handleReset}
                                 startContent={<RefreshCw className="w-4 h-4" />}
@@ -750,7 +763,7 @@ const UsersManagePage: React.FC = () => {
                             emptyContent="暂无用户数据"
                         >
                             {users.map((user) => (
-                                <TableRow key={user.id} onDoubleClick={() => { if (canUpdate) openEditModal(user); }}>
+                                <TableRow key={user.id} onDoubleClick={() => void openViewModal(user)}>
                                     <TableCell>{user.id}</TableCell>
                                     <TableCell>
                                         <span className="font-medium">{user.username || '未设置用户名'}</span>
@@ -874,62 +887,6 @@ const UsersManagePage: React.FC = () => {
                 </ModalContent>
             </Modal>
 
-            {/* 编辑用户Modal */}
-            <Modal
-                isOpen={isEditOpen}
-                onClose={onEditClose}
-                size="2xl"
-                scrollBehavior="inside"
-            >
-                <ModalContent>
-                    <ModalHeader className="flex gap-2 items-center">
-                        <Edit className="w-5 h-5" />
-                        编辑用户
-                    </ModalHeader>
-                    <ModalBody>
-                        <div className="space-y-4">
-                            <Input
-                                label="邮箱"
-                                placeholder="请输入用户邮箱"
-                                value={formData.email || ''}
-                                onValueChange={(email) => setFormData({ ...formData, email })}
-                            />
-                            <Input
-                                label="用户名"
-                                placeholder="请输入用户名"
-                                value={formData.username || ''}
-                                onValueChange={(username) => setFormData({ ...formData, username })}
-                            />
-                            <Select
-                                label="状态"
-                                placeholder="选择用户状态"
-                                selectedKeys={formData.status !== undefined ? [String(formData.status)] : []}
-                                onSelectionChange={(keys) => setFormData({ ...formData, status: Number(Array.from(keys)[0] || 1) as 0 | 1 })}
-                                isDisabled={!canChangeStatus}
-                            >
-                                <SelectItem key="1">正常</SelectItem>
-                                <SelectItem key="0">禁用</SelectItem>
-                            </Select>
-                            <Textarea
-                                label="备注"
-                                placeholder="请输入备注信息"
-                                value={formData.remarks || ''}
-                                onValueChange={(remarks) => setFormData({ ...formData, remarks })}
-                                minRows={3}
-                            />
-                        </div>
-                    </ModalBody>
-                    <ModalFooter>
-                        <Button variant="light" onPress={onEditClose}>
-                            取消
-                        </Button>
-                        <Button color="primary" onPress={handleEdit}>
-                            保存
-                        </Button>
-                    </ModalFooter>
-                </ModalContent>
-            </Modal>
-
             {/* 查看用户详情Modal */}
             <Modal
                 isOpen={isViewOpen}
@@ -938,9 +895,11 @@ const UsersManagePage: React.FC = () => {
                 scrollBehavior="inside"
             >
                 <ModalContent>
-                    <ModalHeader className="flex gap-2 items-center">
-                        <Eye className="w-5 h-5" />
-                        用户详情
+                    <ModalHeader className="flex flex-wrap items-center gap-2">
+                        <Edit className="w-5 h-5 text-primary" />
+                        <span>用户档案</span>
+                        <span className="text-xs font-normal text-default-400">查看资料并可直接编辑</span>
+                        {canUpdate && <Chip size="sm" color="warning" variant="flat" className="ml-auto">保存前需二次确认</Chip>}
                     </ModalHeader>
                     <ModalBody>
                         {selectedUser && (
@@ -958,14 +917,6 @@ const UsersManagePage: React.FC = () => {
                                         <div className="font-medium">{selectedUser.id}</div>
                                     </div>
                                     <div>
-                                        <span className="text-sm text-default-500">用户名</span>
-                                        <div className="font-medium">{selectedUser.username || '-'}</div>
-                                    </div>
-                                    <div>
-                                        <span className="text-sm text-default-500">邮箱</span>
-                                        <div className="font-medium">{selectedUser.email}</div>
-                                    </div>
-                                    <div>
                                         <span className="text-sm text-default-500">当前归属</span>
                                         <div className="font-medium">{ownershipLabel(selectedUser)}</div>
                                     </div>
@@ -976,10 +927,6 @@ const UsersManagePage: React.FC = () => {
                                     <div>
                                         <span className="text-sm text-default-500">电话</span>
                                         <div className="font-medium">{selectedUser.tel || '-'}</div>
-                                    </div>
-                                    <div>
-                                        <span className="text-sm text-default-500">状态</span>
-                                        <div>{renderStatus(selectedUser.status)}</div>
                                     </div>
                                     <div>
                                         <span className="text-sm text-default-500">创建时间</span>
@@ -1006,12 +953,28 @@ const UsersManagePage: React.FC = () => {
                                         <div className="font-medium break-all">{selectedUser.wechat_openid || '-'}</div>
                                     </div>
                                 </div>
-                                <Textarea label="备注" value={selectedUser.remarks || '-'} isReadOnly minRows={2} />
+                                <div className="rounded-xl border border-divider bg-default-50/60 p-4">
+                                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                        <div><p className="text-sm font-semibold text-default-700">编辑账号资料</p><p className="text-xs text-default-500">修改后会立即影响线上用户，点击保存后还会再次确认具体变更。</p></div>
+                                        {!canUpdate && <span className="text-xs text-default-400">当前账号仅可查看</span>}
+                                    </div>
+                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                        <Input size="sm" label="邮箱" value={formData.email || ''} onValueChange={(email) => setFormData({ ...formData, email })} isDisabled={!canUpdate} />
+                                        <Input size="sm" label="用户名" value={formData.username || ''} onValueChange={(username) => setFormData({ ...formData, username })} isDisabled={!canUpdate} />
+                                        <Select size="sm" label="账号状态" selectedKeys={formData.status !== undefined ? [String(formData.status)] : []} onSelectionChange={(keys) => setFormData({ ...formData, status: Number(Array.from(keys)[0] || 1) as 0 | 1 })} isDisabled={!canChangeStatus}>
+                                            <SelectItem key="1">正常</SelectItem>
+                                            <SelectItem key="0">禁用</SelectItem>
+                                        </Select>
+                                        <div className="sm:col-span-2">
+                                            <Textarea size="sm" label="内部备注" value={formData.remarks || ''} onValueChange={(remarks) => setFormData({ ...formData, remarks })} minRows={2} isDisabled={!canUpdate} />
+                                        </div>
+                                    </div>
+                                </div>
                                 <Textarea
                                     label="用户偏好"
                                     value={selectedUser.preferences ? JSON.stringify(selectedUser.preferences, null, 2) : '-'}
                                     isReadOnly
-                                    minRows={4}
+                                    minRows={3}
                                 />
 
                                 {/* 套餐记录 */}
@@ -1076,12 +1039,16 @@ const UsersManagePage: React.FC = () => {
                         )}
                     </ModalBody>
                     <ModalFooter>
-                        <Button color="primary" onPress={onViewClose}>
-                            关闭
+                        <Button variant="light" onPress={onViewClose}>
+                            取消
                         </Button>
+                        {canUpdate && <Button color="warning" variant="flat" onPress={openSaveConfirm}>
+                            保存修改
+                        </Button>}
                     </ModalFooter>
                 </ModalContent>
             </Modal>
+            <AdminConfirmDialog request={saveConfirm} onClose={() => setSaveConfirm(null)} />
 
             {/* 删除确认Modal */}
             <Modal

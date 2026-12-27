@@ -8,6 +8,9 @@ import { stripRecoveryParam } from './utils/assetRecovery';
 import { enableChunkCacheBypass } from './utils/chunkCacheBypass';
 import { installGlobalClientErrorHandlers } from './services/clientLogger';
 import { mobileInstall } from './utils/installPolicy';
+import { applyAdminThemeOnBoot } from './admin/theme';
+
+applyAdminThemeOnBoot();
 
 if (!mobileInstall) {
   window.addEventListener('beforeinstallprompt', event => event.preventDefault());

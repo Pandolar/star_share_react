@@ -58,6 +58,7 @@ import { percent } from '../../components/site/distributorPricing';
 import distributorLifecycleApi, { LifecycleRisk } from '../../services/distributorLifecycleApi';
 import { useDebouncedValue } from '../../admin/useAdminDraft';
 import { ErrorBlock } from '../../admin/ui';
+import { AdminDatePicker } from '../../admin/date';
 
 type PermissionKey = 'can_login' | 'can_generate_cdk' | 'can_withdraw' | 'can_create_sub_distributor';
 type DetailTabKey = 'account' | 'discount' | 'wallet' | 'sites' | 'subs';
@@ -1040,8 +1041,8 @@ const DistributorsManagePage: React.FC = () => {
                     isRequired
                     isDisabled={mode === 'edit' && !canUpdate}
                 />
-                <Input
-                    type="date"
+                <AdminDatePicker
+                    aria-label="折扣有效期"
                     label="折扣有效期"
                     labelPlacement="outside"
                     value={formData.expiresAt}

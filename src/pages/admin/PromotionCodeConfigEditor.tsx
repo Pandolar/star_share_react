@@ -13,6 +13,7 @@ import {
 } from '@heroui/react';
 import { Plus, TicketPercent, Trash2 } from 'lucide-react';
 import { toLocalDateTimeInput } from '../../utils/localDateTime';
+import { AdminDateTimePicker } from '../../admin/date';
 
 interface PackageOption {
   id: number;
@@ -269,8 +270,8 @@ export const PromotionCodeConfigEditor: React.FC<Props> = ({ value, onChange, di
               <div>
                 <p className="mb-2 text-sm font-medium text-default-700">有效期与次数限制</p>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <Input
-                    type="datetime-local"
+                  <AdminDateTimePicker
+                    aria-label="开始时间"
                     labelPlacement="outside"
                     label="开始时间"
                     value={inputDateTime(rule.starts_at)}
@@ -278,8 +279,8 @@ export const PromotionCodeConfigEditor: React.FC<Props> = ({ value, onChange, di
                     isDisabled={disabled}
                     description="留空表示立即生效"
                   />
-                  <Input
-                    type="datetime-local"
+                  <AdminDateTimePicker
+                    aria-label="结束时间"
                     labelPlacement="outside"
                     label="结束时间"
                     value={inputDateTime(rule.ends_at)}

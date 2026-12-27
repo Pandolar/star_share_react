@@ -213,6 +213,45 @@ a {
 .admin-segmented button:hover { color: var(--admin-text); } .admin-segmented button.is-active { background: var(--admin-surface); color: var(--admin-accent); box-shadow: 0 1px 4px rgba(31,47,79,.10); font-weight: 650; }
 .admin-seg-count { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--admin-accent-soft); color: var(--admin-accent); font-size: 10px; line-height: 16px; text-align: center; }
 
+/* Native HeroUI sidebar, date pickers, compact filters and sortable tables */
+.admin-heroui-accordion { padding: 0; gap: 2px; }
+.admin-heroui-accordion-item { background: transparent !important; box-shadow: none !important; border-radius: 9px !important; padding: 0 !important; }
+.admin-heroui-accordion-item.has-active { background: color-mix(in srgb, var(--admin-accent) 7%, transparent) !important; }
+.admin-heroui-accordion-trigger { padding: 7px 8px !important; min-height: 34px; }
+.admin-heroui-accordion-item [data-slot='title'] { color: var(--admin-muted); }
+.admin-heroui-accordion-item.has-active [data-slot='title'], .admin-heroui-accordion-item.has-active [data-slot='start-content'] { color: var(--admin-accent); }
+.admin-heroui-nav-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.admin-heroui-nav-btn { height: 32px !important; min-height: 32px !important; justify-content: flex-start; font-size: 12.5px; color: var(--admin-muted); }
+.admin-heroui-nav-btn.is-nested { padding-inline: 8px 4px; }
+.admin-heroui-nav-btn.is-active { font-weight: 600; }
+.admin-heroui-star { min-width: 24px !important; width: 24px; height: 24px; opacity: 0; transition: opacity .15s; }
+.admin-heroui-nav-row:hover .admin-heroui-star, .admin-heroui-star.is-fav, .admin-heroui-star:focus-visible { opacity: 1; }
+.admin-collapsed-nav { display: grid; justify-items: center; gap: 4px; padding: 2px 0; }
+.admin-collapse-btn { justify-content: flex-start; color: var(--admin-muted); border-top: 1px solid var(--admin-border); border-radius: 0 !important; height: 42px; }
+.admin-sidebar.is-collapsed .admin-collapse-btn { justify-content: center; }
+.admin-date-picker { min-width: 0; }
+.admin-date-picker [data-slot='input-wrapper'] { border-radius: 9px; }
+.admin-date-calendar { color-scheme: inherit; }
+.admin-filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 12px; align-items: end; }
+.admin-filter-grid .admin-filter-search { grid-column: span 2; min-width: 220px; }
+.admin-filter-grid .admin-filter-actions { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.admin-filter-grid > label, .admin-filter-grid .admin-filter-field { min-width: 0; width: 100%; }
+.admin-sort-btn { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; color: inherit; font: inherit; font-weight: inherit; cursor: pointer; padding: 0; white-space: nowrap; }
+.admin-sort-btn:hover, .admin-sort-btn.is-active { color: var(--admin-accent); }
+.admin-sort-btn svg { opacity: .42; }
+.admin-sort-btn.is-active svg { opacity: 1; }
+.admin-table th:has(.admin-sort-btn) { padding-top: 6px; padding-bottom: 6px; }
+html.dark { color-scheme: dark; }
+html.dark body { background-color: #0e131d; color: #e8edf7; }
+html.dark .admin-main .bg-white { background-color: var(--admin-surface) !important; }
+html.dark .admin-main .bg-primary-50, html.dark .admin-shell .bg-primary-50 { background-color: color-mix(in srgb, var(--admin-accent) 14%, var(--admin-surface)) !important; }
+html.dark .admin-main iframe { background: #fff; }
+@media (max-width: 640px) {
+  .admin-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-filter-grid .admin-filter-search { grid-column: 1 / -1; min-width: 0; }
+  .admin-filter-grid .admin-filter-actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
+
 /* Drawer, command palette and empty feedback */
 .admin-drawer-backdrop { position: fixed; inset: 0; z-index: 1400; display: flex; justify-content: flex-end; background: rgba(10,17,30,.38); backdrop-filter: blur(2px); animation: admin-fade .16s ease; }
 .admin-drawer { width: min(720px, 96vw); height: 100%; background: var(--admin-surface); color: var(--admin-text); box-shadow: -12px 0 38px rgba(16,24,40,.18); display: flex; flex-direction: column; animation: admin-drawer-in .22s cubic-bezier(.2,.75,.25,1); }

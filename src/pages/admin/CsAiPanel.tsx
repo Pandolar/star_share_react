@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Card, CardBody, Chip, Input, Select, SelectItem, Textarea } from '@heroui/react';
+import { Alert, Button, Card, CardBody, Chip, Select, SelectItem, Textarea } from '@heroui/react';
 import { Bot, ChevronDown, RefreshCw, Send, Wrench, X } from 'lucide-react';
 import adminApiService from '../../services/adminApi';
 import { showToast } from '../../components/Toast';
 import type { AdminCsConversation } from '../../types/admin';
 import { toLocalDateTimeInput } from '../../utils/localDateTime';
+import { AdminDateTimePicker } from '../../admin/date';
 import { csReasonText } from '../../utils/csReasonText';
 const reasonText = (reason?: string) => csReasonText(reason);
 
@@ -147,7 +148,7 @@ export const CsHandlingControls: React.FC<{ conversation: AdminCsConversation; o
     </div>
     <details className="text-xs"><summary>定时跟进（设置到期回访提醒）</summary><div className="grid gap-2 mt-2 md:grid-cols-2">
       <p className="text-xs text-default-500 md:col-span-2">定时跟进不会自动给用户发消息：到期后该会话会标记为「跟进已超时」、状态自动升为「升级主管」，并向管理员推送提醒（Bark/邮件/Webhook），可在左侧「已超时」筛选集中处理。适合约定“稍后回复您”的场景。</p>
-      <Input size="sm" type="datetime-local" label="跟进时间" value={due} onValueChange={setDue} isDisabled={busy} />
+      <AdminDateTimePicker size="sm" aria-label="跟进时间" label="跟进时间" value={due} onValueChange={setDue} isDisabled={busy} />
       <Select size="sm" label="跟进状态" selectedKeys={[followup]} isDisabled={busy} onSelectionChange={(keys) => setFollowup(String(Array.from(keys)[0]))}>
         <SelectItem key="waiting_user">等待用户</SelectItem><SelectItem key="waiting_internal">内部处理</SelectItem><SelectItem key="escalated">升级主管</SelectItem>
       </Select>

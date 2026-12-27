@@ -802,8 +802,8 @@ const CustomerServicePage: React.FC = () => {
       setAiDraft(null);
       if (sameText) { setReply(''); setAttachments([]); composerStates.current.set(selected.id, { reply: '', attachments: [], aiDraft: null }); }
       void loadDraftHistoryRef.current?.(selected.id);
-      showToast('已丢弃 AI 草稿', 'success');
-    } catch (error) { showToast(error instanceof Error ? error.message : '丢弃草稿失败', 'error'); } finally { setDraftBusy(false); }
+      showToast('已关闭 AI 草稿', 'success');
+    } catch (error) { showToast(error instanceof Error ? error.message : '关闭草稿失败', 'error'); } finally { setDraftBusy(false); }
   };
   const revalidateDraft = async () => {
     if (!aiDraft || !selected || draftBusy) return;
@@ -818,8 +818,50 @@ const CustomerServicePage: React.FC = () => {
       setAiDraft(updated); aiDraftRef.current = updated;
       if (!replyRef.current.trim()) setReply(updated.content);
       void loadDraftHistoryRef.current?.(selected.id);
-      showToast('已重新核验，可编辑后发送', 'success');
+      showToast('重新核验通过，可编辑后发送', 'success');
     } catch (error) { showToast(error instanceof Error ? error.message : '重新核验失败', 'error'); } finally { setDraftBusy(false); }
+  };
+  const sendDraftDirect = async () => {
+    if (!aiDraft || !selected || draftBusy || sendingRef.current || !canSend || assistIsActive(selected.assist)) return;
+    const conversationId = selected.id;
+    let draft = aiDraft;
+    let revision = selected.ai_revision ?? draft.revision;
+    setDraftBusy(true); setSending(true);
+    try {
+      if (['stale', 'expired'].includes(draft.state || 'pending')) {
+        const revalidated = await adminApiService.revalidateCsDraft(draft.id, { expected_revision: selected.ai_revision ?? 0 });
+        if (revalidated.conversation) {
+          revision = revalidated.conversation.ai_revision;
+          setSelected(current => current?.id === conversationId ? { ...current, ...revalidated.conversation, reply_diagnosis: revalidated.conversation.reply_diagnosis ?? null } : current);
+          setRows(current => sortConversationsByRecent(current.map(item => item.id === conversationId ? { ...item, ...revalidated.conversation, reply_diagnosis: revalidated.conversation.reply_diagnosis ?? null } : item)));
+        }
+        draft = draftFromServer(revalidated.draft);
+        setAiDraft(draft); aiDraftRef.current = draft;
+      }
+      const result = await adminApiService.sendCsDraft(draft.id, {
+        expected_revision: revision,
+        content: draft.content,
+        client_msg_id: newClientMessageId(),
+      });
+      applySentMessage(conversationId, result.message);
+      setSelected(current => current?.id === conversationId ? { ...current, ...result.conversation, reply_diagnosis: result.conversation.reply_diagnosis ?? null } : current);
+      setRows(current => sortConversationsByRecent(current.map(item => item.id === conversationId ? { ...item, ...result.conversation, reply_diagnosis: result.conversation.reply_diagnosis ?? null } : item)));
+      setAiDraft(null); aiDraftRef.current = null;
+      if (activeConversationId.current === conversationId) { setReply(''); setAttachments([]); }
+      composerStates.current.set(conversationId, { reply: '', attachments: [], aiDraft: null });
+      composerEpochRef.current.set(conversationId, (composerEpochRef.current.get(conversationId) || 0) + 1);
+      composerVersionRef.current.set(conversationId, 0);
+      composerLastSavedRef.current.set(conversationId, JSON.stringify(['', []]));
+      setUndoReply(null); if (activeConversationId.current === conversationId) setComposerState('idle');
+      showToast('AI 草稿已直接发送', 'success');
+      void loadDraftHistoryRef.current?.(conversationId);
+      void loadList(true);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '直接发送草稿失败', 'error');
+      void loadDraftHistoryRef.current?.(conversationId);
+    } finally {
+      setDraftBusy(false); setSending(false);
+    }
   };
   const replaceWithDraft = (append = false) => {
     if (!aiDraft) return;
@@ -1480,33 +1522,36 @@ const CustomerServicePage: React.FC = () => {
                 />
                 {aiDraft && (() => {
                   const draftState = aiDraft.state || 'pending';
-                  const stateLabel = ({ pending:'待审核 AI 草稿', stale:'草稿上下文已变化', expired:'草稿已超时', rejected:'已丢弃', adopted:'已发送', edited:'修改后发送' } as Record<string,string>)[draftState] || 'AI 草稿';
+                  const stateLabel = ({ pending:'待审核 AI 草稿', stale:'草稿上下文已变化', expired:'草稿已超时', rejected:'已关闭', adopted:'已发送', edited:'修改后发送' } as Record<string,string>)[draftState] || 'AI 草稿';
                   const draftNow = Date.now();
                   const expiredAt = aiDraft.expiresAt ? Date.parse(aiDraft.expiresAt) : NaN;
                   const sameAsInput = reply.trim() === aiDraft.content.trim();
                   const canRevalidate = ['stale','expired'].includes(draftState) && !draftBusy;
                   const isTerminal = ['rejected','adopted','edited'].includes(draftState);
+                  const needsCheck = ['stale','expired'].includes(draftState);
                   return <div className={'cs-ai-draft-card is-' + draftState} aria-label={stateLabel}>
                     <div className="cs-ai-draft-head"><div className="cs-ai-draft-title"><Bot className="h-4 w-4"/><strong>{stateLabel}</strong>{aiDraft.source === 'assist' && <Chip size="sm" variant="flat" color="secondary">人工 AI 助手</Chip>}{typeof aiDraft.confidence === 'number' && <span className="cs-muted">置信度 {(aiDraft.confidence * 100).toFixed(0)}%</span>}</div>
                       <div className="cs-ai-draft-actions">
-                        {!isTerminal && !sameAsInput && <Button size="sm" variant="flat" color="primary" isDisabled={draftBusy || draftState !== 'pending'} onPress={() => replaceWithDraft(false)}>填入输入框</Button>}
+                        {!isTerminal && !sameAsInput && <Button size="sm" variant="flat" color="primary" isDisabled={draftBusy} onPress={() => replaceWithDraft(false)}>填入输入框</Button>}
                         {!isTerminal && reply.trim() && !sameAsInput && draftState === 'pending' && <Button size="sm" variant="light" onPress={() => replaceWithDraft(true)}>追加到末尾</Button>}
-                        {canRevalidate && <Button size="sm" variant="flat" color="warning" startContent={<ShieldCheck className="h-3.5 w-3.5"/>} isLoading={draftBusy} onPress={() => void revalidateDraft()}>重新核验</Button>}
-                        {!isTerminal && canAssist && <Button size="sm" variant="flat" startContent={<RotateCcw className="h-3.5 w-3.5"/>} isDisabled={draftBusy || selectedAssistActive} onPress={() => void generateReplyNow(aiDraft.source === 'assist' ? 'reply' : 'reply')}>重新生成</Button>}
+                        {!isTerminal && canSend && <Button size="sm" color="primary" isLoading={draftBusy} isDisabled={assistIsActive(selected.assist)} onPress={() => void sendDraftDirect()}>{needsCheck ? '核验并发送' : '直接发送'}</Button>}
+                        {canRevalidate && <Tooltip content="重新核验只检查草稿对应消息、商品和当前会话上下文是否仍一致；通过后可编辑或发送，不会重新调用 AI 生成。"><Button size="sm" variant="flat" color="warning" startContent={<ShieldCheck className="h-3.5 w-3.5"/>} isLoading={draftBusy} onPress={() => void revalidateDraft()}>重新核验</Button></Tooltip>}
+                        {!isTerminal && canAssist && <Button size="sm" variant="flat" startContent={<RotateCcw className="h-3.5 w-3.5"/>} isDisabled={draftBusy || selectedAssistActive} onPress={() => void generateReplyNow('reply')}>重新生成</Button>}
                         {!isTerminal && <Button size="sm" variant="light" startContent={<Copy className="h-3.5 w-3.5"/>} onPress={() => { void navigator.clipboard?.writeText(aiDraft.content).then(() => showToast('已复制 AI 建议', 'success')).catch(() => showToast('复制失败，请手动选择内容', 'warning')); }}>复制</Button>}
-                        {!isTerminal && canManageConversation && <Button size="sm" variant="light" color="danger" startContent={<X className="h-3.5 w-3.5"/>} isDisabled={draftBusy} onPress={() => void discardAiDraft()}>丢弃</Button>}
+                        {!isTerminal && canManageConversation && <Button size="sm" variant="flat" color="danger" startContent={<X className="h-3.5 w-3.5"/>} isDisabled={draftBusy} onPress={() => void discardAiDraft()}>关闭</Button>}
                       </div>
                     </div>
+                    {!isTerminal && <p className="cs-muted">草稿可先填入输入框再修改；「重新核验」仅核对草稿依据是否仍有效，不会重新生成内容，「关闭」会把草稿标记为已关闭。</p>}
                     {aiDraft.reason && <p className="cs-ai-draft-reason">{csReasonText(aiDraft.reason)}</p>}
                     {aiDraft.contextStale && <p className="cs-ai-draft-warning">生成期间会话有新消息，建议重新生成后再发送。</p>}
                     {draftState === 'pending' && Number.isFinite(expiredAt) && <p className="cs-muted">审核有效期至 {new Date(expiredAt).toLocaleTimeString('zh-CN', { hour:'2-digit', minute:'2-digit', hour12:false })}（{Math.max(0, Math.round((expiredAt - draftNow)/60000))} 分钟内）；超时后可重新核验，不会自动发送。</p>}
-                    {draftState === 'stale' && <p className="cs-ai-draft-warning">上下文已变化或已超时，仍可查看原内容；请重新核验或重新生成，过期建议不能直接发送。</p>}
-                    {draftState === 'expired' && <p className="cs-ai-draft-warning">草稿已超过审核时限，内容仍保留。重新核验通过后可编辑发送。</p>}
+                    {draftState === 'stale' && <p className="cs-ai-draft-warning">上下文已变化或已超时，仍可查看、填入输入框或点击「重新核验」检查；核验通过后才能编辑发送，不会自动发送。</p>}
+                    {draftState === 'expired' && <p className="cs-ai-draft-warning">草稿已超过审核时限，内容仍保留。可点击「重新核验」检查后编辑或发送。</p>}
                     {aiDraft.originalText && <p className="cs-muted">改写前输入：{aiDraft.originalText.slice(0, 300)}{aiDraft.originalText.length > 300 ? '…' : ''}</p>}
                     <pre className="cs-ai-draft-content" tabIndex={0}>{aiDraft.content}</pre>
                     {sameAsInput && draftState === 'pending' && reply.trim() && <p className="cs-muted">该建议已填入输入框，可直接修改；若你手动改过，可再次点击「填入输入框」恢复建议原文。</p>}
                     {draftHistory.length > 1 && <details className="cs-draft-history"><summary>查看历史版本（{draftHistory.length}）</summary>
-                      <div className="cs-draft-history-list">{draftHistory.map((d, i) => <details key={d.id} className="cs-draft-history-item"><summary><span>{new Date(d.createdAt || Date.now()).toLocaleString('zh-CN', { hour12:false })}</span><span>{(d.source === 'assist' ? '人工助手' : '自动接待')} · {({pending:'待审核',stale:'已失效',expired:'已超时',rejected:'已丢弃',adopted:'已发送',edited:'修改后发送'} as Record<string,string>)[d.state || 'pending'] || d.state}{i === 0 ? ' · 最新' : ''}</span></summary><pre>{d.content}</pre></details>)}</div>
+                      <div className="cs-draft-history-list">{draftHistory.map((d, i) => <details key={d.id} className="cs-draft-history-item"><summary><span>{new Date(d.createdAt || Date.now()).toLocaleString('zh-CN', { hour12:false })}</span><span>{(d.source === 'assist' ? '人工助手' : '自动接待')} · {({pending:'待审核',stale:'已失效',expired:'已超时',rejected:'已关闭',adopted:'已发送',edited:'修改后发送'} as Record<string,string>)[d.state || 'pending'] || d.state}{i === 0 ? ' · 最新' : ''}</span></summary><pre>{d.content}</pre></details>)}</div>
                     </details>}
                   </div>;
                 })()}

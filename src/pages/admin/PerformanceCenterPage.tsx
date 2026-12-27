@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { Button, Input, Select, SelectItem, Switch } from '@heroui/react';
-import { Activity, AlertTriangle, Check, Clock3, Gauge, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
+import { Activity, AlertTriangle, Check, ChevronRight, Clock3, Gauge, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
 import adminApiService from '../../services/adminApi';
 import { useAdminAsync } from '../../admin/useAdminAsync';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import type { PerformanceAlert, PerformanceAlertEvent, PerformanceEndpoint, PerformanceSettings, PerformanceSummaryData, PerformanceTrendItem } from '../../types/performance';
-import { AdminPageTitle, EmptyBlock, ErrorBlock, LoadingBlock, MetricCard, Panel, SegmentedTabs, Sparkline, bytes, dateTime, fmt, ms, pct } from '../../admin/ui';
+import { AdminCenterTabs, AdminPageTitle, EmptyBlock, ErrorBlock, LoadingBlock, MetricCard, Panel, SegmentedTabs, SortableTh, Sparkline, bytes, dateTime, fmt, ms, pct, sortRows, useTableSort } from '../../admin/ui';
 
 type RangeKey = '15m'|'1h'|'6h'|'24h'|'7d'|'30d';
 const RANGES:{key:RangeKey;label:string;minutes:number}[] = [
@@ -37,7 +37,7 @@ export default function PerformanceCenterPage() {
   useEffect(()=>{ if(!auto) return; const timer=window.setInterval(()=>{if(!document.hidden) setClock(v=>v+1);},refreshSeconds*1000); return ()=>window.clearInterval(timer); },[auto,refreshSeconds]);
   const readableTabs=TABS;
   return <div className="admin-page space-y-5">
-    <div className="admin-center-switch"><Link className="is-active" to="/star-admin/overview/performance">性能数据中心</Link><Link to="/star-admin/overview/operations">运营数据中心</Link></div>
+    <AdminCenterTabs value="performance" items={[{key:'performance',label:'性能数据中心',path:'/star-admin/overview/performance'},{key:'operations',label:'运营数据中心',path:'/star-admin/overview/operations'}]} />
     <AdminPageTitle title="性能数据中心" description="实时掌握应用、接口、登录、限速计费与对话链路健康；指标由低开销批量聚合产生。" actions={<>
       <Select aria-label="时间范围" size="sm" className="w-36" selectedKeys={[range]} onSelectionChange={keys=>setRange(String(Array.from(keys)[0]||'1h') as RangeKey)} disallowEmptySelection>{RANGES.map(r=><SelectItem key={r.key}>{r.label}</SelectItem>)}</Select>
       <label className="admin-auto-refresh"><Switch size="sm" isSelected={auto} onValueChange={setAuto} aria-label="自动刷新"/> 自动刷新</label>
@@ -69,7 +69,7 @@ function SummaryPanel({periodKey,start,end,canDiagnosis,onOpenEndpoint}:{periodK
   return <div className="space-y-5">
     {alerts.length>0 && <div className="admin-alert-strip" role="status"><AlertTriangle className="h-4 w-4"/><div>{alerts.slice(0,3).map(al=><span key={al.key}><strong>{al.title}</strong>：{al.detail}</span>)}</div><button type="button" className="admin-link" onClick={()=>onOpenEndpoint('alerts')}>查看全部 →</button></div>}
     <div className="admin-metric-grid">
-      <MetricCard label="请求 / 秒" value={fmt(a.requests/rangeSeconds(summary.period),1)} detail={`窗口请求 ${fmt(a.requests)} · 在途 ${fmt(summary.runtime?.inflight||0)}`} icon={<Activity className="h-4 w-4"/>}/>
+      <MetricCard label="请求 / 秒" value={fmt(a.requests/rangeSeconds(summary.period),2)} detail={`窗口请求 ${fmt(a.requests)} · 在途 ${fmt(summary.runtime?.inflight||0)}`} icon={<Activity className="h-4 w-4"/>}/>
       <MetricCard label="技术成功率" value={pct(a.success_rate)} tone={(a.failure_rate||0)>(summary.alerts?.length?0.02:0.01)?'warning':'good'} detail={`技术失败 ${fmt(a.failure)} · 业务拒绝 ${fmt(a.rejected)} · 未分类 ${fmt(a.unknown)}`} icon={<ShieldCheck className="h-4 w-4"/>}/>
       <MetricCard label="用户登录成功率" value={pct(login.requests ? login.success/login.requests : null)} tone={(login.requests ? login.success/login.requests : 1)<0.9?'warning':'good'} detail={`窗口登录 ${fmt(login.requests)} 次 · 拒绝 ${fmt(login.rejected)}`} icon={<Check className="h-4 w-4"/>}/>
       <MetricCard label="限速前置 P95" value={ms(limits.front?.p95_ms)} tone={(limits.front?.p95_ms||0)>100?'warning':'neutral'} detail={`均值 ${ms(limits.front?.avg_ms)} · 后置 P95 ${ms(limits.back?.p95_ms)}`} icon={<Gauge className="h-4 w-4"/>}/>
@@ -111,20 +111,29 @@ function SummaryPanel({periodKey,start,end,canDiagnosis,onOpenEndpoint}:{periodK
   </div>;
 }
 function EndpointsPanel({periodKey,start,end}:{periodKey:string;start:string;end:string}) {
-  const [sort,setSort]=useState('failure_rate'); const [only,setOnly]=useState(''); const [q,setQ]=useState(''); const [method,setMethod]=useState('ALL'); const [page,setPage]=useState(1);
+  const [sort,setSort]=useState('failure_rate'); const [order,setOrder]=useState<'asc'|'desc'>('desc'); const [only,setOnly]=useState(''); const [q,setQ]=useState(''); const [method,setMethod]=useState('ALL'); const [page,setPage]=useState(1);
   const [selected,setSelected]=useState<PerformanceEndpoint|null>(null);
-  const {data,loading,error,reload}=useAdminAsync(`endpoints-${periodKey}-${sort}-${only}-${q}-${page}`,()=>adminApiService.getPerformanceEndpoints({start,end,sort,only:only||undefined,q:q||undefined,page,page_size:30}));
+  const {data,loading,error,reload}=useAdminAsync(`endpoints-${periodKey}-${sort}-${order}-${only}-${q}-${page}`,()=>adminApiService.getPerformanceEndpoints({start,end,sort,order,only:only||undefined,q:q||undefined,page,page_size:30}));
   const rows=(data?.items||[]).filter(r=>method==='ALL'||r.method===method);
+  const toggleSort=(key:string)=>{ if(sort===key) setOrder(current=>current==='asc'?'desc':'asc'); else { setSort(key); setOrder(key==='route'?'asc':'desc'); } setPage(1); };
   return <>
-    <Panel title="接口性能排行" subtitle="支持按路由名称搜索、排序和查看单接口诊断；比例指标需结合样本量阅读。" actions={<Button size="sm" variant="flat" startContent={<RefreshCw className="h-4 w-4"/>} onPress={reload}>刷新</Button>}>
+    <Panel title="接口性能排行" subtitle="点击表头即可排序，支持按路由名称搜索和查看单接口诊断；比例指标需结合样本量阅读。" actions={<Button size="sm" variant="flat" startContent={<RefreshCw className="h-4 w-4"/>} onPress={reload}>刷新</Button>}>
       <div className="admin-filter-bar">
         <Input size="sm" placeholder="搜索路由，例如 /u/login 或 /star/cs" aria-label="搜索接口" startContent={<Search className="h-4 w-4"/>} value={q} onValueChange={v=>{setQ(v);setPage(1);}} className="max-w-sm"/>
-        <Select size="sm" aria-label="快捷视角" className="w-40" selectedKeys={[only||'all']} onSelectionChange={k=>{const v=String(Array.from(k)[0]);setOnly(v==='all'?'':v);}}><SelectItem key="all">全部接口</SelectItem><SelectItem key="impact">影响最大</SelectItem><SelectItem key="slow">最慢接口</SelectItem></Select>
+        <Select size="sm" aria-label="快捷视角" className="w-40" selectedKeys={[only||'all']} onSelectionChange={k=>{const v=String(Array.from(k)[0]);setOnly(v==='all'?'':v);setPage(1);}}><SelectItem key="all">全部接口</SelectItem><SelectItem key="impact">影响最大</SelectItem><SelectItem key="slow">最慢接口</SelectItem></Select>
         <Select size="sm" aria-label="请求方法" className="w-32" selectedKeys={[method]} onSelectionChange={k=>setMethod(String(Array.from(k)[0]||'ALL'))}>{['ALL','GET','POST','PUT','DELETE','PATCH'].map(v=><SelectItem key={v}>{v==='ALL'?'全部方法':v}</SelectItem>)}</Select>
-        <Select size="sm" aria-label="排序" className="w-44" selectedKeys={[sort]} onSelectionChange={k=>setSort(String(Array.from(k)[0]||'failure_rate'))}><SelectItem key="failure_rate">技术失败率</SelectItem><SelectItem key="failure_count">失败次数</SelectItem><SelectItem key="requests">请求量</SelectItem><SelectItem key="p95_ms">P95 耗时</SelectItem><SelectItem key="avg_ms">平均耗时</SelectItem><SelectItem key="rejected_rate">业务拒绝率</SelectItem></Select>
+        <span className="text-xs text-default-400">点击表头切换升序 / 降序</span>
       </div>
       {error ? <ErrorBlock error={error} onRetry={reload}/> : loading && !data ? <LoadingBlock/> : !rows.length ? <EmptyBlock text="没有匹配的接口数据" detail="可切换更长时间范围或调整筛选条件。"/> :
-      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>接口</th><th className="num">请求</th><th className="num">技术失败</th><th className="num">失败率</th><th className="num">业务拒绝</th><th className="num">平均</th><th className="num">P95</th><th className="num">P99</th><th className="num">最大</th><th/></tr></thead><tbody>{rows.map(r=><tr key={`${r.method}-${r.route}`} className="clickable-row" onClick={()=>setSelected(r)}><td><span className="admin-method-tag">{r.method}</span><code>{r.route}</code></td><td className="num">{fmt(r.requests)}</td><td className="num">{fmt(r.failure)}</td><td className="num"><span className={(r.failure_rate||0)>.01?'text-danger':'text-success'}>{pct(r.failure_rate)}</span></td><td className="num">{pct(r.rejection_rate)}</td><td className="num">{ms(r.avg_ms)}</td><td className="num">{ms(r.p95_ms)}</td><td className="num">{ms(r.p99_ms)}</td><td className="num">{ms(r.max_ms)}</td><td><Button size="sm" variant="light" isDisabled={false} onPress={()=>setSelected(r)}>诊断</Button></td></tr>)}</tbody></table></div>}
+      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>接口</th>
+        <SortableTh label="请求" sortKey="requests" activeKey={sort} dir={order} onSort={toggleSort} align="end"/>
+        <SortableTh label="技术失败" sortKey="failure" activeKey={sort} dir={order} onSort={toggleSort} align="end"/>
+        <SortableTh label="失败率" sortKey="failure_rate" activeKey={sort} dir={order} onSort={toggleSort} align="end"/>
+        <SortableTh label="业务拒绝数" sortKey="rejected" activeKey={sort} dir={order} onSort={toggleSort} align="end"/>
+        <SortableTh label="平均" sortKey="avg_ms" activeKey={sort} dir={order} onSort={toggleSort} align="end"/>
+        <SortableTh label="P95" sortKey="p95_ms" activeKey={sort} dir={order} onSort={toggleSort} align="end"/>
+        <SortableTh label="P99" sortKey="p99_ms" activeKey={sort} dir={order} onSort={toggleSort} align="end"/>
+        <SortableTh label="最大" sortKey="max_ms" activeKey={sort} dir={order} onSort={toggleSort} align="end"/><th/></tr></thead><tbody>{rows.map(r=><tr key={`${r.method}-${r.route}`} className="clickable-row" onClick={()=>setSelected(r)}><td><span className="admin-method-tag">{r.method}</span><code>{r.route}</code></td><td className="num">{fmt(r.requests)}</td><td className="num">{fmt(r.failure)}</td><td className="num"><span className={(r.failure_rate||0)>.01?'text-danger':'text-success'}>{pct(r.failure_rate)}</span></td><td className="num">{fmt(r.rejected)}</td><td className="num">{ms(r.avg_ms)}</td><td className="num">{ms(r.p95_ms)}</td><td className="num">{ms(r.p99_ms)}</td><td className="num">{ms(r.max_ms)}</td><td className="num"><ChevronRight className="ml-auto h-4 w-4 text-default-400"/></td></tr>)}</tbody></table></div>}
       {data && <div className="admin-pager"><span>共 {fmt(data.total)} 个接口</span><Button size="sm" variant="flat" isDisabled={page<=1} onPress={()=>setPage(p=>p-1)}>上一页</Button><span>{page}</span><Button size="sm" variant="flat" isDisabled={page*30>=data.total} onPress={()=>setPage(p=>p+1)}>下一页</Button></div>}
     </Panel>
     {selected && <EndpointDrawer endpoint={selected} start={start} end={end} onClose={()=>setSelected(null)}/>}
@@ -145,11 +154,13 @@ function EndpointDrawer({endpoint,start,end,onClose}:{endpoint:PerformanceEndpoi
 }
 function LoginPanel({periodKey,start,end}:{periodKey:string;start:string;end:string}) {
   const {data,loading,error,reload}=useAdminAsync(`login-${periodKey}`,()=>adminApiService.getPerformanceLogin({start,end}));
+  const {key:sortKey,dir,toggleSort}=useTableSort('requests','desc');
   if(error)return <ErrorBlock error={error} onRetry={reload}/>;if(loading&&!data)return <LoadingBlock/>;if(!data)return null;
+  const rows=sortRows(data.items,sortKey,dir);
   return <div className="space-y-5">
     <div className="admin-metric-grid">{(data.items.length?data.items:[{provider:'all',...data.total}]).map(p=><MetricCard key={p.provider} label={p.provider==='all'?'全部登录':loginLabel(p.provider)} value={pct(p.success_rate)} tone={(p.success_rate||1)>=.9?'good':'warning'} detail={`尝试 ${fmt(p.requests)} · 业务拒绝 ${fmt(p.rejected)} · 技术失败 ${fmt(p.failure)}`} icon={<Check className="h-4 w-4"/>}/>)}</div>
     <Panel title="登录结果明细" subtitle="登录成功只统计最终完成的请求；扫码状态轮询不单独计作一次登录。">
-      {data.items.length===0?<EmptyBlock text="窗口内暂无登录统计" detail="请确认登录路由正在被访问，或切换到更长的时间范围。"/>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>登录方式</th><th className="num">请求</th><th className="num">成功率</th><th className="num">拒绝</th><th className="num">技术失败</th><th className="num">平均耗时</th><th className="num">P95</th><th>失败分类</th></tr></thead><tbody>{data.items.map(p=><tr key={p.provider}><td>{loginLabel(p.provider)}</td><td className="num">{fmt(p.requests)}</td><td className="num">{pct(p.success_rate)}</td><td className="num">{fmt(p.rejected)}</td><td className="num">{fmt(p.failure)}</td><td className="num">{ms(p.avg_ms)}</td><td className="num">{ms(p.p95_ms)}</td><td>{formatExtra(p.extra)||'—'}</td></tr>)}</tbody></table></div>}
+      {data.items.length===0?<EmptyBlock text="窗口内暂无登录统计" detail="请确认登录路由正在被访问，或切换到更长的时间范围。"/>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><SortableTh label="登录方式" sortKey="provider" activeKey={sortKey} dir={dir} onSort={toggleSort}/><SortableTh label="请求" sortKey="requests" activeKey={sortKey} dir={dir} onSort={toggleSort} align="end"/><SortableTh label="成功率" sortKey="success_rate" activeKey={sortKey} dir={dir} onSort={toggleSort} align="end"/><SortableTh label="拒绝" sortKey="rejected" activeKey={sortKey} dir={dir} onSort={toggleSort} align="end"/><SortableTh label="技术失败" sortKey="failure" activeKey={sortKey} dir={dir} onSort={toggleSort} align="end"/><SortableTh label="平均耗时" sortKey="avg_ms" activeKey={sortKey} dir={dir} onSort={toggleSort} align="end"/><SortableTh label="P95" sortKey="p95_ms" activeKey={sortKey} dir={dir} onSort={toggleSort} align="end"/><th>失败分类</th></tr></thead><tbody>{rows.map(p=><tr key={p.provider}><td>{loginLabel(p.provider)}</td><td className="num">{fmt(p.requests)}</td><td className="num">{pct(p.success_rate)}</td><td className="num">{fmt(p.rejected)}</td><td className="num">{fmt(p.failure)}</td><td className="num">{ms(p.avg_ms)}</td><td className="num">{ms(p.p95_ms)}</td><td>{formatExtra(p.extra)||'—'}</td></tr>)}</tbody></table></div>}
       <p className="admin-footnote">密码错误等用户输入问题属于业务拒绝，不会把系统健康状态误判为技术故障；异常增加可在原因分布中定位。</p>
     </Panel>
   </div>;
@@ -201,7 +212,7 @@ function ResourcesPanel({periodKey,start,end}:{periodKey:string;start:string;end
   if(error)return <ErrorBlock error={error} onRetry={reload}/>;if(loading&&!data)return <LoadingBlock/>;if(!data)return null;
   const metrics=Object.entries(data.metrics).filter(([key])=>key!=='dependencies');
   const deps=(data.metrics.dependencies as unknown as Array<Record<string,any>> | undefined)||[];
-  const value=(key:string,m:{value:number;unit:string})=>{ const meta=RESOURCE_META[key]; const unit=m.unit||meta?.unit; if(unit==='bytes')return bytes(m.value); if(unit==='percent'||unit==='percent100')return `${Number(m.value).toFixed(2)}%`; if(unit==='us')return ms(m.value/1000); if(key==='app.load1_x100')return (m.value).toFixed(2); return fmt(m.value,2); };
+  const value=(key:string,m:{value:number;unit:string})=>{ const meta=RESOURCE_META[key]; const unit=meta?.unit || m.unit; if(unit==='bytes'||key.endsWith('_bytes'))return bytes(m.value); if(unit==='percent'||unit==='percent100')return `${Number(m.value).toFixed(2)}%`; if(unit==='us')return ms(m.value/1000); if(key==='app.load1_x100')return (m.value).toFixed(2); return fmt(m.value,2); };
   return <div className="space-y-5">
     <Panel title="应用与当前容器" subtitle="仅使用当前应用可见的进程、cgroup、连接池和 Redis 信息，不部署宿主机采集服务。">
       {metrics.length===0?<EmptyBlock text="尚未收集到资源样本" detail="资源采样每 15 秒执行一次，首次落库后可能稍晚可见。"/>:<div className="admin-metric-grid"><MetricCard label="应用进程 CPU" value={value('app.cpu_percent_x100',data.metrics['app.cpu_percent_x100']||{value:NaN,unit:''})} detail={data.metrics['app.cpu_percent_x100']?dateTime(data.metrics['app.cpu_percent_x100'].at):'暂不可用'}/><MetricCard label="应用内存" value={value('app.memory_bytes',data.metrics['app.memory_bytes']||{value:NaN,unit:''})} detail={data.metrics['app.memory_bytes']?dateTime(data.metrics['app.memory_bytes'].at):'读取不可用'}/><MetricCard label="容器内存使用" value={value('container.memory_bytes',data.metrics['container.memory_bytes']||{value:NaN,unit:''})} detail={data.metrics['container.memory_limit_bytes']?`上限 ${bytes(data.metrics['container.memory_limit_bytes'].value)}`:'未暴露上限'}/><MetricCard label="Redis 内存" value={value('redis.memory_bytes',data.metrics['redis.memory_bytes']||{value:NaN,unit:''})} detail="来自现有 Redis connection info"/><MetricCard label="MySQL 连接池" value={data.metrics['mysql.pool.used']?fmt(data.metrics['mysql.pool.used'].value):'—'} detail={data.metrics['mysql.pool.size']?`池上限 ${fmt(data.metrics['mysql.pool.size'].value)} · 溢出 ${fmt(data.metrics['mysql.pool.overflow']?.value||0)}`:''}/></div>}
@@ -215,9 +226,11 @@ function ResourcesPanel({periodKey,start,end}:{periodKey:string;start:string;end
 }
 function JobsPanel({periodKey,start,end}:{periodKey:string;start:string;end:string}) {
   const {data,loading,error,reload}=useAdminAsync(`jobs-${periodKey}`,()=>adminApiService.getPerformanceJobs({start,end}));
+  const {key:sortKey,dir,toggleSort}=useTableSort('failure','desc');
   if(error)return <ErrorBlock error={error} onRetry={reload}/>;if(loading&&!data)return <LoadingBlock/>;if(!data)return null;
-  return <Panel title="定时任务健康" subtitle="每项任务的实际执行次数、失败、错过及并发跳过">
-    {data.items.length===0?<EmptyBlock text="暂无任务执行样本"/>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>任务标识</th><th className="num">执行</th><th className="num">成功</th><th className="num">失败</th><th className="num">错过/跳过</th><th className="num">平均耗时</th><th className="num">P95</th><th>最近更新</th></tr></thead><tbody>{data.items.map(j=><tr key={j.job_id}><td><code>{j.job_id}</code></td><td className="num">{fmt(j.count)}</td><td className="num">{fmt(j.success)}</td><td className="num"><span className={j.failure?'text-danger':''}>{fmt(j.failure)}</span></td><td className="num">{fmt(j.skipped)}</td><td className="num">{ms(j.avg_ms)}</td><td className="num">{ms(j.p95_ms)}</td><td>{dateTime(j.last_at)}</td></tr>)}</tbody></table></div>}
+  const rows=sortRows(data.items,sortKey,dir);
+  return <Panel title="定时任务健康" subtitle="每项任务的实际执行次数、失败、错过及并发跳过；点击表头排序">
+    {data.items.length===0?<EmptyBlock text="暂无任务执行样本"/>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><SortableTh label="任务标识" sortKey="job_id" activeKey={sortKey} dir={dir} onSort={toggleSort}/><SortableTh label="执行" sortKey="count" activeKey={sortKey} dir={dir} onSort={toggleSort} align="end"/><SortableTh label="成功" sortKey="success" activeKey={sortKey} dir={dir} onSort={toggleSort} align="end"/><SortableTh label="失败" sortKey="failure" activeKey={sortKey} dir={dir} onSort={toggleSort} align="end"/><SortableTh label="错过/跳过" sortKey="skipped" activeKey={sortKey} dir={dir} onSort={toggleSort} align="end"/><SortableTh label="平均耗时" sortKey="avg_ms" activeKey={sortKey} dir={dir} onSort={toggleSort} align="end"/><SortableTh label="P95" sortKey="p95_ms" activeKey={sortKey} dir={dir} onSort={toggleSort} align="end"/><th>最近更新</th></tr></thead><tbody>{rows.map(j=><tr key={j.job_id}><td><code>{j.job_id}</code></td><td className="num">{fmt(j.count)}</td><td className="num">{fmt(j.success)}</td><td className="num"><span className={j.failure?'text-danger':''}>{fmt(j.failure)}</span></td><td className="num">{fmt(j.skipped)}</td><td className="num">{ms(j.avg_ms)}</td><td className="num">{ms(j.p95_ms)}</td><td>{dateTime(j.last_at)}</td></tr>)}</tbody></table></div>}
     <p className="admin-footnote">任务指标每 5 秒随批量汇总落库；错过执行说明调度延迟或任务阻塞，请结合运行日志与应用资源排查。</p>
   </Panel>;
 }

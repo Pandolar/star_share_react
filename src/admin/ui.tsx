@@ -1,6 +1,7 @@
-import React from 'react';
-import { Button, Spinner } from '@heroui/react';
-import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react';
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Button, Spinner, Tab, Tabs } from '@heroui/react';
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, ChevronsUpDown, RefreshCw } from 'lucide-react';
 
 export const fmt = (value: number | null | undefined, digits=0) => value == null || Number.isNaN(value) ? '—' : new Intl.NumberFormat('zh-CN',{maximumFractionDigits:digits,minimumFractionDigits:0}).format(value);
 export const pct = (value: number | null | undefined, digits=2) => value == null ? '—' : `${(value*100).toFixed(digits)}%`;
@@ -55,10 +56,91 @@ export const Sparkline: React.FC<{points:{value:number|null; label?:string}[]; h
 };
 
 export const SegmentedTabs: React.FC<{items:{key:string;label:string;count?:number}[]; value:string; onChange:(key:string)=>void; ariaLabel?:string}> = ({items,value,onChange,ariaLabel}) => (
-  <div className="admin-segmented" role="tablist" aria-label={ariaLabel}>
-    {items.map(item=><button key={item.key} type="button" role="tab" aria-selected={value===item.key} className={value===item.key ? 'is-active' : ''} onClick={()=>onChange(item.key)}>{item.label}{item.count != null && <span className="admin-seg-count">{item.count}</span>}</button>)}
-  </div>
+  <Tabs
+    aria-label={ariaLabel || '切换页签'}
+    selectedKey={value}
+    onSelectionChange={(key) => onChange(String(key))}
+    variant="solid"
+    color="primary"
+    size="sm"
+    classNames={{
+      base: 'w-full',
+      tabList: 'w-fit max-w-full flex-nowrap overflow-x-auto bg-default-100/80 p-1',
+      tab: 'h-8 px-3 text-default-600 data-[selected=true]:text-primary-foreground',
+      tabContent: 'text-[13px] font-medium',
+      cursor: 'bg-primary shadow-sm',
+      panel: 'hidden',
+    }}
+  >
+    {items.map(item => (
+      <Tab
+        key={item.key}
+        title={<span className="inline-flex items-center gap-1.5 whitespace-nowrap">{item.label}{item.count != null && <span className="rounded-full bg-default-200/80 px-1.5 text-[10px] leading-4 text-default-600">{item.count}</span>}</span>}
+      />
+    ))}
+  </Tabs>
 );
+
+export const AdminCenterTabs: React.FC<{items:{key:string;label:string;path:string}[]; value:string}> = ({items,value}) => {
+  const navigate = useNavigate();
+  return (
+    <Tabs
+      aria-label="数据中心切换"
+      selectedKey={value}
+      onSelectionChange={(key) => { const item = items.find(i => i.key === String(key)); if (item) navigate(item.path); }}
+      variant="solid"
+      color="primary"
+      size="sm"
+      classNames={{ base: 'w-fit', tabList: 'bg-default-100/80 p-1', tab: 'h-8 px-4 text-default-600 data-[selected=true]:text-primary-foreground', cursor: 'bg-primary shadow-sm', panel: 'hidden' }}
+    >
+      {items.map(item => <Tab key={item.key} title={<span className="whitespace-nowrap font-medium">{item.label}</span>} />)}
+    </Tabs>
+  );
+};
+
+export type SortDirection = 'asc' | 'desc';
+export const useTableSort = (initialKey: string, initialDir: SortDirection = 'desc') => {
+  const [state, setState] = useState<{ key: string; dir: SortDirection }>({ key: initialKey, dir: initialDir });
+  const toggleSort = (key: string) => setState(current => current.key === key
+    ? { key, dir: current.dir === 'asc' ? 'desc' : 'asc' }
+    : { key, dir: ['route', 'model', 'name', 'provider', 'job_id', 'stage', 'date', 'phase'].includes(key) ? 'asc' : 'desc' });
+  return { ...state, toggleSort };
+};
+
+export const sortRows = <T,>(rows: T[], key: string | null, dir: SortDirection, value?: (row: T) => string | number | null | undefined): T[] => {
+  if (!key) return rows;
+  const get = value || ((row: T) => (row as Record<string, unknown>)[key] as string | number | null | undefined);
+  return [...rows].sort((a, b) => {
+    const left = get(a); const right = get(b);
+    if (left == null && right == null) return 0;
+    if (left == null) return 1;
+    if (right == null) return -1;
+    const result = typeof left === 'number' && typeof right === 'number'
+      ? left - right
+      : String(left).localeCompare(String(right), 'zh-CN', { numeric: true, sensitivity: 'base' });
+    return dir === 'asc' ? result : -result;
+  });
+};
+
+export const SortableTh: React.FC<{
+  label: React.ReactNode;
+  sortKey: string;
+  activeKey: string | null;
+  dir: SortDirection;
+  onSort: (key: string) => void;
+  className?: string;
+  align?: 'start' | 'end';
+}> = ({ label, sortKey, activeKey, dir, onSort, className = '', align = 'start' }) => {
+  const active = activeKey === sortKey;
+  const Icon = !active ? ChevronsUpDown : dir === 'asc' ? ChevronUp : ChevronDown;
+  return (
+    <th className={`${align === 'end' ? 'num ' : ''}${className}`} aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" className={`admin-sort-btn ${active ? 'is-active' : ''}`} onClick={() => onSort(sortKey)}>
+        <span>{label}</span><Icon className="h-3.5 w-3.5" aria-hidden="true"/>
+      </button>
+    </th>
+  );
+};
 
 export const BarDistribution: React.FC<{items:{label:string;value:number;color?:string}[]}> = ({items}) => {
   const total = items.reduce((s,i)=>s+i.value,0);

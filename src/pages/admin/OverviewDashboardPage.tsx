@@ -6,7 +6,6 @@ import {
   CardBody,
   CardHeader,
   Chip,
-  Input,
   Progress,
   Select,
   SelectItem,
@@ -37,6 +36,7 @@ import {
   Users,
 } from 'lucide-react';
 import dayjs from 'dayjs';
+import { AdminDatePicker } from '../../admin/date';
 import adminApiService from '../../services/adminApi';
 import {
   DashboardData,
@@ -359,8 +359,8 @@ const OverviewDashboardPage: React.FC<{ embedded?: boolean }> = ({ embedded = fa
             <Button size="sm" variant="flat" onPress={() => setPreset(90)}>近90天</Button>
           </div>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(10rem,1fr)_minmax(10rem,1fr)_11rem_12rem_minmax(16rem,1.5fr)_auto]">
-            <Input type="date" label="开始日期" labelPlacement="outside" value={filters.start_date || ''} onValueChange={(value) => setFilters((current) => ({ ...current, start_date: value }))} />
-            <Input type="date" label="结束日期" labelPlacement="outside" value={filters.end_date || ''} onValueChange={(value) => setFilters((current) => ({ ...current, end_date: value }))} />
+            <AdminDatePicker aria-label="开始日期" label="开始日期" labelPlacement="outside" value={filters.start_date || ''} onValueChange={(value) => setFilters((current) => ({ ...current, start_date: value }))} />
+            <AdminDatePicker aria-label="结束日期" label="结束日期" labelPlacement="outside" value={filters.end_date || ''} onValueChange={(value) => setFilters((current) => ({ ...current, end_date: value }))} />
             <Select label="时间粒度" labelPlacement="outside" selectedKeys={[filters.granularity || 'auto']} onSelectionChange={(keys) => setFilters((current) => ({ ...current, granularity: String(Array.from(keys)[0] || 'auto') as DashboardQueryParams['granularity'] }))}>
               <SelectItem key="auto">自动</SelectItem>
               <SelectItem key="hour">按小时</SelectItem>

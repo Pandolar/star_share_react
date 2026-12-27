@@ -42,6 +42,7 @@ import { LongTextPreview, PackageSummary, UserSummary } from '../../components/a
 import ExactSearchPopover from '../../components/admin/ExactSearchPopover';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import { AdminPageTitle } from '../../admin/ui';
+import { AdminDateTimePicker } from '../../admin/date';
 
 const WAY_LABELS: Record<string, string> = {
     purchase: '购买',
@@ -619,9 +620,9 @@ const UserPackagesManagePage: React.FC = () => {
                                 <SelectItem key="frozen">冻结</SelectItem>
                                 <SelectItem key="expired">过期</SelectItem>
                             </Select>
-                            <Input
+                            <AdminDateTimePicker
+                                aria-label="激活时间"
                                 label="激活时间（决定到期时间）"
-                                type="datetime-local"
                                 labelPlacement="outside"
                                 value={editCreatedAt}
                                 onValueChange={setEditCreatedAt}

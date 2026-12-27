@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Card, CardBody, Chip, Input, NumberInput, Select, SelectItem, Switch, Tab, Tabs, Textarea } from '@heroui/react';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
+import { AdminDateTimePicker } from '../../admin/date';
 import csCommandApi from '../../services/csCommandApi';
 import type { Batch, CommandSettings, Directive, DirectivePlan, ScopeKind, Task, TaskScope } from '../../types/csCommand';
 
@@ -323,9 +324,9 @@ export const CsCommandPanel: React.FC<{ selectedConversationIds: number[] }> = (
               <Textarea label="用户可以看到的标准答复" minRows={3} value={plan?.reply || ''} maxLength={8000} isDisabled={busy || directive.status !== 'draft'} onValueChange={(reply) => changePlan({ reply })} description="只填写已经核实的事实。预计时间不能写成保证。" />
               {(plan?.action === 'create_incident' || (plan?.action === 'update_task' && tasks.find((task) => task.id === plan.task_id)?.kind === 'incident')) && <>
                 <div className="grid gap-3 md:grid-cols-3">
-                  <Input type="datetime-local" label="预计恢复（北京时间）" value={inputTime(plan?.estimated_recovery_at)} isDisabled={busy || directive.status !== 'draft'} onValueChange={(value) => changePlan({ estimated_recovery_at: transportTime(value) })} />
-                  <Input type="datetime-local" label="下次核实（可留空）" value={inputTime(plan?.review_at)} isDisabled={busy || directive.status !== 'draft'} onValueChange={(value) => changePlan({ review_at: transportTime(value) })} description="留空自动 30 分钟后核实" />
-                  <Input type="datetime-local" label="旧话术到期（可留空）" value={inputTime(plan?.expires_at)} isDisabled={busy || directive.status !== 'draft'} onValueChange={(value) => changePlan({ expires_at: transportTime(value) })} description="留空自动 2 小时后到期；到期只停止话术，不会宣称已恢复" />
+                  <AdminDateTimePicker aria-label="预计恢复（北京时间）" label="预计恢复（北京时间）" value={inputTime(plan?.estimated_recovery_at)} isDisabled={busy || directive.status !== 'draft'} onValueChange={(value) => changePlan({ estimated_recovery_at: transportTime(value) })} />
+                  <AdminDateTimePicker aria-label="下次核实（可留空）" label="下次核实（可留空）" value={inputTime(plan?.review_at)} isDisabled={busy || directive.status !== 'draft'} onValueChange={(value) => changePlan({ review_at: transportTime(value) })} description="留空自动 30 分钟后核实" />
+                  <AdminDateTimePicker aria-label="旧话术到期（可留空）" label="旧话术到期（可留空）" value={inputTime(plan?.expires_at)} isDisabled={busy || directive.status !== 'draft'} onValueChange={(value) => changePlan({ expires_at: transportTime(value) })} description="留空自动 2 小时后到期；到期只停止话术，不会宣称已恢复" />
                 </div>
                 <Textarea label="到点仍未确认恢复时怎么说" value={plan?.fallback_reply || ''} maxLength={2000} isDisabled={busy || directive.status !== 'draft'} onValueChange={(fallback_reply) => changePlan({ fallback_reply })} description="留空则转人工。到期不会自动宣称恢复，也不会继续引用过时的预计时间。" />
               </>}

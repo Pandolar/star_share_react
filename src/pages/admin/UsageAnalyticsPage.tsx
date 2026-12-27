@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import OverviewDashboardPage from './OverviewDashboardPage';
 import { Button, Input, Select, SelectItem } from '@heroui/react';
 import { Activity, ChevronRight, MessageCircle, RefreshCw, Search, Users, WalletCards, X } from 'lucide-react';
@@ -8,7 +8,8 @@ import adminApiService from '../../services/adminApi';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import { useAdminAsync } from '../../admin/useAdminAsync';
 import type { UsageOverviewData, UsageUserRow } from '../../types/usage';
-import { AdminPageTitle, BarDistribution, EmptyBlock, ErrorBlock, LoadingBlock, MetricCard, Panel, SegmentedTabs, Sparkline, dateTime, fmt, ms, pct } from '../../admin/ui';
+import { AdminCenterTabs, AdminPageTitle, BarDistribution, EmptyBlock, ErrorBlock, LoadingBlock, MetricCard, Panel, SegmentedTabs, SortableTh, Sparkline, dateTime, fmt, ms, pct, sortRows, useTableSort } from '../../admin/ui';
+import { AdminDatePicker } from '../../admin/date';
 
 const TABS = [{key:'business',label:'经营概览'},{key:'overview',label:'对话使用'},{key:'models',label:'模型分析'},{key:'users',label:'用户明细'},{key:'activity',label:'活跃与留存'},{key:'subscriptions',label:'套餐使用覆盖'}];
 
@@ -30,13 +31,13 @@ export default function UsageAnalyticsPage() {
   const apply=()=>{const s=dayjs(startDate),e=dayjs(endDate);if(!s.isValid()||!e.isValid()){setMessage('请选择有效的日期');return;}if(s.isAfter(e)){setMessage('开始日期不能晚于结束日期');return;}if(e.diff(s,'day')+1>365){setMessage('统计区间最多365天');return;}setApplied({startDate,endDate});setMessage('');};
   const preset=(days:number)=>{const s=dayjs().subtract(days-1,'day').format('YYYY-MM-DD');const e=dayjs().format('YYYY-MM-DD');setStartDate(s);setEndDate(e);setApplied({startDate:s,endDate:e});};
   return <div className="admin-page space-y-5">
-    <div className="admin-center-switch"><Link to="/star-admin/overview/performance">性能数据中心</Link><Link className="is-active" to="/star-admin/overview/operations">运营数据中心</Link></div>
+    <AdminCenterTabs value="operations" items={[{key:'performance',label:'性能数据中心',path:'/star-admin/overview/performance'},{key:'operations',label:'运营数据中心',path:'/star-admin/overview/operations'}]} />
     <AdminPageTitle title="运营数据中心" description="经营表现、用户活跃与每日模型使用统计；只记录聚合计数，不采集任何聊天正文。" actions={<>
       {tab!=='business'&&<><Button size="sm" variant="flat" onPress={()=>preset(7)}>近7天</Button><Button size="sm" variant="flat" onPress={()=>preset(30)}>近30天</Button><Button size="sm" variant="flat" onPress={()=>preset(90)}>近90天</Button><Button size="sm" variant="flat" startContent={<RefreshCw className="h-4 w-4"/>} onPress={()=>setTick(v=>v+1)}>刷新</Button>{canExportUsage&&<Button size="sm" variant="flat" isLoading={exporting} onPress={()=>void exportUsage()}>导出用量 CSV</Button>}</>}
     </>}/>
     {tab!=='business'&&<div className="admin-filter-bar admin-usage-datebar">
-      <label className="admin-input-field"><span>开始日期</span><Input size="sm" type="date" value={startDate} onValueChange={setStartDate}/></label>
-      <label className="admin-input-field"><span>结束日期</span><Input size="sm" type="date" value={endDate} onValueChange={setEndDate}/></label>
+      <AdminDatePicker aria-label="开始日期" label="开始日期" labelPlacement="outside" value={startDate} onValueChange={setStartDate}/>
+      <AdminDatePicker aria-label="结束日期" label="结束日期" labelPlacement="outside" value={endDate} onValueChange={setEndDate}/>
       <Button size="sm" color="primary" onPress={apply}>应用日期</Button>
       {message&&<span className="admin-inline-error" role="alert">{message}</span>}
       <span className="admin-date-hint">数据按上海自然日聚合；今日为截至最近落库周期的统计。</span>
@@ -84,20 +85,23 @@ function UsageOverviewPanel({params}:{params:{start_date:string;end_date:string}
 }
 function UsageModelsPanel({params}:{params:{start_date:string;end_date:string}}) {
   const {data,loading,error,reload}=useAdminAsync(`models-${params.start_date}-${params.end_date}`,()=>adminApiService.getUsageModels(params));
+  const { key: sortKey, dir, toggleSort } = useTableSort('questions', 'desc');
   if(error)return <ErrorBlock error={error} onRetry={reload}/>;if(loading&&!data)return <LoadingBlock/>;if(!data)return null;
+  const rows = sortRows(data.items, sortKey, dir);
   return <div className="space-y-5">
-    <Panel title="模型使用分布" subtitle="使用次数、用户规模与额度消耗分开查看">
-      {data.items.length===0?<EmptyBlock text="本期暂无模型使用数据"/>:<><BarDistribution items={data.items.slice(0,8).map(m=>({label:m.model,value:m.questions}))}/><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>模型</th><th className="num">有效提问</th><th className="num">提问占比</th><th className="num">使用人数</th><th className="num">额度消耗</th><th className="num">限速/拒绝</th><th className="num">可信配对样本</th><th className="num">平均区间</th></tr></thead><tbody>{data.items.map(m=><tr key={m.model}><td><code>{m.model}</code></td><td className="num">{fmt(m.questions)}</td><td className="num">{pct(m.question_share,1)}</td><td className="num">{fmt(m.users)}</td><td className="num">{fmt(m.quota_cost)}</td><td className="num">{fmt(m.rejected)}</td><td className="num">{fmt(m.paired_samples)}</td><td className="num">{ms(m.avg_dialogue_ms)}</td></tr>)}</tbody></table></div></>}
+    <Panel title="模型使用分布" subtitle="点击表头排序；使用次数、用户规模与额度消耗分开查看">
+      {data.items.length===0?<EmptyBlock text="本期暂无模型使用数据"/>:<><BarDistribution items={data.items.slice(0,8).map(m=>({label:m.model,value:m.questions}))}/><div className="admin-table-wrap"><table className="admin-table"><thead><tr><SortableTh label="模型" sortKey="model" activeKey={sortKey} dir={dir} onSort={toggleSort}/><SortableTh label="有效提问" sortKey="questions" activeKey={sortKey} dir={dir} onSort={toggleSort} align="end"/><SortableTh label="提问占比" sortKey="question_share" activeKey={sortKey} dir={dir} onSort={toggleSort} align="end"/><SortableTh label="使用人数" sortKey="users" activeKey={sortKey} dir={dir} onSort={toggleSort} align="end"/><SortableTh label="额度消耗" sortKey="quota_cost" activeKey={sortKey} dir={dir} onSort={toggleSort} align="end"/><SortableTh label="限速/拒绝" sortKey="rejected" activeKey={sortKey} dir={dir} onSort={toggleSort} align="end"/><SortableTh label="可信配对样本" sortKey="paired_samples" activeKey={sortKey} dir={dir} onSort={toggleSort} align="end"/><SortableTh label="平均区间" sortKey="avg_dialogue_ms" activeKey={sortKey} dir={dir} onSort={toggleSort} align="end"/></tr></thead><tbody>{rows.map(m=><tr key={m.model}><td><code>{m.model}</code></td><td className="num">{fmt(m.questions)}</td><td className="num">{pct(m.question_share,1)}</td><td className="num">{fmt(m.users)}</td><td className="num">{fmt(m.quota_cost)}</td><td className="num">{fmt(m.rejected)}</td><td className="num">{fmt(m.paired_samples)}</td><td className="num">{ms(m.avg_dialogue_ms)}</td></tr>)}</tbody></table></div></>}
     </Panel>
   </div>;
 }
 function UsageUsersPanel({params}:{params:{start_date:string;end_date:string}}) {
-  const [q,setQ]=useState(''); const [search,setSearch]=useState(''); const [page,setPage]=useState(1); const [sort,setSort]=useState('questions'); const [selected,setSelected]=useState<UsageUserRow|null>(null);
-  const {data,loading,error,reload}=useAdminAsync<{total:number;page:number;items:UsageUserRow[];period:{start:string;end:string}}>(`users-${params.start_date}-${params.end_date}-${search}-${page}-${sort}`,()=>adminApiService.getUsageUsers({...params,q:search||undefined,page,page_size:30,sort}));
+  const [q,setQ]=useState(''); const [search,setSearch]=useState(''); const [page,setPage]=useState(1); const [sort,setSort]=useState('questions'); const [order,setOrder]=useState<'asc'|'desc'>('desc'); const [selected,setSelected]=useState<UsageUserRow|null>(null);
+  const {data,loading,error,reload}=useAdminAsync<{total:number;page:number;items:UsageUserRow[];period:{start:string;end:string}}>(`users-${params.start_date}-${params.end_date}-${search}-${page}-${sort}-${order}`,()=>adminApiService.getUsageUsers({...params,q:search||undefined,page,page_size:30,sort,order}));
+  const toggleUserSort=(key:string)=>{ if(sort===key) setOrder(current=>current==='asc'?'desc':'asc'); else { setSort(key); setOrder('desc'); } setPage(1); };
   return <>
     <Panel title="用户对话使用明细" subtitle="不显示聊天内容；支持按用户名、邮箱或用户编号查找" actions={<Button size="sm" variant="flat" onPress={reload}>刷新</Button>}>
       <div className="admin-filter-bar"><Input size="sm" aria-label="搜索用户" placeholder="用户名、邮箱或用户ID" startContent={<Search className="h-4 w-4"/>} value={q} onValueChange={v=>setQ(v)} onKeyDown={e=>{if(e.key==='Enter'){setPage(1);setSearch(q.trim());}}} className="max-w-sm"/><Button size="sm" variant="flat" onPress={()=>{setPage(1);setSearch(q.trim());}}>搜索</Button><Select size="sm" aria-label="排序" className="w-40" selectedKeys={[sort]} onSelectionChange={k=>{setSort(String(Array.from(k)[0]||'questions'));setPage(1);}}><SelectItem key="questions">按有效提问</SelectItem><SelectItem key="quota_cost">按消耗点数</SelectItem><SelectItem key="requests">按请求次数</SelectItem><SelectItem key="active_days">按活跃天数</SelectItem><SelectItem key="last_ts">按最近使用</SelectItem></Select></div>
-      {error?<ErrorBlock error={error} onRetry={reload}/>:loading&&!data?<LoadingBlock/>:!data?.items.length?<EmptyBlock text="没有匹配的用户用量" detail="只会列出所选区间内有请求聚合记录的用户。"/>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>用户</th><th className="num">有效提问</th><th className="num">额度消耗</th><th className="num">请求 / 拒绝</th><th className="num">活跃天数</th><th>最近有效使用</th><th>使用模型</th><th/></tr></thead><tbody>{data.items.map(u=><tr key={u.user_id} className="clickable-row" onClick={()=>setSelected(u)}><td><strong>{u.username||'已注销或未知用户'}</strong><small className="admin-subline">#{u.user_id}{u.email?` · ${u.email}`:''}</small></td><td className="num">{fmt(u.questions)}</td><td className="num">{fmt(u.quota_cost)}</td><td className="num">{fmt(u.requests)} / {fmt(u.rejected)}</td><td className="num">{fmt(u.active_days)}</td><td>{dateTime(u.last_used_at)}</td><td>{(u.models||[]).slice(0,3).map(m=>`${m.model} ${m.questions}`).join(' · ')||'—'}</td><td><Button size="sm" variant="light" onPress={()=>setSelected(u)}>详情<ChevronRight className="h-3 w-3"/></Button></td></tr>)}</tbody></table></div>}
+      {error?<ErrorBlock error={error} onRetry={reload}/>:loading&&!data?<LoadingBlock/>:!data?.items.length?<EmptyBlock text="没有匹配的用户用量" detail="只会列出所选区间内有请求聚合记录的用户。"/>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><SortableTh label="用户" sortKey="user_id" activeKey={sort} dir={order} onSort={toggleUserSort}/><SortableTh label="有效提问" sortKey="questions" activeKey={sort} dir={order} onSort={toggleUserSort} align="end"/><SortableTh label="额度消耗" sortKey="quota_cost" activeKey={sort} dir={order} onSort={toggleUserSort} align="end"/><SortableTh label="请求 / 拒绝" sortKey="requests" activeKey={sort} dir={order} onSort={toggleUserSort} align="end"/><SortableTh label="活跃天数" sortKey="active_days" activeKey={sort} dir={order} onSort={toggleUserSort} align="end"/><SortableTh label="最近有效使用" sortKey="last_ts" activeKey={sort} dir={order} onSort={toggleUserSort}/><th>使用模型</th><th/></tr></thead><tbody>{data.items.map(u=><tr key={u.user_id} className="clickable-row" onClick={()=>setSelected(u)}><td><strong>{u.username||'已注销或未知用户'}</strong><small className="admin-subline">#{u.user_id}{u.email?` · ${u.email}`:''}</small></td><td className="num">{fmt(u.questions)}</td><td className="num">{fmt(u.quota_cost)}</td><td className="num">{fmt(u.requests)} / {fmt(u.rejected)}</td><td className="num">{fmt(u.active_days)}</td><td>{dateTime(u.last_used_at)}</td><td>{(u.models||[]).slice(0,3).map(m=>`${m.model} ${m.questions}`).join(' · ')||'—'}</td><td><Button size="sm" variant="light" onPress={()=>setSelected(u)}>详情<ChevronRight className="h-3 w-3"/></Button></td></tr>)}</tbody></table></div>}
       {data&&<div className="admin-pager"><span>共 {fmt(data.total)} 位用户 · {data.period.start} 至 {data.period.end}</span><Button size="sm" variant="flat" isDisabled={page<=1} onPress={()=>setPage(p=>p-1)}>上一页</Button><span>{page}</span><Button size="sm" variant="flat" isDisabled={page*30>=data.total} onPress={()=>setPage(p=>p+1)}>下一页</Button></div>}
     </Panel>
     {selected&&<UsageUserDrawer user={selected} params={params} onClose={()=>setSelected(null)}/>}

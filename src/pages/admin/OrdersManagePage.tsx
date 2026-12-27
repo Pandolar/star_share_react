@@ -418,16 +418,18 @@ const OrdersManagePage: React.FC = () => {
                     </div>
                 </CardHeader>
                 <CardBody>
-                    <div className="admin-filter-bar flex flex-col sm:flex-row gap-4">
+                    <div className="admin-filter-grid">
                         <Input
+                            size="sm"
+                            className="admin-filter-search"
                             placeholder="搜索订单号、交易号、用户、邮箱或套餐..."
                             value={searchInput}
                             onValueChange={setSearchInput}
                             startContent={<Search className="w-4 h-4 text-default-400" />}
-                            className="flex-1"
                             onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
                         />
                         <Select
+                            size="sm"
                             placeholder="选择状态"
                             selectedKeys={[statusFilter]}
                             onSelectionChange={(keys) => {
@@ -443,6 +445,7 @@ const OrdersManagePage: React.FC = () => {
                             ))}
                         </Select>
                         <Select
+                            size="sm"
                             aria-label="资金状态"
                             placeholder="资金状态"
                             selectedKeys={[paymentStateFilter]}
@@ -452,11 +455,11 @@ const OrdersManagePage: React.FC = () => {
                             {paymentStateOptions.map((option) => <SelectItem key={option.key}>{option.label}</SelectItem>)}
                         </Select>
                         <Input
+                            size="sm"
                             aria-label="来源域名"
                             placeholder="筛选完整来源域名"
                             value={sourceDomainFilter}
                             onValueChange={(value) => { setSourceDomainFilter(value); setCurrentPage(1); }}
-                            className="w-full sm:w-56"
                         />
                         <ExactSearchPopover
                             fields={[
@@ -472,8 +475,9 @@ const OrdersManagePage: React.FC = () => {
                             onApply={() => { setExactFilters({ ...exactDraft }); setCurrentPage(1); }}
                             onClear={() => { setExactDraft({}); setExactFilters({}); setCurrentPage(1); }}
                         />
-                        <div className="flex gap-2">
+                        <div className="admin-filter-actions">
                             <Button
+                                size="sm"
                                 color="primary"
                                 onPress={handleSearch}
                                 startContent={<Search className="w-4 h-4" />}
