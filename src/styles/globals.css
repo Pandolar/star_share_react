@@ -43,7 +43,7 @@ a {
 
 /* ================= Star Share Admin 2.0 ================= */
 :root[data-admin-theme='dark'] { color-scheme: dark; }
-:root { --admin-sidebar-w: 228px; }
+:root { --admin-sidebar-w: 272px; }
 .admin-shell {
   --admin-bg: #f5f7fb;
   --admin-surface: #ffffff;
@@ -214,20 +214,35 @@ a {
 .admin-seg-count { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--admin-accent-soft); color: var(--admin-accent); font-size: 10px; line-height: 16px; text-align: center; }
 
 /* Native HeroUI sidebar, date pickers, compact filters and sortable tables */
-.admin-heroui-accordion { padding: 0; gap: 2px; }
-.admin-heroui-accordion-item { background: transparent !important; box-shadow: none !important; border-radius: 9px !important; padding: 0 !important; }
-.admin-heroui-accordion-item.has-active { background: color-mix(in srgb, var(--admin-accent) 7%, transparent) !important; }
-.admin-heroui-accordion-trigger { padding: 7px 8px !important; min-height: 34px; }
-.admin-heroui-accordion-item [data-slot='title'] { color: var(--admin-muted); }
+.admin-sidebar.is-collapsed { width: 76px; }
+.admin-sidebar-scroll { padding: 14px 11px 14px; }
+.admin-utility-section { margin-bottom: 12px; padding: 7px 7px 8px; border: 1px solid var(--admin-border); border-radius: 14px; background: var(--admin-surface-2); }
+.admin-utility-section.is-favorites { border-color: color-mix(in srgb, var(--admin-accent) 38%, var(--admin-border)); background: color-mix(in srgb, var(--admin-accent) 7%, var(--admin-surface)); }
+.admin-utility-section.is-recent { border-left: 3px solid var(--admin-warn); }
+.admin-utility-heading { display: flex; align-items: center; gap: 7px; padding: 5px 7px 7px; margin-bottom: 2px; border-bottom: 1px dashed var(--admin-border); color: var(--admin-text); font-size: 12px; letter-spacing: .02em; }
+.admin-utility-heading svg { color: var(--admin-accent); }
+.admin-utility-section.is-recent .admin-utility-heading svg { color: var(--admin-warn); }
+.admin-utility-heading em { margin-left: auto; font-style: normal; font-weight: 500; font-size: 10px; color: var(--admin-muted); }
+.admin-heroui-accordion { padding: 0; gap: 4px; }
+.admin-heroui-accordion-item { background: transparent !important; box-shadow: none !important; border-radius: 12px !important; padding: 0 !important; }
+.admin-heroui-accordion-item.has-active { background: color-mix(in srgb, var(--admin-accent) 8%, transparent) !important; }
+.admin-heroui-accordion-trigger { padding: 10px 12px !important; min-height: 48px; border-radius: 11px !important; }
+.admin-heroui-accordion-item [data-slot='title'] { color: var(--admin-muted); font-size: 14px; font-weight: 700; }
+.admin-heroui-accordion-item [data-slot='start-content'] svg { width: 19px; height: 19px; }
+.admin-heroui-accordion-item [data-slot='title'], .admin-heroui-accordion-item [data-slot='start-content'] { min-width: 0; }
+.admin-heroui-accordion-item [data-slot='indicator'] { width: 18px; height: 18px; }
 .admin-heroui-accordion-item.has-active [data-slot='title'], .admin-heroui-accordion-item.has-active [data-slot='start-content'] { color: var(--admin-accent); }
-.admin-heroui-nav-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
-.admin-heroui-nav-btn { height: 32px !important; min-height: 32px !important; justify-content: flex-start; font-size: 12.5px; color: var(--admin-muted); }
-.admin-heroui-nav-btn.is-nested { padding-inline: 8px 4px; }
-.admin-heroui-nav-btn.is-active { font-weight: 600; }
-.admin-heroui-star { min-width: 24px !important; width: 24px; height: 24px; opacity: 0; transition: opacity .15s; }
+.admin-heroui-nav-row { display: flex; align-items: center; gap: 4px; min-width: 0; margin: 2px 0; }
+.admin-heroui-nav-btn { height: 48px !important; min-height: 48px !important; justify-content: flex-start; font-size: 15px; font-weight: 500; color: var(--admin-text); border-radius: 10px !important; padding-inline: 12px !important; }
+.admin-heroui-nav-btn svg { width: 19px !important; height: 19px !important; }
+.admin-heroui-nav-btn.is-nested { padding-inline: 12px 8px !important; }
+.admin-heroui-nav-btn.is-utility { background: color-mix(in srgb, var(--admin-surface) 78%, transparent); border: 1px solid color-mix(in srgb, var(--admin-border) 80%, transparent); }
+.admin-heroui-nav-btn.is-active { font-weight: 700; }
+.admin-heroui-star { min-width: 32px !important; width: 32px; height: 32px; opacity: 0; transition: opacity .15s; }
 .admin-heroui-nav-row:hover .admin-heroui-star, .admin-heroui-star.is-fav, .admin-heroui-star:focus-visible { opacity: 1; }
-.admin-collapsed-nav { display: grid; justify-items: center; gap: 4px; padding: 2px 0; }
-.admin-collapse-btn { justify-content: flex-start; color: var(--admin-muted); border-top: 1px solid var(--admin-border); border-radius: 0 !important; height: 42px; }
+.admin-collapsed-nav { display: grid; justify-items: center; gap: 8px; padding: 4px 0; }
+.admin-collapsed-group-btn { width: 48px !important; height: 48px !important; border-radius: 12px !important; }
+.admin-collapse-btn { justify-content: flex-start; color: var(--admin-muted); border-top: 1px solid var(--admin-border); border-radius: 0 !important; height: 50px; font-size: 13px; }
 .admin-sidebar.is-collapsed .admin-collapse-btn { justify-content: center; }
 .admin-date-picker { min-width: 0; }
 .admin-date-picker [data-slot='input-wrapper'] { border-radius: 9px; }

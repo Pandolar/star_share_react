@@ -2,7 +2,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } fr
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Accordion, AccordionItem, Button, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, ScrollShadow, Spinner, Tooltip, User } from '@heroui/react';
 import {
-  Activity, BarChart3, Bell, CreditCard, FileSearch, FileText, Gift, Headphones, Home, KeyRound,
+  Activity, BarChart3, Bell, Clock3, CreditCard, FileSearch, FileText, Gift, Headphones, Home, KeyRound,
   Layers, LogOut, Menu, MessageSquare, Moon, Package, PanelLeftClose, PanelLeftOpen, ReceiptText,
   ScrollText, Search, Settings, Shield, ShoppingCart, Star, Store, Sun, UserCheck, Users, Wallet, X,
 } from 'lucide-react';
@@ -127,18 +127,18 @@ const AdminLayout: React.FC = () => {
   const handleLogout = async () => { await logout(); navigate('/star-admin/login', { replace:true }); };
   const toggleFavorite = (path: string) => setPrefs({ favorites: prefs.favorites.includes(path) ? prefs.favorites.filter(p=>p!==path) : [...prefs.favorites, path] });
 
-  const renderNavButton = (item: AdminNavItem, nested = false) => {
+  const renderNavButton = (item: AdminNavItem, nested = false, utility = false) => {
     const itemActive = location.pathname === item.path || location.pathname.startsWith(item.path + '/') || (item.key === 'operations' && location.pathname === '/star-admin/overview');
     const fav = prefs.favorites.includes(item.path);
     return (
       <div className="admin-heroui-nav-row" key={item.key}>
         <Button
           fullWidth
-          size="sm"
+          size="md"
           variant={itemActive ? 'flat' : 'light'}
           color={itemActive ? 'primary' : 'default'}
-          className={`admin-heroui-nav-btn justify-start ${nested ? 'is-nested' : ''} ${itemActive ? 'is-active' : ''}`}
-          startContent={<Icon name={item.icon} className="h-4 w-4 shrink-0"/>}
+          className={`admin-heroui-nav-btn justify-start ${nested ? 'is-nested' : ''} ${utility ? 'is-utility' : ''} ${itemActive ? 'is-active' : ''}`}
+          startContent={<Icon name={item.icon} className="h-5 w-5 shrink-0"/>}
           onPress={() => go(item.path)}
           aria-current={itemActive ? 'page' : undefined}
         >
@@ -147,17 +147,21 @@ const AdminLayout: React.FC = () => {
         {!prefs.collapsed && item.key !== 'security' && (
           <Tooltip content={fav ? '取消收藏' : '收藏到常用'}>
             <Button isIconOnly size="sm" variant="light" color={fav ? 'warning' : 'default'} className={`admin-heroui-star ${fav ? 'is-fav' : ''}`} aria-label={fav ? `取消收藏${item.label}` : `收藏${item.label}`} onPress={() => toggleFavorite(item.path)}>
-              <Star size={12} fill={fav ? 'currentColor' : 'none'}/>
+              <Star size={14} fill={fav ? 'currentColor' : 'none'}/>
             </Button>
           </Tooltip>
         )}
       </div>
     );
   };
-  const renderNavSection = (title: string, items: AdminNavItem[], key: string) => items.length ? (
-    <section className="admin-nav-section" key={key}>
-      <div className="admin-nav-heading">{title}</div>
-      <div className="admin-nav-children">{items.map(item => renderNavButton(item))}</div>
+  const renderNavSection = (title: string, items: AdminNavItem[], key: 'favorites' | 'recent') => items.length ? (
+    <section className={`admin-nav-section admin-utility-section is-${key}`} key={key}>
+      <div className="admin-nav-heading admin-utility-heading">
+        {key === 'recent' ? <Clock3 className="h-4 w-4"/> : <Star className="h-4 w-4"/>}
+        <span>{title}</span>
+        <em>{key === 'recent' ? '最近打开' : '快捷入口'}</em>
+      </div>
+      <div className="admin-nav-children">{items.map(item => renderNavButton(item, false, true))}</div>
     </section>
   ) : null;
 
@@ -193,14 +197,15 @@ const AdminLayout: React.FC = () => {
         <aside className={`admin-sidebar ${mobileOpen ? 'is-open' : ''} ${prefs.collapsed ? 'is-collapsed' : ''}`} aria-label="管理后台导航">
           <ScrollShadow className="admin-sidebar-scroll" size={18} hideScrollBar>
             {renderNavSection('常用功能', favoriteItems, 'favorites')}
-            {recentItems.length > 1 && renderNavSection('最近访问', recentItems, 'recent')}
+            {renderNavSection('最近访问', recentItems, 'recent')}
             {prefs.collapsed ? (
               <div className="admin-collapsed-nav">
                 {groups.map(group => {
                   const childActive = group.items.some(i => location.pathname === i.path || location.pathname.startsWith(i.path + '/'));
                   return (
                     <Tooltip key={group.key} content={group.label} placement="right">
-                      <Button isIconOnly size="sm" variant={childActive ? 'flat' : 'light'} color={childActive ? 'primary' : 'default'} aria-label={group.label}
+                      <Button isIconOnly size="md" variant={childActive ? 'flat' : 'light'} color={childActive ? 'primary' : 'default'} aria-label={group.label}
+                        className="admin-collapsed-group-btn"
                         onPress={() => { setPrefs({ collapsed: false }); setExpanded(prev => prev.includes(group.key) ? prev : [...prev, group.key]); }}>
                         <Icon name={group.icon} className="h-4 w-4"/>
                       </Button>
