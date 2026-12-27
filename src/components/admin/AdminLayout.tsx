@@ -1,238 +1,216 @@
-import React, { Suspense, useState } from 'react';
-import { Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { setPendingNavigation } from './navPending';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Button, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, Spinner, Tooltip, User } from '@heroui/react';
 import {
-    Button,
-    Navbar,
-    NavbarBrand,
-    NavbarContent,
-    NavbarItem,
-    NavbarMenuToggle,
-    NavbarMenu,
-    NavbarMenuItem,
-    Card,
-    CardBody,
-    Dropdown,
-    DropdownTrigger,
-    DropdownMenu,
-    DropdownItem,
-    Spinner,
-    User,
-    Listbox,
-    ListboxItem,
-} from '@heroui/react';
-import {
-    Users,
-    Package,
-    ShoppingCart,
-    CreditCard,
-    UserCheck,
-    Settings,
-    LogOut,
-    Shield,
-    Home,
-    BarChart3,
-    Gift,
-    ReceiptText,
-    ScrollText,
-    FileSearch,
-    FileText,
-    MessageSquare,
-    Headphones,
-    UserCog,
-    KeyRound,
-    Layers,
-    Store,
-    Wallet,
+  Activity, BarChart3, Bell, CreditCard, FileSearch, FileText, Gift, Headphones, Home, KeyRound,
+  Layers, LogOut, Menu, MessageSquare, Moon, Package, PanelLeftClose, PanelLeftOpen, ReceiptText,
+  ScrollText, Search, Settings, Shield, ShoppingCart, Star, Store, Sun, UserCheck, Users, Wallet, X,
 } from 'lucide-react';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
+import adminApiService from '../../services/adminApi';
+import { setPendingNavigation } from './navPending';
+import { allowedNavigation, defaultAdminPath, findActiveItem, flatAdminNavigation, isNavAllowed, type AdminNavItem } from '../../admin/navigation';
 
-/**
- * 管理后台布局组件
- * 提供统一的导航和布局结构
- */
-const AdminLayout: React.FC = () => {
-    const navigate = useNavigate();
-    const location = useLocation();
-    const [isMenuOpen, setIsMenuOpen] = useState(false);
-    const { principal, can, canAny, logout } = useAdminAuth();
-
-    // 获取当前激活的Tab
-    const getCurrentTab = (): string => {
-        const path = location.pathname.split('/').pop() || 'users';
-        if (path === 'distributor-customers' || location.pathname.startsWith('/star-admin/distributors/')) return 'distributors';
-        return path;
-    };
-
-    // 处理Tab切换
-    const handleTabChange = (key: string): void => {
-        // React Router 转场会保留旧页面直到新 chunk 就绪；提示状态走模块级订阅，
-        // 独立子组件渲染，避免被挂起中的 Outlet 渲染回退掉。
-        if (key !== getCurrentTab()) setPendingNavigation(key);
-        navigate(`/star-admin/${key}`);
-    };
-
-    // 处理登出
-    const handleLogout = async (): Promise<void> => {
-        await logout();
-        navigate('/star-admin/login', { replace: true });
-    };
-
-    // 导航与后端权限一一对应；无权限页面不显示入口，直接访问仍由路由守卫和后端拒绝。
-    const menuItems = [
-        { key: 'overview', label: '系统总览', icon: <BarChart3 className="w-5 h-5" />, path: '/star-admin/overview', permission: 'dashboard.read' },
-        { key: 'users', label: '用户管理', icon: <Users className="w-5 h-5" />, path: '/star-admin/users', permission: 'user.read' },
-        { key: 'packages', label: '套餐管理', icon: <Package className="w-5 h-5" />, path: '/star-admin/packages', permission: 'package.read' },
-        { key: 'user-packages', label: '用户套餐', icon: <UserCheck className="w-5 h-5" />, path: '/star-admin/user-packages', permission: 'user_package.read' },
-        { key: 'teams', label: '团队管理', icon: <Users className="w-5 h-5" />, path: '/star-admin/teams', permission: 'team.read' },
-        { key: 'orders', label: '订单管理', icon: <ShoppingCart className="w-5 h-5" />, path: '/star-admin/orders', permission: 'order.read' },
-        { key: 'invoices', label: '开票管理', icon: <ReceiptText className="w-5 h-5" />, path: '/star-admin/invoices', permission: 'invoice.read' },
-        { key: 'cdk', label: 'CDK管理', icon: <CreditCard className="w-5 h-5" />, path: '/star-admin/cdk', permission: 'cdk.read' },
-        { key: 'distributors', label: '分销商', icon: <Users className="w-5 h-5" />, path: '/star-admin/distributors', permission: 'distributor.read' },
-        { key: 'sites', label: '站点管理', icon: <Store className="w-5 h-5" />, path: '/star-admin/sites', permission: 'site.read' },
-        { key: 'commissions', label: '分销对账', icon: <ReceiptText className="w-5 h-5" />, path: '/star-admin/commissions', permission: 'commission.read' },
-        { key: 'withdrawals', label: '提现管理', icon: <Wallet className="w-5 h-5" />, path: '/star-admin/withdrawals', permission: 'distributor.withdrawal.manage' },
-        { key: 'articles', label: '文章管理', icon: <FileText className="w-5 h-5" />, path: '/star-admin/articles', permission: 'article.read' },
-        { key: 'audit-logs', label: '审计日志', icon: <ScrollText className="w-5 h-5" />, path: '/star-admin/audit-logs', permission: 'audit.read' },
-        { key: 'runtime-logs', label: '运行日志', icon: <FileSearch className="w-5 h-5" />, path: '/star-admin/runtime-logs', permission: 'runtime_log.read' },
-        { key: 'settings', label: '系统配置', icon: <Settings className="w-5 h-5" />, path: '/star-admin/settings', permission: 'config.read' },
-        { key: 'invites', label: '邀请管理', icon: <Gift className="w-5 h-5" />, path: '/star-admin/invites', permission: null, anyOf: ['invite.policy.read', 'invite.cashback.read', 'invite.analytics.read', 'invite.reward.read', 'invite.withdrawal.read'] },
-        { key: 'feedback', label: '工单管理', icon: <MessageSquare className="w-5 h-5" />, path: '/star-admin/feedback', permission: 'feedback.read' },
-        { key: 'customer-service', label: '在线客服', icon: <Headphones className="w-5 h-5" />, path: '/star-admin/service', permission: 'customer_service.conversation.read' },
-        { key: 'products', label: '客服产品接入', icon: <Layers className="w-5 h-5" />, path: '/star-admin/products', permission: 'customer_service.knowledge.manage' },
-        { key: 'administrators', label: '管理员与角色', icon: <UserCog className="w-5 h-5" />, path: '/star-admin/administrators', permission: 'administrator.account.read' },
-        { key: 'security', label: '账号安全', icon: <KeyRound className="w-5 h-5" />, path: '/star-admin/security', permission: null },
-    ].filter((item) => 'anyOf' in item ? canAny(...(item.anyOf || [])) : can(item.permission));
-
-    return (
-        <div className="min-h-screen bg-default-50">
-            {/* 顶部导航栏 */}
-            <Navbar
-                isBordered
-                isMenuOpen={isMenuOpen}
-                onMenuOpenChange={setIsMenuOpen}
-                maxWidth="full"
-            >
-                {/* 左侧品牌区域 */}
-                <NavbarContent className="sm:hidden" justify="start">
-                    <NavbarMenuToggle
-                        aria-label={isMenuOpen ? "关闭菜单" : "打开菜单"}
-                        className="sm:hidden"
-                    />
-                </NavbarContent>
-
-                <NavbarContent className="hidden sm:flex gap-4" justify="start">
-                    <NavbarBrand>
-                        <div className="flex items-center gap-2">
-                            <Shield className="w-6 h-6 text-primary" />
-                            <span className="font-bold text-lg text-default-800">
-                                Star Share 管理后台
-                            </span>
-                        </div>
-                    </NavbarBrand>
-                </NavbarContent>
-
-                {/* 右侧用户区域 */}
-                <NavbarContent justify="end">
-                    <NavbarItem>
-                        <Button
-                            variant="light"
-                            color="primary"
-                            startContent={<Home className="w-4 h-4" />}
-                            onPress={() => window.open('/', '_blank')}
-                        >
-                            前台首页
-                        </Button>
-                    </NavbarItem>
-                    <NavbarItem>
-                        <Dropdown>
-                            <DropdownTrigger>
-                                <User
-                                    name={principal?.display_name || principal?.username || '管理员'}
-                                    description={principal?.is_superadmin ? '超级管理员' : principal?.roles.map((role) => role.name).join('、') || '管理员'}
-                                    avatarProps={{
-                                        src: "",
-                                        fallback: (principal?.display_name || principal?.username || 'A').slice(0, 2),
-                                        color: "primary",
-                                    }}
-                                    className="cursor-pointer"
-                                />
-                            </DropdownTrigger>
-                            <DropdownMenu aria-label="用户菜单">
-                                <DropdownItem key="security" startContent={<KeyRound className="w-4 h-4" />} onPress={() => navigate('/star-admin/security')}>
-                                    账号安全
-                                </DropdownItem>
-                                <DropdownItem key="logout" color="danger" startContent={<LogOut className="w-4 h-4" />} onPress={() => void handleLogout()}>
-                                    退出登录
-                                </DropdownItem>
-                            </DropdownMenu>
-                        </Dropdown>
-                    </NavbarItem>
-                </NavbarContent>
-
-                {/* 移动端菜单 */}
-                <NavbarMenu className="pt-6">
-                    {menuItems.map((item) => (
-                        <NavbarMenuItem key={item.key}>
-                            <Button
-                                variant={getCurrentTab() === item.key ? "flat" : "light"}
-                                color={getCurrentTab() === item.key ? "primary" : "default"}
-                                startContent={item.icon}
-                                size="lg"
-                                onPress={() => {
-                                    handleTabChange(item.key);
-                                    setIsMenuOpen(false);
-                                }}
-                                className="w-full justify-start text-base"
-                            >
-                                {item.label}
-                            </Button>
-                        </NavbarMenuItem>
-                    ))}
-                </NavbarMenu>
-            </Navbar>
-
-            {/* 主要内容区域：左侧导航 + 右侧页面内容 */}
-            <div className="mx-auto px-4 py-6 w-full max-w-[1600px]">
-                <div className="flex gap-6">
-                    {/* 左侧导航 */}
-                    <Card shadow="sm" className="hidden sm:flex w-48 xl:w-56 shrink-0 h-fit sticky top-20 max-h-[calc(100dvh-7rem)] overflow-y-auto">
-                        <CardBody className="p-3">
-                            <Listbox
-                                aria-label="管理后台导航"
-                                selectionMode="single"
-                                selectedKeys={[getCurrentTab()]}
-                                onSelectionChange={(keys) => {
-                                    if (keys !== 'all') handleTabChange(String(Array.from(keys)[0] || 'overview'));
-                                }}
-                                variant="flat"
-                                color="primary"
-                            >
-                                {menuItems.map((item) => (
-                                    <ListboxItem
-                                        key={item.key}
-                                        startContent={item.icon}
-                                        textValue={item.label}
-                                        className="min-h-12 px-4"
-                                    >
-                                        <span className="text-base font-medium">{item.label}</span>
-                                    </ListboxItem>
-                                ))}
-                            </Listbox>
-                        </CardBody>
-                    </Card>
-
-                    {/* 右侧内容：切换期间由 navPending 的 DOM 进度条提示；整页懒加载由 Suspense 兜底 */}
-                    <div className="flex-1 min-w-0">
-                        <Suspense fallback={<div className="flex min-h-[40vh] items-center justify-center"><Spinner size="lg" color="primary" label="正在加载页面…" /></div>}>
-                            <Outlet />
-                        </Suspense>
-                    </div>
-                </div>
-
-            </div>
-        </div>
-    );
+type AdminPrefs = { theme:'system'|'light'|'dark'; density:'standard'|'compact'; collapsed:boolean; favorites:string[] };
+const PREF_KEY = 'star_admin_preferences_v2';
+const loadPrefs = (): AdminPrefs => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
+    return { theme: ['light','dark','system'].includes(raw.theme) ? raw.theme : 'system',
+      density: raw.density === 'compact' ? 'compact' : 'standard', collapsed: Boolean(raw.collapsed),
+      favorites: Array.isArray(raw.favorites) ? raw.favorites.filter((v:unknown):v is string=>typeof v === 'string') : [] };
+  } catch { return { theme:'system', density:'standard', collapsed:false, favorites:[] }; }
 };
 
-export default AdminLayout; 
+const Icon: React.FC<{name:string; className?:string}> = ({ name, className='h-4 w-4' }) => {
+  const props = { className, 'aria-hidden': true };
+  switch (name) {
+    case 'activity': return <Activity {...props}/>;
+    case 'chart': return <BarChart3 {...props}/>;
+    case 'users': return <Users {...props}/>;
+    case 'badge': return <UserCheck {...props}/>; case 'package': return <Package {...props}/>;
+    case 'team': return <Users {...props}/>; case 'card': return <CreditCard {...props}/>;
+    case 'cart': return <ShoppingCart {...props}/>; case 'receipt': return <ReceiptText {...props}/>;
+    case 'gift': return <Gift {...props}/>; case 'store': return <Store {...props}/>;
+    case 'wallet': return <Wallet {...props}/>; case 'headphones': return <Headphones {...props}/>;
+    case 'layers': return <Layers {...props}/>; case 'message': return <MessageSquare {...props}/>;
+    case 'file': return <FileText {...props}/>; case 'settings': return <Settings {...props}/>;
+    case 'shield': return <Shield {...props}/>; case 'scroll': return <ScrollText {...props}/>;
+    case 'file-search': return <FileSearch {...props}/>; case 'key': return <KeyRound {...props}/>;
+    case 'growth': return <BarChart3 {...props}/>;
+    default: return <Layers {...props}/>;
+  }
+};
+type NoticeTask = { id:string; conversation_id:number; status:string; stage:string; actor_name?:string; mode?:string };
+const AdminLayout: React.FC = () => {
+  const navigate = useNavigate(); const location = useLocation();
+  const { principal, can, canAny, logout } = useAdminAuth();
+  const [prefs, setPrefsState] = useState<AdminPrefs>(loadPrefs);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [resultIndex, setResultIndex] = useState(0);
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const [systemDark, setSystemDark] = useState(false);
+  const [alerts, setAlerts] = useState<Array<{key:string;title:string;level:string}>>([]);
+  const [tasks, setTasks] = useState<NoticeTask[]>([]);
+  const [recent, setRecent] = useState<string[]>([]);
+  const lastPathRef = useRef(location.pathname);
+  const searchInputRef = useRef<HTMLInputElement|null>(null);
+
+  const groups = useMemo(() => allowedNavigation(can, canAny), [can, canAny]);
+  const active = useMemo(() => findActiveItem(location.pathname), [location.pathname]);
+  const setPrefs = useCallback((patch: Partial<AdminPrefs>) => {
+    setPrefsState(prev => { const next = {...prev, ...patch}; try { localStorage.setItem(PREF_KEY, JSON.stringify(next)); } catch { /* storage disabled */ } return next; });
+  }, []);
+
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const sync = () => setSystemDark(media.matches); sync(); media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+  const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && systemDark);
+  useEffect(() => {
+    const root = document.documentElement;
+    if (dark) root.dataset.adminTheme = 'dark'; else delete root.dataset.adminTheme;
+    root.dataset.adminDensity = prefs.density;
+    return () => { delete root.dataset.adminTheme; delete root.dataset.adminDensity; };
+  }, [dark, prefs.density]);
+
+  useEffect(() => {
+    if (active?.group.key) setExpanded(prev => prev.includes(active.group.key) ? prev : [...prev, active.group.key]);
+    setMobileOpen(false);
+    if (lastPathRef.current !== location.pathname) {
+      lastPathRef.current = location.pathname;
+      setRecent(prev => [location.pathname, ...prev.filter(p => p !== location.pathname)].slice(0, 6));
+    }
+  }, [location.pathname, active?.group.key]);
+
+  const favoriteItems = useMemo(() => prefs.favorites.map(path => flatAdminNavigation.find(i => i.path === path)).filter((i): i is NonNullable<typeof i> => Boolean(i && !i.hidden && isNavAllowed(can, canAny, i))), [prefs.favorites, can, canAny]);
+  const recentItems = useMemo(() => recent.map(path => flatAdminNavigation.find(i => i.path === path)).filter((i): i is NonNullable<typeof i> => Boolean(i && !i.hidden && isNavAllowed(can, canAny, i))).slice(0, 4), [recent, can, canAny]);
+  const searchResults = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    const items = flatAdminNavigation.filter(i => !i.hidden && isNavAllowed(can, canAny, i) && (!term || [i.label, ...(i.keywords || [])].join(' ').toLowerCase().includes(term))).slice(0, 12);
+    return items;
+  }, [query, can, canAny]);
+  const paletteEntries = useMemo(() => {
+    const term = query.trim();
+    const entries: Array<{ key:string; label:string; icon:string; groupLabel:string; path:string }> = searchResults.map(i => ({ key:i.key, label:i.label, icon:i.icon, groupLabel:i.groupLabel, path:i.path }));
+    if (term) {
+      if (can('order.read')) entries.push({ key:'search-order', label:'搜索订单：' + term, icon:'cart', groupLabel:'订单号 / 订单查询', path:'/star-admin/orders?query=' + encodeURIComponent(term) });
+      if (can('user.read')) entries.push({ key:'search-user', label:'搜索用户：' + term, icon:'users', groupLabel:'用户名 / 邮箱 / 用户ID', path:'/star-admin/users?query=' + encodeURIComponent(term) });
+    }
+    return entries.slice(0, 15);
+  }, [query, searchResults, can]);
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setPaletteOpen(true); }
+      if (event.key === 'Escape') { setPaletteOpen(false); setMobileOpen(false); }
+    };
+    window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler);
+  }, []);
+  useEffect(() => { if (paletteOpen) window.setTimeout(() => searchInputRef.current?.focus(), 30); else { setQuery(''); setResultIndex(0); } }, [paletteOpen]);
+  useEffect(() => { setResultIndex(0); }, [query]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadBadges = async () => {
+      if (document.hidden) return;
+      if (can('performance.read')) {
+        try { const data = await adminApiService.getPerformanceAlerts(); if (!cancelled) setAlerts((data.alerts || []).filter(a => !a.acknowledged).map(a => ({key:a.key,title:a.title,level:a.level}))); } catch { /* optional badge */ }
+      }
+      if (can('customer_service.conversation.read')) {
+        try { const data = await adminApiService.getCsAssistTasks(); if (!cancelled) setTasks((data.active || []).map(t => ({id:t.id,conversation_id:t.conversation_id || 0,status:t.status,stage:t.stage,actor_name:t.actor_name,mode:t.mode}))); } catch { /* optional badge */ }
+      }
+    };
+    void loadBadges(); const timer = window.setInterval(() => void loadBadges(), 30000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [can]);
+
+  const go = (path: string) => {
+    setPendingNavigation(path); setPaletteOpen(false); setMobileOpen(false);
+    if (location.pathname + location.search !== path) navigate(path);
+    window.setTimeout(() => setPendingNavigation(null), 1200);
+  };
+  const handleLogout = async () => { await logout(); navigate('/star-admin/login', { replace:true }); };
+  const toggleFavorite = (path: string) => setPrefs({ favorites: prefs.favorites.includes(path) ? prefs.favorites.filter(p=>p!==path) : [...prefs.favorites, path] });
+
+  const renderItem = (item: AdminNavItem, nested = false) => {
+    const itemActive = location.pathname === item.path || location.pathname.startsWith(item.path + '/') || (item.key === 'operations' && location.pathname === '/star-admin/overview/operations');
+    const fav = prefs.favorites.includes(item.path);
+    return (
+      <div className={`admin-nav-item-wrap ${itemActive ? 'is-active' : ''}`} key={item.key}>
+        <button type="button" className={`admin-nav-item ${itemActive ? 'is-active' : ''} ${nested ? 'nested' : ''}`}
+          onClick={() => go(item.path)} title={prefs.collapsed ? item.label : undefined} aria-current={itemActive ? 'page' : undefined}>
+          <Icon name={item.icon}/><span className="admin-nav-label">{item.label}</span>
+        </button>
+        {!prefs.collapsed && item.key !== 'security' && <button type="button" className={`admin-star-btn ${fav ? 'is-fav' : ''}`} aria-label={fav ? `取消收藏${item.label}` : `收藏${item.label}`} onClick={() => toggleFavorite(item.path)}><Star size={12} fill={fav ? 'currentColor' : 'none'}/></button>}
+      </div>
+    );
+  };
+
+  return (
+    <div className="admin-shell min-h-screen" data-theme={dark ? 'dark' : 'light'} data-density={prefs.density}>
+      <header className="admin-topbar">
+        <div className="flex min-w-0 items-center gap-2">
+          <button type="button" className="admin-icon-btn lg:hidden" onClick={() => setMobileOpen(v=>!v)} aria-label={mobileOpen ? '关闭菜单' : '打开菜单'}><Menu className="h-5 w-5"/></button>
+          <button type="button" className="admin-brand" onClick={() => go(defaultAdminPath(can))} aria-label="Star Share 管理后台首页"><Shield className="h-6 w-6"/><span className="admin-brand-title">Star Share <small>管理后台</small></span></button>
+        </div>
+        <button type="button" className="admin-command-trigger" onClick={() => setPaletteOpen(true)}><Search className="h-4 w-4"/><span>搜索功能…</span><kbd>Ctrl K</kbd></button>
+        <div className="admin-top-actions">
+          <Tooltip content={dark ? '切换浅色' : '切换深色'}><button type="button" className="admin-icon-btn" aria-label="切换明暗主题" onClick={() => setPrefs({ theme: dark ? 'light' : 'dark' })}>{dark ? <Sun className="h-4 w-4"/> : <Moon className="h-4 w-4"/>}</button></Tooltip>
+          <Tooltip content={prefs.density === 'compact' ? '标准密度' : '紧凑密度'}><button type="button" className="admin-icon-btn hidden md:inline-flex" aria-label="切换信息密度" onClick={() => setPrefs({ density: prefs.density === 'compact' ? 'standard' : 'compact' })}><PanelLeftOpen className="h-4 w-4"/></button></Tooltip>
+          <Dropdown placement="bottom-end">
+            <DropdownTrigger><Button isIconOnly variant="light" size="sm" aria-label={`通知 ${alerts.length + tasks.length} 条`}><span className="relative"><Bell className="h-4 w-4"/>{(alerts.length + tasks.length) > 0 && <span className="admin-badge-dot">{Math.min(99, alerts.length + tasks.length)}</span>}</span></Button></DropdownTrigger>
+            <DropdownMenu aria-label="通知中心">
+              {[...alerts.map(a => <DropdownItem key={`alert-${a.key}`} onPress={() => go('/star-admin/overview/performance?tab=alerts')}>{a.level === 'error' ? '严重 · ' : '提醒 · '}{a.title}</DropdownItem>), ...tasks.map(t => <DropdownItem key={`task-${t.id}`} onPress={() => go('/star-admin/service')}>AI 助手 · {t.actor_name || '管理员'} · {t.stage}</DropdownItem>), ...(alerts.length + tasks.length === 0 ? [<DropdownItem key="empty" isDisabled>暂无待关注通知</DropdownItem>] : [])]}
+            </DropdownMenu>
+          </Dropdown>
+          <Button variant="light" size="sm" className="hidden xl:inline-flex" startContent={<Home className="h-4 w-4"/>} onPress={() => window.open('/', '_blank')}>前台首页</Button>
+          <Dropdown placement="bottom-end">
+            <DropdownTrigger><div role="button" tabIndex={0} className="admin-user-trigger"><User name={principal?.display_name || principal?.username || '管理员'} description={principal?.is_superadmin ? '超级管理员' : principal?.roles?.map(r=>r.name).join('、') || '管理员'} avatarProps={{ fallback:(principal?.display_name || principal?.username || 'A').slice(0,2), color:'primary', size:'sm' }}/></div></DropdownTrigger>
+            <DropdownMenu aria-label="管理员菜单">
+              <DropdownItem key="security" startContent={<KeyRound className="h-4 w-4"/>} onPress={() => go('/star-admin/security')}>账号安全</DropdownItem>
+              <DropdownItem key="logout" color="danger" startContent={<LogOut className="h-4 w-4"/>} onPress={() => void handleLogout()}>退出登录</DropdownItem>
+            </DropdownMenu>
+          </Dropdown>
+        </div>
+      </header>
+      <div className="admin-layout-body">
+        {mobileOpen && <button type="button" className="admin-mobile-backdrop" aria-label="关闭导航" onClick={() => setMobileOpen(false)}/>}
+        <aside className={`admin-sidebar ${mobileOpen ? 'is-open' : ''} ${prefs.collapsed ? 'is-collapsed' : ''}`} aria-label="管理后台导航">
+          <div className="admin-sidebar-scroll">
+            {favoriteItems.length > 0 && !prefs.collapsed && <section className="admin-nav-section"><div className="admin-nav-heading">常用功能</div>{favoriteItems.map(i=>renderItem(i))}</section>}
+            {recentItems.length > 1 && !prefs.collapsed && <section className="admin-nav-section admin-recent-section"><div className="admin-nav-heading">最近访问</div>{recentItems.map(i=>renderItem(i))}</section>}
+            {groups.map(group => {
+              const open = expanded.includes(group.key) || prefs.collapsed;
+              const childActive = group.items.some(i => location.pathname === i.path || location.pathname.startsWith(i.path + '/'));
+              return <section className="admin-nav-section" key={group.key}>
+                <button type="button" className={`admin-nav-group ${childActive ? 'has-active' : ''}`} aria-expanded={open} onClick={() => setExpanded(prev => prev.includes(group.key) ? prev.filter(k=>k!==group.key) : [...prev, group.key])} title={prefs.collapsed ? group.label : undefined}>
+                  <Icon name={group.icon}/><span>{group.label}</span><span className="admin-chevron">{open ? '⌄' : '›'}</span>
+                </button>
+                {open && <div className="admin-nav-children">{group.items.filter(i=>!i.hidden).map(i=>renderItem(i, true))}</div>}
+              </section>;
+            })}
+          </div>
+          <button type="button" className="admin-collapse-btn" aria-label={prefs.collapsed ? '展开侧边导航' : '收起侧边导航'} onClick={() => setPrefs({collapsed: !prefs.collapsed})}>{prefs.collapsed ? <PanelLeftOpen className="h-4 w-4"/> : <PanelLeftClose className="h-4 w-4"/>}<span>{!prefs.collapsed && '收起导航'}</span></button>
+        </aside>
+        <div className="admin-content min-w-0 flex-1">
+          <div className="admin-breadcrumb"><span>后台</span>{active && <><span>/</span><button type="button" onClick={() => go(active.group.items.find(i=>!i.hidden)?.path || defaultAdminPath(can))}>{active.group.label}</button><span>/</span><strong>{active.item.label}</strong></>}</div>
+          <main className="admin-main" id="admin-main-content">
+            <Suspense fallback={<div className="flex min-h-[40vh] items-center justify-center"><Spinner size="lg" color="primary" label="正在加载页面…"/></div>}><Outlet/></Suspense>
+          </main>
+        </div>
+      </div>
+      {paletteOpen && <div className="admin-palette-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setPaletteOpen(false); }}>
+        <div className="admin-palette" role="dialog" aria-modal="true" aria-label="搜索后台功能">
+          <div className="admin-palette-input"><Search className="h-4 w-4"/><input ref={searchInputRef} value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜索功能、设置、用户或订单…" aria-controls="admin-palette-list" aria-activedescendant={paletteEntries[resultIndex] ? 'admin-result-' + paletteEntries[resultIndex].key : undefined} onKeyDown={e=>{ if(e.key==='ArrowDown'){e.preventDefault();setResultIndex(i=>Math.min(Math.max(0,paletteEntries.length-1),i+1));} else if(e.key==='ArrowUp'){e.preventDefault();setResultIndex(i=>Math.max(0,i-1));} else if(e.key==='Enter' && paletteEntries[resultIndex]){go(paletteEntries[resultIndex].path);} }}/><button type="button" onClick={()=>setPaletteOpen(false)} aria-label="关闭搜索"><X className="h-4 w-4"/></button></div>
+          <div className="admin-palette-results" id="admin-palette-list">{paletteEntries.length === 0 ? <div className="admin-empty-hint">没有匹配的功能。输入用户名、邮箱或订单号可直接生成搜索动作。</div> : paletteEntries.map((item,index) => <button type="button" id={'admin-result-' + item.key} key={item.key} className={index===resultIndex?'is-selected':''} onMouseEnter={()=>setResultIndex(index)} onClick={()=>go(item.path)}><Icon name={item.icon}/><span><strong>{item.label}</strong><small>{item.groupLabel}</small></span></button>)}</div>
+          <div className="admin-palette-foot"><span>↑↓ 选择</span><span>Enter 打开</span><span>Esc 关闭</span></div>
+        </div>
+      </div>}
+    </div>
+  );
+};
+export default AdminLayout;

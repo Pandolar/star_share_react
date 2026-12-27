@@ -50,6 +50,16 @@ import { UserCenterTabBadgesConfigEditor } from './UserCenterTabBadgesConfigEdit
 import { ExpiryNoticeTemplatesEditor } from './ExpiryNoticeTemplatesEditor';
 import { PaymentMethodsConfigEditor } from './PaymentMethodsConfigEditor';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
+import { useSearchParams } from 'react-router-dom';
+const settingsCategoryMap: Record<string, string> = {
+        '基础设置': '基础与品牌', '系统设置': '基础与品牌', '订阅设置': '基础与品牌',
+        '账号与通知': '账号与邮箱', '通知设置': '通知与邮件', '支付与开票': '支付与开票',
+        '套餐与权益': '套餐与团队', '补偿设置': '套餐与团队', '风控与限速': '性能与告警',
+        '性能与告警': '性能与告警', '邀请与增长': '邀请与增长', '邀请配置': '邀请与增长',
+        '在线客服': '客服与AI', '客服与AI': '客服与AI', '通知与邮件': '通知与邮件',
+        '外部集成': '外部集成', 'next-admin': '外部集成', '白牌设置': '渠道与站点', '高级设置': '高级设置',
+};
+
 const VISUAL_CONFIG_KEYS: Record<string, true> = {
     SPEEDTEST_URL_LIST: true,
     HOME_INFO: true,
@@ -92,6 +102,8 @@ const SettingsManagePage: React.FC = () => {
     const [rawJsonConfigKeys, setRawJsonConfigKeys] = useState<Set<string>>(() => new Set());
     const [reloadingLimit, setReloadingLimit] = useState(false);
     const [selectedGroup, setSelectedGroup] = useState<string>('');
+    const [searchParams, setSearchParams] = useSearchParams();
+    const [configQuery, setConfigQuery] = useState(() => searchParams.get('q') || '');
     const [packageLevels, setPackageLevels] = useState<Array<{ level: string; category: string }>>([]);
     const [packageOptions, setPackageOptions] = useState<Array<{ id: number; package_name: string; category: string; level: string }>>([]);
     const { isOpen: isConfirmOpen, onOpen: onConfirmOpen, onOpenChange: onConfirmOpenChange } = useDisclosure();
@@ -264,24 +276,24 @@ const SettingsManagePage: React.FC = () => {
         showToast('当前分类配置已重置', 'success');
     };
 
-    // 按分组分类配置
     const groupedConfigs = useMemo(() => configs.reduce((groups, config) => {
-        const group = config.group || '其他';
-        if (!groups[group]) {
-            groups[group] = [];
-        }
+        const group = settingsCategoryMap[config.group || ''] || '高级设置';
+        if (!groups[group]) groups[group] = [];
         groups[group].push(config);
         return groups;
     }, {} as Record<string, SystemConfig[]>), [configs]);
 
     // 分组列表
     const groupKeys = useMemo(() => {
-        const preferredOrder = ['基础设置', '账号与通知', '支付与开票', '套餐与权益', '风控与限速', '外部集成'];
-        return [
-            ...preferredOrder.filter((group) => groupedConfigs[group]),
-            ...Object.keys(groupedConfigs).filter((group) => !preferredOrder.includes(group)).sort(),
-        ];
+        const preferredOrder = ['基础与品牌', '账号与邮箱', '支付与开票', '套餐与团队', '邀请与增长', '客服与AI', '通知与邮件', '外部集成', '性能与告警', '高级设置'];
+        return [...preferredOrder.filter((group) => groupedConfigs[group]), ...Object.keys(groupedConfigs).filter((group) => !preferredOrder.includes(group)).sort()];
     }, [groupedConfigs]);
+
+    const visibleConfigs = useMemo(() => {
+        const needle = configQuery.trim().toLowerCase();
+        const source = needle ? Object.values(groupedConfigs).flat() : (groupedConfigs[selectedGroup] || []);
+        return source.filter((config) => !needle || `${config.key} ${config.description}`.toLowerCase().includes(needle));
+    }, [configQuery, groupedConfigs, selectedGroup]);
 
 
     // 初始化选中的分组
@@ -302,6 +314,10 @@ const SettingsManagePage: React.FC = () => {
             '外部集成': <Settings className="w-5 h-5" />,
         };
         return iconMap[group] || <Settings className="w-5 h-5" />;
+    };
+    const updateQuery = (value: string) => {
+        setConfigQuery(value);
+        setSearchParams((current) => { const next = new URLSearchParams(current); if (value.trim()) next.set('q', value); else next.delete('q'); return next; }, { replace: true });
     };
 
     // 渲染配置输入组件
@@ -561,6 +577,7 @@ const SettingsManagePage: React.FC = () => {
             </div>
 
             {principal?.is_superadmin && <PagePatchEditor />}
+            <Input aria-label="搜索配置" placeholder="搜索配置键或说明" value={configQuery} onValueChange={updateQuery} />
 
                     <Tabs
                         aria-label="配置分类"
@@ -586,8 +603,8 @@ const SettingsManagePage: React.FC = () => {
 
             {/* 配置列表：当前分组 */}
             <div className="space-y-4">
-                {(groupedConfigs[selectedGroup] || []).map((config, index, arr) => (
-                    <div key={config.key}>
+                {visibleConfigs.map((config, index, arr) => (
+                    <div key={config.key} className="admin-card-enter">
                         {renderConfigInput(config)}
                         {index < arr.length - 1 && <Divider className="my-4" />}
                     </div>

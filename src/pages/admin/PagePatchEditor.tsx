@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Card, CardBody, Input, Textarea } from '@heroui/react';
+import AdminConfirmDialog, { type ConfirmRequest } from '../../admin/ConfirmDialog';
 import adminApiService, { type PagePatchState } from '../../services/adminApi';
 
 type Action = 'publish' | 'disable' | 'rollback';
@@ -12,6 +13,7 @@ export default function PagePatchEditor() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [load, setLoad] = useState(0);
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const accept = (next: PagePatchState) => {
     setState(next);
     setPath(next.active.path);
@@ -37,24 +39,20 @@ export default function PagePatchEditor() {
   const submit = async (action: Action) => {
     if (!state || busy) return;
     const description = action === 'publish' ? `发布到 ${state.host}${path}？` : action === 'disable' ? '停用当前屏蔽规则？' : '恢复上一版本的规则？';
-    if (!window.confirm(description)) return;
-    setBusy(true);
-    setMessage('');
-    setError('');
-    try {
-      const result = await adminApiService.updatePagePatch(state, action, path, source);
-      if (result.code !== 20000) throw new Error(result.msg);
-      accept(result.data);
-      setMessage(result.msg);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '更新失败');
-    } finally {
-      setBusy(false);
-    }
+    setConfirm({ title: '确认页面屏蔽操作', description, danger: action === 'disable', onConfirm: async () => {
+      setBusy(true); setMessage(''); setError('');
+      try {
+        const result = await adminApiService.updatePagePatch(state, action, path, source);
+        if (result.code !== 20000) throw new Error(result.msg);
+        accept(result.data); setMessage(result.msg);
+      } catch (err) { setError(err instanceof Error ? err.message : '更新失败'); }
+      finally { setBusy(false); }
+    }});
   };
 
   return (
-    <details>
+    <>
+      <details>
       <summary className="cursor-pointer font-semibold">前端临时屏蔽（JS）</summary>
       <Card className="mt-3">
         <CardBody className="gap-4">
@@ -73,5 +71,7 @@ export default function PagePatchEditor() {
         </CardBody>
       </Card>
     </details>
+    <AdminConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
+    </>
   );
 }

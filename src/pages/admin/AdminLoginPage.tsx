@@ -23,6 +23,7 @@ const AdminLoginPage: React.FC = () => {
     const [challengeToken, setChallengeToken] = useState<string | null>(null);
     const [isVisible, setIsVisible] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
+    const [errorMessage, setErrorMessage] = useState('');
     const navigate = useNavigate();
     const location = useLocation();
     const { isAuthenticated, isLoading: authLoading, principal, refresh } = useAdminAuth();
@@ -49,7 +50,8 @@ const AdminLoginPage: React.FC = () => {
             showToast('请输入账号和密码', 'warning');
             return;
         }
-        setIsLoading(true);
+            setErrorMessage('');
+            setIsLoading(true);
         try {
             const response = await adminApiService.login(username.trim(), password);
             if (response.code !== 20000) throw new Error(response.msg || '登录失败');
@@ -61,6 +63,7 @@ const AdminLoginPage: React.FC = () => {
             await finishLogin();
         } catch (error) {
             const message = error instanceof Error ? error.message : '登录失败，请检查网络连接';
+            setErrorMessage(message);
             showToast(message, 'error');
         } finally {
             setIsLoading(false);
@@ -79,7 +82,9 @@ const AdminLoginPage: React.FC = () => {
             if (response.code !== 20000) throw new Error(response.msg || '动态验证码错误');
             await finishLogin();
         } catch (error) {
-            showToast(error instanceof Error ? error.message : 'MFA 验证失败', 'error');
+            const message = error instanceof Error ? error.message : 'MFA 验证失败';
+            setErrorMessage(message);
+            showToast(message, 'error');
         } finally {
             setIsLoading(false);
         }
@@ -97,6 +102,7 @@ const AdminLoginPage: React.FC = () => {
                 </CardHeader>
                 <Divider />
                 <CardBody className="pt-6">
+                    {errorMessage && <Alert color="danger" variant="flat" title="登录失败" description={errorMessage} className="mb-4" />}
                     {challengeToken ? (
                         <Form onSubmit={submitMfa} className="space-y-5">
                             <Alert color="primary" variant="flat" title="需要双重验证" description="请输入身份验证器中当前显示的 6 位动态验证码。" />
@@ -111,7 +117,7 @@ const AdminLoginPage: React.FC = () => {
                             />
                             <div className="flex w-full gap-2">
                                 <Button variant="flat" startContent={<ArrowLeft className="h-4 w-4" />} onPress={() => { setChallengeToken(null); setMfaCode(''); }}>返回</Button>
-                                <Button type="submit" color="primary" className="flex-1" isLoading={isLoading}>验证并登录</Button>
+                                <Button type="submit" color="primary" className="flex-1" isLoading={isLoading} isDisabled={isLoading}>验证并登录</Button>
                             </div>
                         </Form>
                     ) : (
@@ -127,7 +133,7 @@ const AdminLoginPage: React.FC = () => {
                                 type={isVisible ? 'text' : 'password'}
                                 isRequired
                             />
-                            <Button type="submit" color="primary" size="lg" className="w-full font-medium" isLoading={isLoading}>登录</Button>
+                            <Button type="submit" color="primary" size="lg" className="w-full font-medium" isLoading={isLoading} isDisabled={isLoading}>登录</Button>
                         </Form>
                     )}
                 </CardBody>

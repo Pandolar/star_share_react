@@ -89,6 +89,8 @@ export const CsAiManagementPanel: React.FC<Props> = ({ selectedConversationIds, 
   const [stats, setStats] = useState<Data>({});
   const [statsDays, setStatsDays] = useState(7);
   const [statsLoading, setStatsLoading] = useState(false);
+  const [statsError, setStatsError] = useState('');
+  const statsRequest = useRef(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [auditId, setAuditId] = useState('');
@@ -103,12 +105,18 @@ export const CsAiManagementPanel: React.FC<Props> = ({ selectedConversationIds, 
     const value = await adminApiService.getCsAiConfig();
     setSettings(value); setAi(object(value.ai)); setLearning(object(value.learning)); setSla(object(value.sla)); setGroups(records(value.groups));
   }, [canReadConfig]);
-  const refreshStats = async (days = statsDays) => {
-    setStatsLoading(true);
-    try { setStats(await adminApiService.getCsAiStats(days, selectedProductId)); }
-    catch (e) { setError(e instanceof Error ? e.message : '统计加载失败'); }
-    finally { setStatsLoading(false); }
-  };
+  const refreshStats = useCallback(async () => {
+    const request = ++statsRequest.current;
+    setStatsLoading(true); setStatsError('');
+    try {
+      const value = await adminApiService.getCsAiStats(statsDays, selectedProductId);
+      if (request === statsRequest.current) setStats(value);
+    } catch (e) {
+      if (request === statsRequest.current) setStatsError(e instanceof Error ? e.message : '请稍后刷新统计。');
+    } finally {
+      if (request === statsRequest.current) setStatsLoading(false);
+    }
+  }, [statsDays, selectedProductId]);
   const run = async (operation: () => Promise<void>, success = '操作成功') => {
     if (busy) return;
     setBusy(true); setError('');
@@ -116,32 +124,36 @@ export const CsAiManagementPanel: React.FC<Props> = ({ selectedConversationIds, 
     catch (e) { setError(e instanceof Error ? e.message : '操作失败'); }
     finally { setBusy(false); }
   };
+  const stopAi = () => run(async () => { await adminApiService.stopCsAi(); await loadSettings(); });
   useEffect(() => {
     if (canManageAI && canReadConfig) void run(loadSettings, '');
   }, [canManageAI, canReadConfig, loadSettings]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (activeTab !== 'audit' || !canReadConversation) return;
-    let active = true;
     setStats({});
-    void adminApiService.getCsAiStats(statsDays, selectedProductId).then(value => { if (active) setStats(value); })
-      .catch(e => { if (active) setError(e instanceof Error ? e.message : '统计加载失败'); });
-    return () => { active = false; };
-  }, [activeTab, canReadConversation, selectedProductId, statsDays]);
-  if (!canManageAI) return <div className="space-y-3">
+    void refreshStats();
+    return () => { statsRequest.current += 1; };
+  }, [activeTab, canReadConversation, refreshStats]);
+  const manualAssist = !can('customer_service.assist.generate') && <Alert color="warning" variant="flat" title="未获授权使用人工 AI 助手" description="人工 AI 助手在会话中按需生成回复草稿，需要单独授予「AI 辅助生成」权限；此权限与 AI 代答和知识管理权限独立。" />;
+  if (!canManageAI) return <div className="admin-panel space-y-3">
     {onClose && <div className="flex justify-end"><Button size="sm" onPress={onClose}>返回会话</Button></div>}
+    {manualAssist}
     {canReadConversation && <CsKnowledgeWorkspace selectedConversationIds={selectedConversationIds} selectedProductId={selectedProductId} initialMessageId={knowledgeMessageId} onOpenConversation={onOpenConversation} />}
   </div>;
   const publishedAi = object(settings.ai);
   const strategyDirty = JSON.stringify(ai) !== JSON.stringify(publishedAi)
     || JSON.stringify(learning) !== JSON.stringify(object(settings.learning))
     || JSON.stringify(sla) !== JSON.stringify(object(settings.sla));
-  return <div className="space-y-4">
+  return <div className="admin-panel space-y-4">
     <div className="flex justify-between items-center"><h2 className="font-semibold">客服自动化与知识管理</h2>{onClose && <Button size="sm" onPress={onClose}>关闭</Button>}</div>
+    {manualAssist}
     {!canReadConfig && <Alert color="warning" title="处理策略不可读" description="当前账号缺少“读取客服运行配置”权限；模型连接和已获授权的命令操作仍可使用。" />}
     {!canReadConversation && <Alert color="warning" title="会话数据不可读" description="当前账号缺少“查看客服会话”权限；知识审核、统计和命令任务记录不会加载。" />}
-    {error && <Alert color="danger" title={error} />}
+    {error && <Alert color="danger" title="客服自动化操作未完成" description={error} />}
     <Tabs aria-label="客服管理功能" selectedKey={activeTab} onSelectionChange={(key) => setActiveTab(String(key))}>
-      <Tab key="config" title="处理策略">{!canReadConfig ? <div className="mt-3"><Alert color="warning" title="处理策略不可用" description="需要“读取客服运行配置”权限才能读取当前值并安全修改 AI 策略。" /></div> : <div className="mt-3 space-y-3">
+      <Tab key="config" title="处理策略">{!canReadConfig ? <div className="mt-3"><Alert color="warning" title="处理策略不可用" description="需要“读取客服运行配置”权限才能读取当前值并安全修改 AI 策略。" /></div> : !Object.keys(settings).length ? <div className="mt-3">
+        {error ? <div className="flex flex-wrap gap-2"><Button size="sm" variant="flat" isDisabled={busy} onPress={() => void run(loadSettings, '')}>重新加载处理策略</Button><Button size="sm" color="danger" variant="flat" isDisabled={busy} onPress={() => void stopAi()}>立即停止全部 AI</Button></div> : <p role="status" className="text-sm text-default-500">正在加载当前处理策略…</p>}
+      </div> : <div className="mt-3 space-y-3">
         <Alert color={publishedAi.enabled ? 'success' : 'default'} title={publishedAi.enabled ? `已生效：AI 代答（${publishedAi.mode === 'auto' ? '有依据时自动发送' : '先生成建议，人工确认'}）` : '已生效：人工模式，AI 代答关闭'} description={`外部依赖：${Object.entries(object(settings.integrations)).map(([key, value]) => `${({ chat: '对客回复', command: '指令理解', mining: '知识提炼', knowledge: '知识库', vision: '图片识别' } as Record<string, string>)[key] || key} ${value ? '已配置' : '未配置'}`).join(' · ')}。修改下方表单需要保存后才生效；保存失败会保留原运行设置。`} />
         {strategyDirty && <p className="text-sm text-warning-700">表单有尚未保存的修改；上方显示的是当前已生效的策略。</p>}
         <Card><CardBody className="gap-3">
@@ -189,18 +201,21 @@ export const CsAiManagementPanel: React.FC<Props> = ({ selectedConversationIds, 
           <div className="space-y-1"><NumberInput label="每会话每日 AI 调用上限" value={number(ai.max_daily_calls)} onValueChange={(value) => setAi({ ...ai, max_daily_calls: value })} isDisabled={!can('customer_service.ai.manage')} /><p className="text-xs text-default-500">防止异常会话无限消耗模型额度，超出后当天转人工。</p></div>
         </div></details>
         <details><summary className="text-sm">分组与分类路由</summary><div className="space-y-2 mt-2">{groups.map((group, index) => <div key={text(group.id)} className="grid grid-cols-3 gap-2"><Input label="分组ID" value={text(group.id)} isReadOnly /><Input label="名称" value={text(group.name)} onValueChange={(value) => setGroups(groups.map((g, i) => i === index ? { ...g, name: value } : g))} /><KeywordInput label="匹配分类ID" value={strings(group.category_ids)} onChange={(next) => setGroups(groups.map((g, i) => i === index ? { ...g, category_ids: next } : g))} /></div>)}<Button size="sm" onPress={() => setGroups([...groups, { id: `group_${Date.now()}`, name: '新分组', category_ids: [], enabled: true }])}>添加分组</Button></div></details>
-        <div className="flex gap-2"><Button color="primary" isDisabled={busy || !can('customer_service.ai.manage')} onPress={() => void run(async () => { const value = await adminApiService.updateCsAiConfig({ revision: settings.revision, ai, learning, sla, groups }); setSettings(value); setAi(object(value.ai)); setLearning(object(value.learning)); setSla(object(value.sla)); }, '策略已保存')}>保存策略</Button><Button color="danger" variant="flat" isDisabled={busy || !can('customer_service.ai.manage')} onPress={() => void run(async () => { await adminApiService.stopCsAi(); await loadSettings(); })}>立即停止全部 AI</Button></div>
+        <div className="flex gap-2"><Button color="primary" isDisabled={busy || !can('customer_service.ai.manage')} onPress={() => void run(async () => { const value = await adminApiService.updateCsAiConfig({ revision: settings.revision, ai, learning, sla, groups }); setSettings(value); setAi(object(value.ai)); setLearning(object(value.learning)); setSla(object(value.sla)); }, '策略已保存')}>保存策略</Button><Button color="danger" variant="flat" isDisabled={busy || !can('customer_service.ai.manage')} onPress={() => void stopAi()}>立即停止全部 AI</Button></div>
       </div>}</Tab>
       <Tab key="knowledge" title="知识管理"><CsKnowledgeWorkspace selectedConversationIds={selectedConversationIds} selectedProductId={selectedProductId} initialMessageId={knowledgeMessageId} onOpenConversation={onOpenConversation} /></Tab>
       <Tab key="command" title="命令中心"><CsCommandPanel selectedConversationIds={selectedConversationIds} /></Tab>
       <Tab key="connections" title="模型连接" isDisabled={!can('customer_service.ai.manage')}><CsAiConnectionsPanel /></Tab>
       <Tab key="audit" title="统计质检"><div className="space-y-4 mt-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Select size="sm" label="统计周期" className="w-36" selectedKeys={[String(statsDays)]} onSelectionChange={(keys) => setStatsDays(Number(Array.from(keys)[0] || 7))}>
+          <Select size="sm" label="统计周期" className="w-36" selectedKeys={[String(statsDays)]} isDisabled={busy} onSelectionChange={(keys) => setStatsDays(Number(Array.from(keys)[0] || 7))}>
             {[7, 14, 30, 90].map((days) => <SelectItem key={String(days)}>近 {days} 天</SelectItem>)}
           </Select>
-          <Button size="sm" isLoading={statsLoading} onPress={() => void refreshStats()}>刷新统计</Button>
+          <Button size="sm" isLoading={statsLoading && canReadConversation} isDisabled={statsLoading || !canReadConversation} onPress={() => void refreshStats()}>刷新统计</Button>
         </div>
+        {canReadConversation && statsLoading && <p role="status" className="text-sm text-default-500">正在加载 AI 回复统计…</p>}
+        {canReadConversation && statsError && <Alert color="danger" title="AI 回复统计加载失败" description={statsError} />}
+        {canReadConversation && Object.keys(stats).length > 0 && <>
         <section className="space-y-2">
           <p className="text-sm font-semibold">回复概览（近 {number(stats.period_days) || statsDays} 天）</p>
           <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
@@ -247,10 +262,11 @@ export const CsAiManagementPanel: React.FC<Props> = ({ selectedConversationIds, 
             <StatCard label="本周期新增" value={number(object(stats.knowledge).mined_in_period)} hint="学习+手动录入合计" />
           </div>
         </section>
+        </>}
         <div className="grid gap-4 md:grid-cols-2">
-          <section className="space-y-2">
+          {canReadConversation && Object.keys(stats).length > 0 && <section className="space-y-2">
             <p className="text-sm font-semibold">最近质检记录</p>
-            {records(stats.recent_audits).length === 0 && <p className="text-xs text-default-400">还没有质检评分，挑几条 AI 回复打打分。</p>}
+            {records(stats.recent_audits).length === 0 && <p className="text-xs text-default-500">所选周期内暂无 AI 回复质检记录。</p>}
             <div className="space-y-1.5">{records(stats.recent_audits).map((item, index) => {
               const meta = AUDIT_META[text(item.score)] || { label: text(item.score), color: 'default' as const };
               return <div key={index} className="flex flex-wrap items-center gap-2 rounded-lg border border-divider px-2 py-1.5 text-xs">
@@ -260,7 +276,7 @@ export const CsAiManagementPanel: React.FC<Props> = ({ selectedConversationIds, 
                 {!!item.comment && <span className="w-full text-default-600">{text(item.comment)}</span>}
               </div>;
             })}</div>
-          </section>
+          </section>}
           <section className="space-y-2">
             <p className="text-sm font-semibold">给 AI 回复打分</p>
             <p className="text-xs text-default-400">在会话里把鼠标放到 AI 回复上可看到消息ID；错误/语气问题会进入模型改进依据。</p>

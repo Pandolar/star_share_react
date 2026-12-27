@@ -56,6 +56,8 @@ import AdminPricingTable from '../../components/site/AdminPricingTable';
 import { AdminQuoteList, SpreadFields, validRule } from '../../components/site/AdminSpread';
 import { percent } from '../../components/site/distributorPricing';
 import distributorLifecycleApi, { LifecycleRisk } from '../../services/distributorLifecycleApi';
+import { useDebouncedValue } from '../../admin/useAdminDraft';
+import { ErrorBlock } from '../../admin/ui';
 
 type PermissionKey = 'can_login' | 'can_generate_cdk' | 'can_withdraw' | 'can_create_sub_distributor';
 type DetailTabKey = 'account' | 'discount' | 'wallet' | 'sites' | 'subs';
@@ -181,9 +183,11 @@ const DistributorsManagePage: React.FC = () => {
 
     // 列表
     const [distributors, setDistributors] = useState<Distributor[]>([]);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [listError, setListError] = useState('');
     const [searchInput, setSearchInput] = useState(initialParams.get('query') || '');
     const [query, setQuery] = useState(initialParams.get('query') || '');
+    const debouncedSearch = useDebouncedValue(searchInput);
     const [statusFilter, setStatusFilter] = useState(initialParams.get('status') || '');
     const [currentPage, setCurrentPage] = useState(Math.max(1, Number(initialParams.get('page')) || 1));
     const [pageSize, setPageSize] = useState(Math.max(1, Number(initialParams.get('page_size')) || 10));
@@ -206,6 +210,7 @@ const DistributorsManagePage: React.FC = () => {
     const [closeConfirm, setCloseConfirm] = useState('');
     const [closeStockConfirmed, setCloseStockConfirmed] = useState(false);
     const [closeRisks, setCloseRisks] = useState<LifecycleRisk | null>(null);
+    const [closing, setClosing] = useState(false);
     const [step, setStep] = useState(1);
     const [domain, setDomain] = useState('');
     const [selectedProducts, setSelectedProducts] = useState<string[]>([]);
@@ -276,6 +281,7 @@ const DistributorsManagePage: React.FC = () => {
     const fetchDistributors = useCallback(async () => {
         const seq = ++sequence.current.list;
         setLoading(true);
+        setListError('');
         try {
             const params = {
                 current_page: currentPage,
@@ -295,14 +301,14 @@ const DistributorsManagePage: React.FC = () => {
             } else {
                 setDistributors([]);
                 setTotal(0);
-                showToast(response.msg || '获取分销商列表失败', 'error');
+                setListError(response.msg || '获取分销商列表失败');
             }
         } catch (error: unknown) {
             if (seq !== sequence.current.list) return;
             setDistributors([]);
             setTotal(0);
             const failure = error as { response?: { data?: { msg?: string } }; message?: string };
-            showToast(failure.response?.data?.msg || failure.message || '获取分销商列表失败', 'error');
+            setListError(failure.response?.data?.msg || failure.message || '获取分销商列表失败');
         } finally {
             if (seq === sequence.current.list) setLoading(false);
         }
@@ -314,6 +320,11 @@ const DistributorsManagePage: React.FC = () => {
     useEffect(() => {
         updateUrl({ query: query || null, status: statusFilter || null, page: String(currentPage), page_size: String(pageSize) });
     }, [query, statusFilter, currentPage, pageSize, updateUrl]);
+    useEffect(() => {
+        if (debouncedSearch !== searchInput || debouncedSearch.trim() === query.trim()) return;
+        setQuery(debouncedSearch.trim());
+        setCurrentPage(1);
+    }, [debouncedSearch, searchInput, query]);
 
     const applySearch = () => {
         setCurrentPage(1);
@@ -362,10 +373,12 @@ const DistributorsManagePage: React.FC = () => {
         finally { setFormSubmitting(false); }
     };
     const handleCloseDistributor = async () => {
-        if (!closeTarget || closeConfirm !== closeTarget.username) return;
+        if (closing || !closeTarget || closeConfirm !== closeTarget.username) return;
+        setClosing(true);
         try { await distributorLifecycleApi.action(closeTarget.id, 'close', { confirm: closeConfirm, convert_cdk_to_public_white: closeStockConfirmed });
             closeModal.onClose(); setDetail(null); showToast('分销商已永久关闭', 'success'); await fetchDistributors(); }
         catch (error: unknown) { showToast(error instanceof Error ? error.message : '关闭失败', 'error'); }
+        finally { setClosing(false); }
     };
 
     const validateForm = (isCreate: boolean): boolean => {
@@ -720,7 +733,7 @@ const DistributorsManagePage: React.FC = () => {
     };
 
     const handleToggleStatus = async () => {
-        if (!statusTarget) return;
+        if (!statusTarget || statusSubmitting) return;
         setStatusSubmitting(true);
         try {
             const nextStatus = statusTarget.status === 1 ? 0 : 1;
@@ -746,7 +759,7 @@ const DistributorsManagePage: React.FC = () => {
     };
 
     const handleDelete = async () => {
-        if (!deleteTarget) return;
+        if (!deleteTarget || formSubmitting) return;
         setFormSubmitting(true);
         try {
             const response = await adminApiService.deleteDistributor(deleteTarget.id);
@@ -1083,17 +1096,20 @@ const DistributorsManagePage: React.FC = () => {
 
     const renderList = () => (
         <>
-            <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_12rem_auto]">
+            <div className="admin-filter-bar">
                 <Input
+                    className="min-w-60 flex-1"
+                    aria-label="搜索分销商"
                     value={searchInput}
                     onValueChange={setSearchInput}
-                    onKeyDown={(event) => event.key === 'Enter' && applySearch()}
+                    onKeyDown={(event) => event.key === 'Enter' && !event.nativeEvent.isComposing && applySearch()}
                     placeholder="搜索账号 / 店名 / 域名 / 备注"
                     startContent={<Search className="h-4 w-4 text-default-400" />}
                     isClearable
                     onClear={resetFilters}
                 />
                 <Select
+                    className="w-48"
                     aria-label="状态筛选"
                     placeholder="全部状态"
                     selectedKeys={[statusFilter || 'all']}
@@ -1127,7 +1143,7 @@ const DistributorsManagePage: React.FC = () => {
                     <TableColumn>创建时间</TableColumn>
                     <TableColumn>操作</TableColumn>
                 </TableHeader>
-                <TableBody isLoading={loading} loadingContent={<Spinner label="加载分销商中..." />} emptyContent="没有符合条件的分销商">
+                <TableBody isLoading={loading} loadingContent={<Spinner label="正在加载分销商…" />} emptyContent={listError ? <ErrorBlock error={listError} onRetry={fetchDistributors} /> : '没有符合条件的分销商'}>
                     {distributors.map((distributor) => (
                         <TableRow key={distributor.id}>
                             <TableCell>
@@ -1725,7 +1741,7 @@ const DistributorsManagePage: React.FC = () => {
                             </ModalBody>
                             <ModalFooter>
                                 <Button variant="light" onPress={onClose}>取消</Button>
-                                <Button color={statusTarget?.status === 1 ? 'warning' : 'success'} isLoading={statusSubmitting} onPress={handleToggleStatus}>
+                                <Button color={statusTarget?.status === 1 ? 'warning' : 'success'} isLoading={statusSubmitting} isDisabled={statusSubmitting} onPress={handleToggleStatus}>
                                     确认{statusTarget?.status === 1 ? '停用' : '启用'}
                                 </Button>
                             </ModalFooter>
@@ -1734,7 +1750,7 @@ const DistributorsManagePage: React.FC = () => {
                 </ModalContent>
             </Modal>
 
-            <Modal isOpen={closeModal.isOpen} onOpenChange={closeModal.onOpenChange} placement="center">
+            <Modal isOpen={closeModal.isOpen} onOpenChange={() => { if (!closing) closeModal.onOpenChange(); }} isDismissable={!closing} placement="center">
                 <ModalContent>
                     {(onClose) => <><ModalHeader>永久关闭分销商</ModalHeader><ModalBody className="gap-3">
                         <Alert color="danger" title={closeTarget?.username || ''} description="关闭不可撤销，不会删除已使用的账号记录。" />
@@ -1742,7 +1758,7 @@ const DistributorsManagePage: React.FC = () => {
                         {closeRisks && <p>将关闭 {closeRisks.sites} 个站点，释放 {closeRisks.exclusive_members} 位会员。尚有 {closeRisks.open_orders} 笔未支付订单、{closeRisks.active_children} 个下级代理。</p>}
                         {Boolean(closeRisks?.unresolved_cdk_stock) && <Switch isSelected={closeStockConfirmed} onValueChange={setCloseStockConfirmed}>确认转换未使用卡密为公共白牌</Switch>}
                         <Input label="输入账号确认" value={closeConfirm} onValueChange={setCloseConfirm} />
-                    </ModalBody><ModalFooter><Button variant="light" onPress={onClose}>取消</Button><Button color="danger" isDisabled={closeConfirm !== closeTarget?.username || Boolean(closeRisks?.unresolved_cdk_stock && !closeStockConfirmed)} onPress={handleCloseDistributor}>永久关闭</Button></ModalFooter></>}
+                    </ModalBody><ModalFooter><Button variant="light" isDisabled={closing} onPress={onClose}>取消</Button><Button color="danger" isLoading={closing} isDisabled={closing || closeConfirm !== closeTarget?.username || Boolean(closeRisks?.unresolved_cdk_stock && !closeStockConfirmed)} onPress={handleCloseDistributor}>永久关闭</Button></ModalFooter></>}
                 </ModalContent>
             </Modal>
             <Modal isOpen={deleteModal.isOpen} onOpenChange={deleteModal.onOpenChange} placement="center">
@@ -1756,7 +1772,7 @@ const DistributorsManagePage: React.FC = () => {
                             </ModalBody>
                             <ModalFooter>
                                 <Button variant="light" onPress={onClose}>取消</Button>
-                                <Button color="danger" isLoading={formSubmitting} onPress={handleDelete}>确认删除</Button>
+                                <Button color="danger" isLoading={formSubmitting} isDisabled={formSubmitting} onPress={handleDelete}>确认删除</Button>
                             </ModalFooter>
                         </>
                     )}

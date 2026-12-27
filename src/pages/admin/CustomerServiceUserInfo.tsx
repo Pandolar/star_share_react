@@ -79,16 +79,17 @@ const ProductContextSection: React.FC<{ data: AdminCsProductContext; onRefresh: 
   const [refreshError, setRefreshError] = useState('');
   const external = data.external;
   const refresh = async () => {
+    if (refreshing) return;
     setRefreshing(true); setRefreshError('');
     try { await onRefresh(); }
     catch (caught) { setRefreshError(caught instanceof Error ? caught.message : '刷新失败'); }
     finally { setRefreshing(false); }
   };
   return (
-    <section className="space-y-3">
+    <details open className="space-y-3">
+      <summary className="cursor-pointer text-sm font-semibold"><h3 className="inline">产品侧计费信息</h3></summary>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-sm font-semibold">产品侧计费信息</h3>
           <Chip size="sm" variant="flat">{data.product?.name || '产品'}</Chip>
           {external ? <Chip size="sm" variant="flat" color={data.stale ? 'warning' : 'success'}>{data.stale ? '数据可能已过期' : '数据正常'}</Chip> : null}
         </div>
@@ -96,11 +97,11 @@ const ProductContextSection: React.FC<{ data: AdminCsProductContext; onRefresh: 
           {external?.as_of ? <span className="text-xs text-default-500">截至 {formatDateTime(external.as_of)}</span> : null}
           {external?.links?.billing ? <a className="text-xs text-primary underline" href={external.links.billing} target="_blank" rel="noreferrer">产品账单</a> : null}
           {external?.links?.orders ? <a className="text-xs text-primary underline" href={external.links.orders} target="_blank" rel="noreferrer">产品订单</a> : null}
-          {data.can_refresh ? <Button size="sm" variant="flat" isLoading={refreshing} startContent={<RefreshCw className="h-4 w-4" />} onPress={() => void refresh()}>刷新</Button> : null}
+          {data.can_refresh ? <Button size="sm" variant="flat" isLoading={refreshing} isDisabled={refreshing} startContent={<RefreshCw className="h-4 w-4" />} onPress={() => void refresh()}>刷新产品计费信息</Button> : null}
         </div>
       </div>
-      {refreshError ? <Alert color="danger" title="刷新失败" description={refreshError} /> : null}
-      {!external ? <p className="text-sm text-default-500">该产品未提供订阅/订单数据{data.error ? `（${data.error}）` : '。'}</p> : <>
+      {refreshError ? <Alert color="danger" title="产品计费信息刷新失败" description={refreshError} /> : null}
+      {!external ? (!refreshError && (data.error ? <Alert color="warning" title="产品计费信息未能同步" description={data.error} /> : <p className="text-sm text-default-500">该产品暂无订阅或订单数据。</p>)) : <>
         {external.billing ? (
           <p className="text-sm text-default-600">
             <Chip size="sm" variant="flat">{BILLING_MODEL_LABELS[external.billing.model] || external.billing.model}</Chip>
@@ -163,7 +164,7 @@ const ProductContextSection: React.FC<{ data: AdminCsProductContext; onRefresh: 
         ) : null}
         {data.error ? <Alert color="warning" variant="flat" title="最近一次同步失败" description={data.error} /> : null}
       </>}
-    </section>
+    </details>
   );
 };
 
@@ -240,7 +241,7 @@ export default function CustomerServiceUserInfo({ conversationId, onClose }: Pro
         <ModalHeader>用户资料与购买记录</ModalHeader>
         <ModalBody className="gap-5">
           {loading && !detail ? (
-            <div className="flex min-h-64 items-center justify-center"><Spinner label="加载用户资料中..." /></div>
+            <div className="flex min-h-64 items-center justify-center"><Spinner label="正在加载用户资料…" /></div>
           ) : error && !detail ? (
             <Alert
               color="danger"
@@ -250,8 +251,8 @@ export default function CustomerServiceUserInfo({ conversationId, onClose }: Pro
             />
           ) : detail ? <>
             {error && <Alert color="danger" title="购买记录刷新失败" description={error} endContent={<Button size="sm" variant="flat" onPress={() => setRetry((value) => value + 1)}>重试</Button>} />}
-            <section className="space-y-3">
-              <h3 className="text-sm font-semibold">账号资料</h3>
+            <details open className="space-y-3">
+              <summary className="cursor-pointer text-sm font-semibold"><h3 className="inline">账号资料</h3></summary>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <Card shadow="none" className="border border-divider"><CardBody className="gap-1 p-3"><span className="text-xs text-default-500">用户名</span><span className="break-all text-sm font-medium">{detail.user.profile.username || '-'}</span></CardBody></Card>
                 <Card shadow="none" className="border border-divider"><CardBody className="gap-1 p-3"><span className="text-xs text-default-500">邮箱</span><span className="break-all text-sm font-medium">{detail.user.profile.email || '-'}</span></CardBody></Card>
@@ -262,12 +263,12 @@ export default function CustomerServiceUserInfo({ conversationId, onClose }: Pro
                 <div className="rounded-medium bg-default-50 p-3 text-sm"><span className="text-default-500">累计购买</span><p className="mt-1 font-medium">{detail.user.billing.paid_orders} 笔 / {formatMoney(detail.user.billing.paid_amount)}</p></div>
                 <div className="rounded-medium bg-default-50 p-3 text-sm"><span className="text-default-500">用户备注（内部可见）</span><p className="mt-1 whitespace-pre-wrap break-words">{detail.user.profile.remarks || '未填写'}</p></div>
               </div>
-            </section>
+            </details>
 
             <Divider />
 
-            <section className="space-y-3">
-              <h3 className="text-sm font-semibold">当前套餐</h3>
+            <details open className="space-y-3">
+              <summary className="cursor-pointer text-sm font-semibold"><h3 className="inline">当前套餐</h3></summary>
               {entitlements.length === 0 ? <p className="text-sm text-default-500">暂无有效套餐</p> : (
                 <div className="grid gap-3 sm:grid-cols-2">
                   {entitlements.map((item, index) => (
@@ -280,7 +281,7 @@ export default function CustomerServiceUserInfo({ conversationId, onClose }: Pro
                   ))}
                 </div>
               )}
-            </section>
+            </details>
 
             {detail.product_context && (detail.product_context.product?.id !== 0 || detail.product_context.external) ? <>
               <Divider />
@@ -292,11 +293,11 @@ export default function CustomerServiceUserInfo({ conversationId, onClose }: Pro
 
             <Divider />
 
-            <section className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">历史购买订单</h3><span className="text-sm text-default-500">共 {totalOrders} 笔</span></div>
+            <details open className="space-y-3">
+              <summary className="cursor-pointer text-sm font-semibold"><h3 className="inline">历史购买订单<span className="ml-2 font-normal text-default-500">共 {totalOrders} 笔</span></h3></summary>
               <Table aria-label="历史购买订单" classNames={{ wrapper: 'overflow-x-auto', table: 'min-w-[760px]' }}>
                 <TableHeader><TableColumn>订单</TableColumn><TableColumn>套餐 / 类型</TableColumn><TableColumn>现金实付</TableColumn><TableColumn>返利抵扣</TableColumn><TableColumn>支付时间</TableColumn></TableHeader>
-                <TableBody isLoading={loading} loadingContent={<Spinner label="加载订单中..." />} emptyContent={error ? '本页订单加载失败，请重试' : '暂无历史购买订单'}>
+                <TableBody isLoading={loading} loadingContent={<Spinner label="正在加载本页订单…" />} emptyContent={error ? '本页订单加载失败，请重试' : '暂无历史购买订单'}>
                   {(purchaseHistory?.current_page === page ? purchaseHistory.orders : []).map((order) => (
                     <TableRow key={order.id}>
                       <TableCell><span className="font-mono text-xs">{order.order_id}</span></TableCell>
@@ -309,7 +310,7 @@ export default function CustomerServiceUserInfo({ conversationId, onClose }: Pro
                 </TableBody>
               </Table>
               {totalPages > 1 && <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><span className="text-sm text-default-500">第 {page} / {totalPages} 页</span><Pagination page={page} total={totalPages} showControls onChange={setPage} /></div>}
-            </section>
+            </details>
           </> : null}
         </ModalBody>
         <ModalFooter><Button variant="light" onPress={onClose}>关闭</Button></ModalFooter>

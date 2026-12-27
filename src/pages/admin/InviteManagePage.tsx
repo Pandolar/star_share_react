@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -37,6 +37,9 @@ import InviteCashbackConfigEditor from './InviteCashbackConfigEditor';
 import { InviteCashbackDataCenter } from './InviteCashbackDataCenter';
 
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
+import { useDebouncedValue } from '../../admin/useAdminDraft';
+import { ErrorBlock } from '../../admin/ui';
+
 interface InvitePolicyFormState {
   enabled: boolean;
   reward_mode: 'duration';
@@ -61,6 +64,7 @@ const createDefaultCashbackConfig = (): InviteCashbackConfig => ({
 });
 
 const INVITER_PAGE_SIZE = 10;
+const workorderAmount = (item: WorkOrder) => item.amount == null ? '未记录' : `¥${Number(item.amount).toFixed(2)}`;
 
 const buildPolicyPayload = (form: InvitePolicyFormState) => ({
   enabled: form.enabled,
@@ -113,7 +117,9 @@ const InviteManagePage: React.FC = () => {
   const [rewardStatusFilter, setRewardStatusFilter] = useState<string>('all');
   const [rewardSearchInput, setRewardSearchInput] = useState('');
   const [rewardSearch, setRewardSearch] = useState('');
+  const debouncedRewardSearch = useDebouncedValue(rewardSearchInput);
   const [rewardsLoading, setRewardsLoading] = useState(true);
+  const [rewardsError, setRewardsError] = useState('');
   const [inviteRewards, setInviteRewards] = useState<InviteRewardRecord[]>([]);
   const [rewardsPage, setRewardsPage] = useState(1);
   const [rewardsPageSize, setRewardsPageSize] = useState(20);
@@ -121,6 +127,7 @@ const InviteManagePage: React.FC = () => {
   const [rewardsTotalPages, setRewardsTotalPages] = useState(1);
 
   const [workordersLoading, setWorkordersLoading] = useState(true);
+  const [workordersError, setWorkordersError] = useState('');
   const [workorders, setWorkorders] = useState<WorkOrder[]>([]);
   const [selectedWorkorder, setSelectedWorkorder] = useState<WorkOrder | null>(null);
   const [workorderStatus, setWorkorderStatus] = useState('pending');
@@ -150,8 +157,10 @@ const InviteManagePage: React.FC = () => {
   const { isOpen: isWorkorderOpen, onOpen: onWorkorderOpen, onClose: onWorkorderClose } = useDisclosure();
 
   const [usersLoading, setUsersLoading] = useState(true);
+  const [usersError, setUsersError] = useState('');
   const [usersSearchInput, setUsersSearchInput] = useState('');
   const [usersSearch, setUsersSearch] = useState('');
+  const debouncedUsersSearch = useDebouncedValue(usersSearchInput);
   const [inviterUsers, setInviterUsers] = useState<User[]>([]);
   const [inviterUsersPage, setInviterUsersPage] = useState(1);
   const [inviterUsersTotal, setInviterUsersTotal] = useState(0);
@@ -160,6 +169,7 @@ const InviteManagePage: React.FC = () => {
   const [inviterPolicyForm, setInviterPolicyForm] = useState<InvitePolicyFormState>(createDefaultPolicyForm());
   const [savingInviterPolicy, setSavingInviterPolicy] = useState(false);
   const { isOpen: isInviterOpen, onOpen: onInviterOpen, onClose: onInviterClose } = useDisclosure();
+  const requestSequence = useRef({ rewards: 0, workorders: 0, users: 0 });
 
   const loadPolicy = useCallback(async () => {
     if (!canReadPolicy) { setPolicyLoading(false); return; }
@@ -210,7 +220,8 @@ const InviteManagePage: React.FC = () => {
 
   const loadRewards = useCallback(async () => {
     if (!canReadRewards) { setRewardsLoading(false); return; }
-    setRewardsLoading(true);
+    const request = ++requestSequence.current.rewards;
+    setRewardsLoading(true); setRewardsError('');
     try {
       const params: Record<string, any> = {
         current_page: rewardsPage,
@@ -225,6 +236,7 @@ const InviteManagePage: React.FC = () => {
         }
       }
       const response = await adminApiService.getInviteRewards(params);
+      if (request !== requestSequence.current.rewards) return;
       if (response.code !== 20000) {
         throw new Error(response.msg || '获取邀请奖励流水失败');
       }
@@ -235,20 +247,23 @@ const InviteManagePage: React.FC = () => {
       setRewardsTotalPages(nextTotalPages);
       if (rewardsPage > nextTotalPages) setRewardsPage(nextTotalPages);
     } catch (error) {
-      showToast(error instanceof Error ? error.message : '获取邀请奖励流水失败', 'error');
+      if (request !== requestSequence.current.rewards) return;
+      setRewardsError(error instanceof Error ? error.message : '获取邀请奖励流水失败');
       setInviteRewards([]);
       setRewardsTotal(0);
       setRewardsTotalPages(1);
     } finally {
-      setRewardsLoading(false);
+      if (request === requestSequence.current.rewards) setRewardsLoading(false);
     }
   }, [canReadRewards, rewardModeFilter, rewardSearch, rewardStatusFilter, rewardsPage, rewardsPageSize]);
 
   const loadWorkorders = useCallback(async () => {
     if (!canReadWithdrawals) { setWorkordersLoading(false); return; }
-    setWorkordersLoading(true);
+    const request = ++requestSequence.current.workorders;
+    setWorkordersLoading(true); setWorkordersError('');
     try {
       const response = await adminApiService.getWorkorders({ ticket_type: 'invite_withdraw' });
+      if (request !== requestSequence.current.workorders) return;
       if (response.code !== 20000) {
         throw new Error(response.msg || '获取提现工单失败');
       }
@@ -265,11 +280,12 @@ const InviteManagePage: React.FC = () => {
           .map((id) => [id, payableById.get(id)!]),
       ));
     } catch (error) {
-      showToast(error instanceof Error ? error.message : '获取提现工单失败', 'error');
+      if (request !== requestSequence.current.workorders) return;
+      setWorkordersError(error instanceof Error ? error.message : '获取提现工单失败');
       setWorkorders([]);
       setSelectedWorkorders(new Map());
     } finally {
-      setWorkordersLoading(false);
+      if (request === requestSequence.current.workorders) setWorkordersLoading(false);
     }
   }, [canReadWithdrawals]);
 
@@ -287,6 +303,7 @@ const InviteManagePage: React.FC = () => {
   });
 
   const handleBatchPaid = async () => {
+    if (batchPaying || workordersLoading || !canReviewWithdrawals) return;
     const ids = selectedPayableWorkorders.map((item) => item.id);
     if (!ids.length) {
       showToast('请先选择待处理、处理中或已审核的提现工单', 'warning');
@@ -313,13 +330,15 @@ const InviteManagePage: React.FC = () => {
   };
   const loadUsers = useCallback(async () => {
     if (!canReadUsers) { setUsersLoading(false); return; }
-    setUsersLoading(true);
+    const request = ++requestSequence.current.users;
+    setUsersLoading(true); setUsersError('');
     try {
       const response = await adminApiService.getUsers({
         current_page: inviterUsersPage,
         page_size: INVITER_PAGE_SIZE,
         querystring: usersSearch.trim() || undefined,
       });
+      if (request !== requestSequence.current.users) return;
       if (response.code !== 20000) {
         throw new Error(response.msg || '获取用户列表失败');
       }
@@ -331,12 +350,13 @@ const InviteManagePage: React.FC = () => {
       setInviterUsersTotalPages(nextTotalPages);
       if (inviterUsersPage > nextTotalPages) setInviterUsersPage(nextTotalPages);
     } catch (error) {
-      showToast(error instanceof Error ? error.message : '获取用户列表失败', 'error');
+      if (request !== requestSequence.current.users) return;
+      setUsersError(error instanceof Error ? error.message : '获取用户列表失败');
       setInviterUsers([]);
       setInviterUsersTotal(0);
       setInviterUsersTotalPages(1);
     } finally {
-      setUsersLoading(false);
+      if (request === requestSequence.current.users) setUsersLoading(false);
     }
   }, [canReadUsers, inviterUsersPage, usersSearch]);
   useEffect(() => { loadCashbackConfig(); }, [loadCashbackConfig]);
@@ -345,6 +365,18 @@ const InviteManagePage: React.FC = () => {
   useEffect(() => { loadRewards(); }, [loadRewards]);
   useEffect(() => { loadWorkorders(); }, [loadWorkorders]);
   useEffect(() => { loadUsers(); }, [loadUsers]);
+
+  useEffect(() => {
+    if (debouncedUsersSearch !== usersSearchInput || debouncedUsersSearch.trim() === usersSearch) return;
+    setInviterUsersPage(1);
+    setUsersSearch(debouncedUsersSearch.trim());
+  }, [debouncedUsersSearch, usersSearchInput, usersSearch]);
+
+  useEffect(() => {
+    if (debouncedRewardSearch !== rewardSearchInput || debouncedRewardSearch.trim() === rewardSearch) return;
+    setRewardsPage(1);
+    setRewardSearch(debouncedRewardSearch.trim());
+  }, [debouncedRewardSearch, rewardSearchInput, rewardSearch]);
 
   const applyUsersSearch = () => {
     const nextSearch = usersSearchInput.trim();
@@ -464,7 +496,7 @@ const InviteManagePage: React.FC = () => {
   };
 
   const handleUpdateWorkorder = async () => {
-    if (!selectedWorkorder) return;
+    if (!selectedWorkorder || updatingWorkorder || !canReviewWithdrawals) return;
     setUpdatingWorkorder(true);
     try {
       const response = await adminApiService.updateWorkorder({
@@ -529,8 +561,8 @@ const InviteManagePage: React.FC = () => {
       <Card>
         <CardHeader className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2"><Wallet className="w-4 h-4" /><span className="font-medium">邀请奖励流水</span></div>
-          <div className="flex gap-2 flex-wrap">
-            <Input placeholder="筛选邀请人ID" value={rewardSearchInput} onValueChange={setRewardSearchInput} onKeyDown={(event) => event.key === 'Enter' && applyRewardFilters()} className="w-40" />
+          <div className="admin-filter-bar">
+            <Input aria-label="邀请人 ID" placeholder="筛选邀请人 ID" value={rewardSearchInput} onValueChange={setRewardSearchInput} onKeyDown={event => event.key === 'Enter' && !event.nativeEvent.isComposing && applyRewardFilters()} className="w-40" />
             <Select
               selectedKeys={[rewardModeFilter]}
               onSelectionChange={(keys) => {
@@ -574,7 +606,7 @@ const InviteManagePage: React.FC = () => {
               <TableColumn>状态</TableColumn>
               <TableColumn>时间</TableColumn>
             </TableHeader>
-            <TableBody isLoading={rewardsLoading} loadingContent={<Spinner label="加载中..." />} emptyContent="暂无邀请奖励流水">
+            <TableBody isLoading={rewardsLoading} loadingContent={<Spinner label="正在加载邀请奖励流水…" />} emptyContent={rewardsError ? <ErrorBlock error={rewardsError} onRetry={loadRewards} /> : '当前筛选暂无邀请奖励流水'}>
               {inviteRewards.map((item) => (
                 <TableRow key={item.id}>
                   <TableCell>{item.order_id}</TableCell>
@@ -644,12 +676,12 @@ const InviteManagePage: React.FC = () => {
               color="success"
               variant="flat"
               startContent={<CheckCheck className="w-4 h-4" />}
-              isDisabled={!selectedPayableWorkorders.length}
+              isDisabled={!selectedPayableWorkorders.length || workordersLoading || batchPaying}
               onPress={onBatchPaidOpen}
             >
               批量完成已打款{selectedPayableWorkorders.length ? `（${selectedPayableWorkorders.length}）` : ''}
             </Button>}
-            <Button variant="flat" color="primary" startContent={<RefreshCw className="w-4 h-4" />} onPress={loadWorkorders}>刷新工单</Button>
+            <Button variant="flat" color="primary" startContent={<RefreshCw className="w-4 h-4" />} onPress={loadWorkorders} isDisabled={workordersLoading || batchPaying}>刷新工单</Button>
           </div>
         </CardHeader>
         <CardBody>
@@ -671,7 +703,7 @@ const InviteManagePage: React.FC = () => {
               <TableColumn>收款信息</TableColumn>
               <TableColumn>操作</TableColumn>
             </TableHeader>
-            <TableBody isLoading={workordersLoading} loadingContent={<Spinner label="加载中..." />} emptyContent="暂无提现工单">
+            <TableBody isLoading={workordersLoading} loadingContent={<Spinner label="正在加载提现工单…" />} emptyContent={workordersError ? <ErrorBlock error={workordersError} onRetry={loadWorkorders} /> : '暂无提现工单'}>
               {workorders.map((item) => {
                 const payable = ['pending', 'processing', 'approved'].includes(item.status);
                 return (
@@ -686,7 +718,7 @@ const InviteManagePage: React.FC = () => {
                     </TableCell>
                     <TableCell>{item.id}</TableCell>
                     <TableCell>{item.user_id}</TableCell>
-                    <TableCell>¥{Number(item.amount || 0).toFixed(2)}</TableCell>
+                    <TableCell><span className="tabular-nums">{workorderAmount(item)}</span></TableCell>
                     <TableCell>{renderStatusChip(item.status)}</TableCell>
                     <TableCell>
                       <div className="text-sm">
@@ -695,7 +727,7 @@ const InviteManagePage: React.FC = () => {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <Button size="sm" color="primary" variant="flat" isDisabled={canReviewWithdrawals ? !payable : false} onPress={() => openWorkorderModal(item)}>{canReviewWithdrawals ? '处理' : '查看'}</Button>
+                      <Button size="sm" color="primary" variant="flat" isDisabled={workordersLoading || (canReviewWithdrawals && !payable)} onPress={() => openWorkorderModal(item)}>{canReviewWithdrawals ? '处理' : '查看'}</Button>
                     </TableCell>
                   </TableRow>
                 );
@@ -710,12 +742,13 @@ const InviteManagePage: React.FC = () => {
       <Card>
         <CardHeader className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2"><Users className="w-4 h-4" /><span className="font-medium">邀请人专属规则</span></div>
-          <div className="flex gap-2 flex-wrap">
+          <div className="admin-filter-bar">
             <Input
+              aria-label="搜索用户邮箱或用户名"
               placeholder="搜索用户邮箱/用户名"
               value={usersSearchInput}
               onValueChange={setUsersSearchInput}
-              onKeyDown={(event) => event.key === 'Enter' && applyUsersSearch()}
+              onKeyDown={event => event.key === 'Enter' && !event.nativeEvent.isComposing && applyUsersSearch()}
               className="w-56"
             />
             <Button variant="flat" color="primary" startContent={<Search className="w-4 h-4" />} onPress={applyUsersSearch}>查询</Button>
@@ -730,7 +763,7 @@ const InviteManagePage: React.FC = () => {
               <TableColumn>当前规则</TableColumn>
               <TableColumn>操作</TableColumn>
             </TableHeader>
-            <TableBody isLoading={usersLoading} loadingContent={<Spinner label="加载中..." />} emptyContent="暂无用户数据">
+            <TableBody isLoading={usersLoading} loadingContent={<Spinner label="正在加载邀请人…" />} emptyContent={usersError ? <ErrorBlock error={usersError} onRetry={loadUsers} /> : '没有符合条件的用户'}>
               {inviterUsers.map((user) => (
                 <TableRow key={user.id}>
                   <TableCell>{user.id}</TableCell>
@@ -816,7 +849,7 @@ const InviteManagePage: React.FC = () => {
       </Modal>
 
 
-      <Modal isOpen={isBatchPaidOpen} onClose={onBatchPaidClose} size="lg">
+      <Modal isOpen={isBatchPaidOpen} onClose={() => { if (!batchPaying) onBatchPaidClose(); }} isDismissable={!batchPaying} size="lg" scrollBehavior="inside">
         <ModalContent>
           <ModalHeader>确认批量完成打款</ModalHeader>
           <ModalBody className="gap-3">
@@ -826,39 +859,47 @@ const InviteManagePage: React.FC = () => {
               title={`将 ${selectedPayableWorkorders.length} 条提现工单直接标记为已打款`}
               description="仅在支付宝实际转账完成后确认。提交后会同步结算返现订单，已打款状态不可撤回。"
             />
-            <div className="text-sm text-default-600">
-              合计金额：¥{selectedPayableWorkorders.reduce((sum, item) => sum + Number(item.amount || 0), 0).toFixed(2)}
+            <div className="text-sm text-default-600 tabular-nums">
+              {selectedPayableWorkorders.some(item => item.amount == null) ? '已记录金额合计' : '合计金额'}：¥{selectedPayableWorkorders.reduce((sum, item) => sum + Number(item.amount || 0), 0).toFixed(2)}
             </div>
+            <ul aria-label="本次打款工单" className="divide-y divide-default-200 text-sm">
+              {selectedPayableWorkorders.map(item => <li key={item.id} className="flex items-start justify-between gap-3 py-2">
+                <div>工单 #{item.id} · 用户 #{item.user_id}<p className="break-all text-xs text-default-500">支付宝 · {item.extra_data?.withdraw_account?.real_name || '未记录姓名'} · {item.extra_data?.withdraw_account?.account || '未记录账号'}</p></div>
+                <span className="shrink-0 text-right tabular-nums">{workorderAmount(item)}</span>
+              </li>)}
+            </ul>
           </ModalBody>
           <ModalFooter>
             <Button variant="light" onPress={onBatchPaidClose} isDisabled={batchPaying}>取消</Button>
-            <Button color="success" onPress={() => void handleBatchPaid()} isLoading={batchPaying}>确认已打款</Button>
+            <Button color="success" onPress={() => void handleBatchPaid()} isLoading={batchPaying} isDisabled={batchPaying || workordersLoading || !selectedPayableWorkorders.length}>确认已打款</Button>
           </ModalFooter>
         </ModalContent>
       </Modal>
 
-      <Modal isOpen={isWorkorderOpen} onClose={onWorkorderClose} size="lg">
+      <Modal isOpen={isWorkorderOpen} onClose={() => { if (!updatingWorkorder) onWorkorderClose(); }} isDismissable={!updatingWorkorder} size="lg">
         <ModalContent>
           <ModalHeader>{canReviewWithdrawals ? '处理提现工单' : '查看提现工单'}</ModalHeader>
           <ModalBody>
             {selectedWorkorder && (
               <div className="space-y-4">
                 <div className="text-sm text-default-600">工单 #{selectedWorkorder.id} · 用户 {selectedWorkorder.user_id}</div>
-                <div className="text-sm text-default-600">申请金额：¥{Number(selectedWorkorder.amount || 0).toFixed(2)}</div>
-                <Select label="工单状态" selectedKeys={[workorderStatus]} onSelectionChange={(keys) => setWorkorderStatus(String(Array.from(keys)[0] || 'pending'))} isDisabled={!canReviewWithdrawals}>
+                <div className="text-sm text-default-600 tabular-nums">申请金额：{workorderAmount(selectedWorkorder)}</div>
+                <div className="break-all text-sm text-default-600">支付宝收款人：{selectedWorkorder.extra_data?.withdraw_account?.real_name || '未记录姓名'} · {selectedWorkorder.extra_data?.withdraw_account?.account || '未记录账号'}</div>
+                {canReviewWithdrawals && workorderStatus === 'paid' && <Alert color="warning" title="请先核对收款人和金额" description="仅在支付宝实际转账完成后标记为已打款。" />}
+                <Select label="工单状态" selectedKeys={[workorderStatus]} onSelectionChange={(keys) => setWorkorderStatus(String(Array.from(keys)[0] || 'pending'))} isDisabled={!canReviewWithdrawals || updatingWorkorder}>
                   <SelectItem key="pending">待处理</SelectItem>
                   <SelectItem key="processing">处理中</SelectItem>
                   <SelectItem key="paid">已打款</SelectItem>
                   <SelectItem key="rejected">已拒绝</SelectItem>
                   <SelectItem key="cancelled">已取消</SelectItem>
                 </Select>
-                <Textarea label="管理员备注" value={workorderRemark} onValueChange={setWorkorderRemark} minRows={4} isReadOnly={!canReviewWithdrawals} />
+                <Textarea label="管理员备注" value={workorderRemark} onValueChange={setWorkorderRemark} minRows={4} isReadOnly={!canReviewWithdrawals || updatingWorkorder} />
               </div>
             )}
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onWorkorderClose}>关闭</Button>
-            {canReviewWithdrawals && <Button color="primary" isLoading={updatingWorkorder} onPress={handleUpdateWorkorder}>保存</Button>}
+            <Button variant="light" onPress={onWorkorderClose} isDisabled={updatingWorkorder}>关闭</Button>
+            {canReviewWithdrawals && <Button color="primary" isLoading={updatingWorkorder} isDisabled={updatingWorkorder} onPress={handleUpdateWorkorder}>{workorderStatus === 'paid' ? '确认已打款' : '保存'}</Button>}
           </ModalFooter>
         </ModalContent>
       </Modal>

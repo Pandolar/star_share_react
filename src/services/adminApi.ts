@@ -1,5 +1,8 @@
 import axios from 'axios';
 import type { AxiosInstance } from 'axios';
+import type { ConversationAggregate, PerformanceAlert, PerformanceAlertEvent, PerformanceEndpoint, PerformanceSettings, PerformanceSummaryData, PerformanceTrendItem } from '../types/performance';
+import type { UsageDay, UsageModel, UsageOverviewData, UsageSummary, UsageUserRow } from '../types/usage';
+import type { AssistMode, CsAssistTask, CsDraftMeta } from '../types/csAssist';
 import { storage as storageConfig } from '../config';
 import type {
     AdminApiResponse,
@@ -996,7 +999,7 @@ class AdminApiService {
         if (response.data.code !== 20000) throw new Error(response.data.msg || '停止 AI 失败');
     }
 
-    async listCsDrafts(params: { conversation_id: number }): Promise<{ data: Array<{ id: number; content?: string; ai_meta?: { reason?: string; revision?: number; confidence?: number; kb_hits?: Array<{ document_name?: string; content?: string }>; draft?: { status?: string; reason?: string } } }>; total: number }> {
+    async listCsDrafts(params: { conversation_id: number; all_states?: number | boolean }): Promise<{ data: Array<{ id: number; content?: string; created_at?: string; draft_state?: string; draft_source?: string; draft_expired?: boolean; ai_meta?: CsDraftMeta }>; total: number }> {
         const response = await this.api.get(`/star/cs_drafts?${this.buildQueryString(params)}`);
         if (response.data.code !== 20000) throw new Error(response.data.msg || '获取 AI 草稿失败');
         return { data: response.data.data || [], total: Number(response.data.total) || 0 };
@@ -1200,6 +1203,75 @@ class AdminApiService {
         const response = await this.api.put('/star/distributor/discounts', { level_discounts });
         return response.data;
     }
+
+    // ==================== 性能与对话用量 ====================
+    private async performanceGet<T>(path: string, params: Record<string, string|number|undefined> = {}): Promise<T> {
+        const query = this.buildQueryString(params);
+        const response = await this.api.get(`${path}${query ? `?${query}` : ''}`);
+        if (response.data.code !== 20000) throw new Error(response.data.msg || '获取性能数据失败');
+        return response.data.data as T;
+    }
+    getPerformanceSummary(params: Record<string,string|undefined> = {}) { return this.performanceGet<PerformanceSummaryData>('/star/performance/summary', params); }
+    getPerformanceTrends(params: Record<string,string|undefined> = {}) { return this.performanceGet<{group:string;series:PerformanceTrendItem[]}>('/star/performance/trends', params); }
+    getPerformanceEndpoints(params: Record<string,string|number|undefined> = {}) { return this.performanceGet<{total:number;page:number;page_size:number;items:PerformanceEndpoint[]}>('/star/performance/endpoints', params); }
+    getPerformanceEndpoint(params: {route:string;method:string;start?:string;end?:string}) { return this.performanceGet<PerformanceEndpoint & {errors:Array<{reason:string;count:number}>;series:PerformanceTrendItem[]}>('/star/performance/endpoint', params); }
+    getPerformanceLogin(params: Record<string,string|undefined> = {}) { return this.performanceGet<{items:Array<PerformanceEndpoint & {provider:string}>;total:PerformanceEndpoint}>('/star/performance/login', params); }
+    getPerformanceLimits(params: Record<string,string|undefined> = {}) { return this.performanceGet<{phases:Record<string,PerformanceEndpoint>;models:Array<PerformanceEndpoint & {phase:string;model:string}>;stages:Array<PerformanceEndpoint & {stage:string}>}>('/star/performance/limits', params); }
+    getPerformanceConversations(params: Record<string,string|undefined> = {}) { return this.performanceGet<{items:Array<PerformanceEndpoint & {model:string;paired_count:number;coverage:number|null}>;total:ConversationAggregate}>('/star/performance/conversations', params); }
+    getPerformanceResources(params: Record<string,string|undefined> = {}) { return this.performanceGet<{metrics:Record<string,{value:number;unit:string;at:string}>;runtime:Record<string,unknown>}>('/star/performance/resources', params); }
+    getPerformanceJobs(params: Record<string,string|undefined> = {}) { return this.performanceGet<{items:Array<{job_id:string;count:number;success:number;failure:number;skipped:number;avg_ms:number|null;p95_ms:number|null;last_at:string|null}>}>('/star/performance/jobs', params); }
+    getPerformanceBusiness(params: Record<string,string|undefined> = {}) { return this.performanceGet<{chains:Array<PerformanceEndpoint & {name:string}>}>('/star/performance/business', params); }
+    getPerformanceAlerts() { return this.performanceGet<{alerts:PerformanceAlert[];history:PerformanceAlertEvent[];generated_at?:string}>('/star/performance/alerts'); }
+    alertAction(data: {action:'ack'|'silence';key:string;seconds?:number}) { return this.performanceGetWithPost('/star/performance/alerts/action',data); }
+    private async performanceGetWithPost<T>(path:string,data:unknown):Promise<T> { const r=await this.api.post(path,data); if(r.data.code!==20000) throw new Error(r.data.msg||'操作失败'); return r.data.data as T; }
+    getPerformanceSettings() { return this.performanceGet<{config:PerformanceSettings;runtime:Record<string,unknown>}>('/star/performance/settings'); }
+    async savePerformanceSettings(data: Partial<PerformanceSettings>) { const r=await this.api.put('/star/performance/settings',data); if(r.data.code!==20000) throw new Error(r.data.msg||'保存失败'); return r.data.data as {config:PerformanceSettings}; }
+    getUsageOverview(params: Record<string,string|undefined> = {}) { return this.performanceGet<UsageOverviewData>('/star/dashboard/usage', params); }
+    getUsageModels(params: Record<string,string|undefined> = {}) { return this.performanceGet<{period:{start:string;end:string};items:UsageModel[]}>('/star/dashboard/models', params); }
+    getUsageUsers(params: Record<string,string|number|undefined> = {}) { return this.performanceGet<{total:number;page:number;page_size:number;items:UsageUserRow[];period:{start:string;end:string}}>('/star/dashboard/usage/users', params); }
+    getUsageUser(userId: number, params: Record<string,string|undefined> = {}) { return this.performanceGet<{user:{id:number;username:string|null;email:string|null;status:number;deleted_at:string|null};summary:UsageSummary;models:UsageModel[];trend:Array<UsageDay & {paired_samples:number;avg_dialogue_ms:number|null}>;period:{start:string;end:string};first_used_at:string|null;last_used_at:string|null}>('/star/dashboard/usage/user', {user_id:userId,...params}); }
+    getUsageBatch(userIds: number[], days=1) { return this.performanceGet<{items:Record<string,{questions:number;quota_cost:number;last_used_at:string|null}>;period:{start:string;end:string;days:number}|null}>('/star/dashboard/usage/summary',{user_ids:userIds.join(','),days}); }
+    async exportUsage(params: Record<string,string|undefined> = {}) { const query=this.buildQueryString(params); const r=await this.api.get('/star/dashboard/usage/export'+(query?'?'+query:''),{responseType:'text'}); if (typeof r.data !== 'string' || (!r.data.startsWith('\ufeff') && !r.data.includes('\n'))) throw new Error('导出用户用量失败'); return r.data as string; }
+    getUsageActivity(period='30d') { return this.performanceGet<Record<string,unknown>>('/star/dashboard/activity',{period}); }
+    getUsageSubscriptions(params: Record<string,string|undefined> = {}) { return this.performanceGet<Record<string,unknown>>('/star/dashboard/subscriptions',params); }
+
+    // ==================== 人工 AI 助手 ====================
+    async startCsAssist(conversationId:number, data:{mode?:AssistMode;input_text?:string;instruction?:string;target_message_id?:number|null;expected_revision?:number;request_id?:string}) {
+        const r=await this.api.post(`/star/cs_conversations/${conversationId}/assist`, data);
+        if(r.data.code!==20000) throw new Error(r.data.msg||'提交 AI 生成失败');
+        return r.data.data as {conversation:any;task:CsAssistTask};
+    }
+    async getCsAssistTasks() {
+        const r=await this.api.get('/star/cs_assist/tasks');
+        if(r.data.code!==20000) throw new Error(r.data.msg||'获取 AI 任务失败');
+        return r.data.data as {active:CsAssistTask[];recent:CsAssistTask[];enabled:boolean};
+    }
+    async cancelCsAssist(conversationId:number, taskId?:string) {
+        const r=await this.api.post(`/star/cs_assist/${conversationId}/cancel`,{task_id:taskId});
+        if(r.data.code!==20000) throw new Error(r.data.msg||'取消生成失败');
+        return r.data.data as {task:CsAssistTask;conversation:any};
+    }
+    async revalidateCsDraft(id:number, data:{expected_revision:number}) {
+        const r=await this.api.post(`/star/cs_drafts/${id}/revalidate`,data);
+        if(r.data.code!==20000) throw new Error(r.data.msg||'重新核验失败');
+        return r.data.data as {draft:any;conversation:any};
+    }
+    async getCsComposer(conversationId:number) {
+        const r=await this.api.get(`/star/cs_composer/${conversationId}`);
+        if(r.data.code!==20000) throw new Error(r.data.msg||'恢复输入草稿失败');
+        return r.data.data as {enabled:boolean;text?:string;attachments?:Array<Record<string,unknown>>;version?:number;saved_at?:number};
+    }
+    async saveCsComposer(conversationId:number, data:{text:string;attachments?:Array<Record<string,unknown>>;version?:number}) {
+        const r=await this.api.put(`/star/cs_composer/${conversationId}`,data);
+        if(r.data.code!==20000) throw new Error(r.data.msg||'保存输入草稿失败');
+        return r.data.data as {enabled:boolean;version?:number;saved_at?:number};
+    }
+    async clearCsComposer(conversationId:number) {
+        const r=await this.api.delete(`/star/cs_composer/${conversationId}`);
+        if(r.data.code!==20000) throw new Error(r.data.msg||'清除输入草稿失败');
+        return r.data.data;
+    }
+
     async getRuntimeLogs(params: { file: string; level?: string; lines?: number }): Promise<AdminApiResponse<{ file: string; lines: string[] }>> {
         const queryString = this.buildQueryString(params);
         const response = await this.api.get(`/star/runtime_logs?${queryString}`);

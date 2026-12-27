@@ -45,12 +45,12 @@ export const CsAiConnectionsPanel: React.FC = () => {
   };
   const payload = { revision: state?.revision, profile: { ...profile, ...secrets }, clear_fields: clears };
 
-  if (!state) return <div className="mt-3 space-y-3">{error ? <>
+  if (!state) return <div className="admin-panel mt-3 space-y-3">{error ? <>
     <Alert color="danger" title="无法读取模型连接" description={error} />
     <Button onPress={() => void run(async () => { accept(await csCommandApi.getConnections()); })}>重新加载</Button>
-  </> : <p className="text-sm text-default-500">正在读取模型连接…</p>}</div>;
+  </> : <p role="status" className="text-sm text-default-500">正在读取模型连接与密钥配置状态…</p>}</div>;
 
-  return <section className="mt-3 min-w-0 space-y-4">
+  return <section className="admin-panel mt-3 min-w-0 space-y-4">
     <Alert color={state.effective_source === 'unconfigured' ? 'warning' : 'default'}
       title={state.active ? '当前使用已测试并启用的连接' : state.effective_source === 'environment' ? '当前使用服务器环境配置' : '尚未配置可用连接'}
       description={`正在使用的地址：${state.active_base_url || state.environment?.base_url || '未设置'}。仅保存草稿不会切换正在工作的连接，也不会开启自动接待。`} />
@@ -82,18 +82,19 @@ export const CsAiConnectionsPanel: React.FC = () => {
       </div>)}</div>
       <p className="text-xs text-default-500">更换服务地址时，需要重新填写或明确清除已有密钥，防止把旧凭据发给另一个服务。清除草稿中的密钥也需测试并切换后才影响正在工作的连接。</p>
       <div className="flex flex-wrap gap-2">
-        <Button variant="flat" isLoading={busy} isDisabled={!canWrite}
-          onPress={() => void run(async () => { const result = await csCommandApi.testConnections(payload); setTested(result.ok ? result.fingerprint : ''); setNotice(result.message || '已完成连接测试'); })}>测试这份连接草稿</Button>
+        <Button variant="flat" isLoading={busy} isDisabled={busy || !canWrite}
+          onPress={() => void run(async () => { const result = await csCommandApi.testConnections(payload); setTested(result.ok ? result.fingerprint : ''); if (result.ok) setNotice(result.message || '连接草稿测试通过'); else setError(result.message || '连接草稿测试未通过，请检查地址和凭据。'); })}>测试这份连接草稿</Button>
         <Button variant="flat" isDisabled={busy || !canWrite || state.encryption_ready === false}
           onPress={() => void run(async () => { accept(await csCommandApi.saveConnections({ ...payload, active: false })); setNotice('仅保存了加密草稿，当前连接没有切换。'); })}>仅保存草稿，不切换</Button>
         <Button color="primary" isDisabled={busy || !canWrite || !tested || state.encryption_ready === false}
           onPress={() => void run(async () => { accept(await csCommandApi.saveConnections({ ...payload, active: true })); setNotice('连接已重新验证并切换，自动接待开关保持原状。'); })}>确认切换到已测试连接</Button>
       </div>
-      {busy && <p className="text-sm text-default-500">正在核对已配置的指令、代答、提炼和知识库服务；不会发送客户消息或更新正式知识，请稍候。</p>}
+      {busy && <p role="status" className="text-sm text-default-500">正在处理连接配置，不会发送客户消息或更新正式知识。</p>}
     </CardBody></Card>
     <Card shadow="none" className="border border-divider"><CardBody className="gap-3 p-4">
       <h3 className="font-semibold">需要回退时</h3>
       <p className="text-sm text-default-500">切换前的连接会保留加密备份，最多10份。回退也会先重新测试，不会盲目启用失效密钥。</p>
+      {!state.history?.length && <p className="text-sm text-default-500">暂无可回退的历史连接。</p>}
       <Select label="历史生效连接备份" items={[{ id: 'none', name: '请选择历史版本' }, ...(state.history || []).map((item) => ({ id: String(item.revision), name: `版本 ${item.revision} · ${item.base_url}` }))]}
         selectedKeys={[historyRevision]} isDisabled={busy || !canWrite} onSelectionChange={(keys) => { const value = Array.from(keys)[0]; if (value !== undefined) setHistoryRevision(String(value)); }}>
         {(item) => <SelectItem key={item.id}>{item.name}</SelectItem>}

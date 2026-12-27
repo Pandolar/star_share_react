@@ -44,6 +44,7 @@ import type {
   AdministratorSession,
 } from '../../types/admin';
 import { showToast } from '../../components/Toast';
+import { useDebouncedValue } from '../../admin/useAdminDraft';
 
 const emptyAccountForm = {
   username: '',
@@ -68,7 +69,7 @@ const AdministratorManagePage: React.FC = () => {
   const [audits, setAudits] = useState<AdministratorAuditRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [queryInput, setQueryInput] = useState('');
-  const [query, setQuery] = useState('');
+  const debouncedQuery = useDebouncedValue(queryInput.trim(), 300);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const pageSize = 20;
@@ -172,7 +173,7 @@ const AdministratorManagePage: React.FC = () => {
         const response = await adminApiService.getAdministratorAccounts({
           current_page: page,
           page_size: pageSize,
-          querystring: query || undefined,
+          querystring: debouncedQuery || undefined,
         });
         if (response.code !== 20000) throw new Error(response.msg || '获取管理员失败');
         setAccounts(response.data || []);
@@ -191,7 +192,7 @@ const AdministratorManagePage: React.FC = () => {
         const response = await adminApiService.getAdministratorAuditLogs({
           current_page: page,
           page_size: pageSize,
-          querystring: query || undefined,
+          querystring: debouncedQuery || undefined,
         });
         if (response.code !== 20000) throw new Error(response.msg || '获取管理员审计失败');
         setAudits(response.data || []);
@@ -202,7 +203,7 @@ const AdministratorManagePage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [page, query, tab]);
+  }, [page, debouncedQuery, tab]);
 
   useEffect(() => { void loadCatalog(); }, [loadCatalog]);
   useEffect(() => { void load(); }, [load]);
@@ -408,7 +409,7 @@ const AdministratorManagePage: React.FC = () => {
 
       <Tabs
         selectedKey={tab}
-        onSelectionChange={(key) => { setTab(String(key)); setPage(1); setQuery(''); setQueryInput(''); }}
+        onSelectionChange={(key) => { setTab(String(key)); setPage(1); setQueryInput(''); }}
       >
         {availableTabs.map((item) => <Tab key={item.key} title={item.title} />)}
       </Tabs>
@@ -421,11 +422,11 @@ const AdministratorManagePage: React.FC = () => {
               onValueChange={setQueryInput}
               placeholder={tab === 'accounts' ? '搜索账号、姓名或邮箱' : '搜索账号、动作、资源或请求编号'}
               onKeyDown={(event) => {
-                if (event.key === 'Enter') { setQuery(queryInput.trim()); setPage(1); }
+                if (event.key === 'Enter') { setPage(1); }
               }}
             />
-            <Button color="primary" onPress={() => { setQuery(queryInput.trim()); setPage(1); }}>查询</Button>
-            <Button variant="flat" onPress={() => { setQueryInput(''); setQuery(''); setPage(1); }}>重置</Button>
+            <Button color="primary" onPress={() => { setPage(1); }}>查询</Button>
+            <Button variant="flat" onPress={() => { setQueryInput(''); setPage(1); }}>重置</Button>
           </CardBody>
         </Card>
       )}

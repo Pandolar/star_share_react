@@ -19,7 +19,7 @@ export function RateInput({ label, value, onChange, readOnly, inherit }: {
 }) {
   const [text, setText] = useState<string | null>(null);
   const invalid = value !== null && !validRate(value);
-  return <Input size="sm" label={label} inputMode="decimal" endContent="%" isReadOnly={readOnly}
+  return <Input size="sm" label={label} inputMode="decimal" endContent="%" classNames={{ input: 'text-right tabular-nums' }} isReadOnly={readOnly}
     placeholder={inherit ? `继承 ${percent(inherit)}` : undefined} isInvalid={invalid} errorMessage={invalid ? '0–100，最多四位小数' : undefined}
     value={text ?? (value ? percent(value).slice(0, -1) : '')} onBlur={() => { if (!invalid) setText(null); }}
     onValueChange={raw => {
@@ -35,7 +35,7 @@ export function SpreadFields({ rule, onChange, readOnly }: {
   return <div className="space-y-2">
     <div className="grid gap-3 md:grid-cols-3">
       <RateInput label="基础分成比例" value={rule.commission_rate} onChange={rate => onChange({ commission_rate: rate ?? '' })} readOnly={readOnly} />
-      <Input size="sm" label="分销商最低收益（元）" type="number" min="0" step="0.01" value={rule.min_profit_amount} isReadOnly={readOnly}
+      <Input size="sm" label="分销商最低收益（元）" type="number" min="0" step="0.01" classNames={{ input: 'text-right tabular-nums' }} value={rule.min_profit_amount} isReadOnly={readOnly}
         isInvalid={!/^\d{1,8}(\.\d{1,2})?$/.test(rule.min_profit_amount)} onValueChange={min_profit_amount => onChange({ min_profit_amount })} />
       <RateInput label="超额服务费率" value={rule.premium_fee_rate} onChange={rate => onChange({ premium_fee_rate: rate ?? '' })} readOnly={readOnly} />
     </div>
@@ -59,15 +59,21 @@ function LiveQuote({ params }: { params: Params }) {
     return () => { active = false; window.clearTimeout(timer); };
   }, [main_price, price, rate, min_profit_amount, premium_fee_rate, extra_min_price, max_price, retry]);
   if (error) return <span className="text-danger">{error} <Button size="sm" variant="light" onPress={() => { setError(''); setRetry(n => n + 1); }}>重试</Button></span>;
-  return quote ? <QuoteResult quote={quote} /> : <span>试算中…</span>;
+  return quote ? <QuoteResult quote={quote} /> : <span role="status">正在试算…</span>;
 }
 
 export function QuoteResult({ quote }: { quote: SpreadQuote }) {
-  return <div className="flex flex-wrap gap-x-3 text-xs leading-5 tabular-nums">
-    <span>结算底价 ¥{quote.floor}</span><span>最低可售 ¥{quote.min_price}</span>
-    {quote.out_of_range ? <span className="text-danger">{quote.conflict ? '上下限冲突，将暂停新售' : '售价超出允许范围'}</span> : <>
-      <span>超额服务费 ¥{quote.premium_fee}</span><span>平台 ¥{quote.platform}</span><strong className="text-success-700">分销收益 ¥{quote.commission}</strong>
-    </>}
+  return <div>
+    <dl className="grid grid-cols-[1fr_auto] gap-x-3 text-xs leading-5 tabular-nums">
+      <dt>结算底价</dt><dd className="text-right">¥{quote.floor}</dd>
+      <dt>最低可售</dt><dd className="text-right">¥{quote.min_price}</dd>
+      {!quote.out_of_range && <>
+        <dt>超额服务费</dt><dd className="text-right">¥{quote.premium_fee}</dd>
+        <dt>平台</dt><dd className="text-right">¥{quote.platform}</dd>
+        <dt className="font-semibold text-success-700">分销收益</dt><dd className="text-right font-semibold text-success-700">¥{quote.commission}</dd>
+      </>}
+    </dl>
+    {quote.out_of_range && <p className="text-danger">{quote.conflict ? '上下限冲突，将暂停新售' : '售价超出允许范围'}</p>}
   </div>;
 }
 
@@ -80,9 +86,9 @@ export function TrialPrice({ rule }: { rule: SpreadRule }) {
   const [price, setPrice] = useState('120');
   return <div className="space-y-3 rounded-xl border border-default-200 p-4">
     <h4 className="font-medium">每单分账试算 <span className="text-xs text-default-500">仅作示例，不修改套餐</span></h4>
-    <div className="flex gap-3"><Input size="sm" type="number" label="参考价（元）" value={reference} onValueChange={setReference} />
-      <Input size="sm" type="number" label="试算售价（元）" value={price} onValueChange={setPrice} /></div>
-    {validRule(rule) && <AdminQuote main_price={reference} price={price} rate={rule.commission_rate} min_profit_amount={rule.min_profit_amount} premium_fee_rate={rule.premium_fee_rate} />}
+    <div className="flex gap-3"><Input size="sm" type="number" label="参考价（元）" classNames={{ input: 'text-right tabular-nums' }} value={reference} onValueChange={setReference} />
+      <Input size="sm" type="number" label="试算售价（元）" classNames={{ input: 'text-right tabular-nums' }} value={price} onValueChange={setPrice} /></div>
+    {validRule(rule) ? <AdminQuote main_price={reference} price={price} rate={rule.commission_rate} min_profit_amount={rule.min_profit_amount} premium_fee_rate={rule.premium_fee_rate} /> : <p className="text-xs text-default-500">填好有效的分账规则后可试算。</p>}
   </div>;
 }
 
@@ -117,7 +123,7 @@ export function AdminQuoteList({ rule, products }: { rule: SpreadRule; products:
   if (!state || state.key !== key) return <p role="status">正在试算 {products.length} 个商品…</p>;
   if (state.error) return <p className="text-danger">{state.error}<Button size="sm" onPress={() => { setState(undefined); setRetry(n => n + 1); }}>重试</Button></p>;
   return <div className="space-y-2">{products.map((product, i) => <div key={product.id} className="rounded-lg border border-default-200 p-3">
-    <p>{product.package_name} · 参考价 ¥{product.price}</p>
+    <p className="flex flex-wrap justify-between gap-x-3"><span>{product.package_name}</span><span className="ml-auto text-right tabular-nums">参考价 ¥{product.price}</span></p>
     {state.quotes && <QuoteResult quote={state.quotes[i]} />}
   </div>)}</div>;
 }

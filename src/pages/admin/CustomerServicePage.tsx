@@ -25,11 +25,12 @@ import {
   Tooltip,
   Textarea,
 } from '@heroui/react';
-import { ArrowLeft, Bell, BellOff, Bot, CircleDollarSign, Flag, Gauge, Headphones, KeyRound, ListTodo, MoreHorizontal, Pin, Plus, RefreshCw, RotateCcw, Search, Send, ShieldCheck, Sparkles, StickyNote, UserRound, Volume2, VolumeX, X, Zap } from 'lucide-react';
+import { ArrowLeft, Bell, BellOff, Bot, CircleDollarSign, Clock3, Copy, Flag, Gauge, Headphones, KeyRound, ListChecks, ListTodo, MoreHorizontal, Pin, Plus, RefreshCw, RotateCcw, Search, Send, ShieldCheck, SlidersHorizontal, Sparkles, Square, StickyNote, UserRound, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import adminApiService from '../../services/adminApi';
 import UserPasswordResetModal from '../../components/admin/UserPasswordResetModal';
 import type { AdminCsConversation } from '../../types/admin';
+import type { AssistMode, CsAssistTask } from '../../types/csAssist';
 import type { ChatAttachment, ChatAttachmentConfig, ChatMessage } from '../../components/chat/types';
 import { newClientMessageId } from '../../components/chat/types';
 import ChatMessageList from '../../components/chat/ChatMessageList';
@@ -48,7 +49,8 @@ import CustomerServiceContextPanel, { PaymentCardPrefill } from './CustomerServi
 import { paymentMethodLabel } from '../../components/PaymentMethodSelector';
 import { CsAiManagementPanel } from './CsAiManagementPanel';
 
-type ActiveAiDraft = { id: number; content: string; revision: number; reason?: string; confidence?: number };
+type ActiveAiDraft = { id: number; content: string; revision: number; reason?: string; confidence?: number; state?: string; source?: string; expiresAt?: string; createdAt?: string; originalText?: string; contextStale?: boolean; aiMeta?: Record<string,unknown> };
+const assistIsActive = (task?: CsAssistTask | null) => Boolean(task && ['queued','context','generating','validating'].includes(task.status));
 
 const FILTERS = [
   ['all', '全部'],
@@ -134,7 +136,7 @@ const playCsMessageSound = () => {
 const CustomerServicePage: React.FC = () => {
   const { config } = useCustomerService();
   const { payment_methods: paymentMethods } = useWhiteLabel();
-  const { can } = useAdminAuth();
+  const { can, principal } = useAdminAuth();
   const navigate = useNavigate();
   const canSend = can('customer_service.message.send');
   const canManageAi = can('customer_service.ai.manage');
@@ -181,6 +183,7 @@ const CustomerServicePage: React.FC = () => {
   const canManageQuickReplies = can('customer_service.quick_reply.manage');
   const canUpload = can('customer_service.attachment.upload');
   const canManageConversation = can('customer_service.conversation.manage');
+  const canAssist = can('customer_service.assist.generate');
   const canSendPaymentCard = can('customer_service.payment_card.send');
   const [rows, setRows] = useState<AdminCsConversation[]>([]);
   const [quickReplies, setQuickReplies] = useState<Array<{ id: string; title: string; content: string; group?: string; attachments?: ChatAttachment[] }>>([]);
@@ -217,9 +220,30 @@ const CustomerServicePage: React.FC = () => {
   const [passwordResetOpen, setPasswordResetOpen] = useState(false);
   const [reply, setReply] = useState('');
   const [aiDraft, setAiDraft] = useState<ActiveAiDraft | null>(null);
+  const [draftHistory, setDraftHistory] = useState<ActiveAiDraft[]>([]);
   const [draftBusy, setDraftBusy] = useState(false);
+  const [assistTasks, setAssistTasks] = useState<CsAssistTask[]>([]);
+  const [assistTasksOpen, setAssistTasksOpen] = useState(false);
+  const [assistPolling, setAssistPolling] = useState(false);
+  const [assistSubmitting, setAssistSubmitting] = useState(false);
+  const [assistModalOpen, setAssistModalOpen] = useState(false);
+  const [assistModalMode, setAssistModalMode] = useState<AssistMode>('custom');
+  const [assistInstruction, setAssistInstruction] = useState('');
+  const [assistInputText, setAssistInputText] = useState('');
+  const [assistNow, setAssistNow] = useState(Date.now());
+  const [composerState, setComposerState] = useState<'idle'|'saving'|'restored'|'error'>('idle');
+  const composerVersionRef = useRef<Map<number, number>>(new Map());
+  const composerRestoreRef = useRef<Map<number, 'loading'|'restored'>>(new Map());
+  const composerLastSavedRef = useRef<Map<number,string>>(new Map());
+  const taskStatusRef = useRef<Map<string,string>>(new Map());
+  const taskToastedRef = useRef<Set<string>>(new Set());
+  const taskInitializedRef = useRef(false);
+  const loadDraftHistoryRef = useRef<((conversationId:number)=>void)|null>(null);
+  const assistActiveRef = useRef(false);
+  const composerEpochRef = useRef<Map<number,number>>(new Map());
+  const composerQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const [undoReply, setUndoReply] = useState<string | null>(null);
   const [retryingAi, setRetryingAi] = useState(false);
-  const [generatingReply, setGeneratingReply] = useState(false);
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
   const [loadingMoreMessages, setLoadingMoreMessages] = useState(false);
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
@@ -228,7 +252,6 @@ const CustomerServicePage: React.FC = () => {
   const sendingRef = useRef(sending); sendingRef.current = sending;
   const attachmentsRef = useRef(attachments); attachmentsRef.current = attachments;
   const messagesRef = useRef(messages); messagesRef.current = messages;
-  const generationTimerRef = useRef<number | null>(null);
   const composerStates = useRef<Map<number, { reply: string; attachments: ChatAttachment[]; aiDraft: ActiveAiDraft | null }>>(new Map());
   const [batchSelection, setBatchSelection] = useState<Set<number>>(new Set());
   const [batchReplyOpen, setBatchReplyOpen] = useState(false);
@@ -361,11 +384,6 @@ const CustomerServicePage: React.FC = () => {
         composerStates.current.set(previousId, { reply: replyRef.current, attachments: attachmentsRef.current, aiDraft: aiDraftRef.current });
       }
       const savedComposer = composerStates.current.get(conversation.id);
-      if (generationTimerRef.current) {
-        window.clearInterval(generationTimerRef.current);
-        generationTimerRef.current = null;
-        setGeneratingReply(false);
-      }
       activeConversationId.current = conversation.id;
       refreshRequestId.current += 1;
       setSelected(conversation);
@@ -374,6 +392,24 @@ const CustomerServicePage: React.FC = () => {
       setAttachments(savedComposer?.attachments ?? []);
       setReply(savedComposer?.reply ?? '');
       setAiDraft(savedComposer?.aiDraft ?? null);
+      if (savedComposer) setComposerState(savedComposer.reply || savedComposer.attachments.length ? 'restored' : 'idle');
+      composerRestoreRef.current.set(conversation.id, savedComposer ? 'restored' : 'loading');
+      if (!savedComposer) {
+        if (canSend) {
+          void adminApiService.getCsComposer(conversation.id).then(async (res) => {
+            if (activeConversationId.current !== conversation.id) return;
+            composerVersionRef.current.set(conversation.id, Number(res.version || 0));
+            composerLastSavedRef.current.set(conversation.id, res.text || '');
+            if (res.enabled && (res.text || (res.attachments && res.attachments.length)) && !replyRef.current.trim() && attachmentsRef.current.length === 0) {
+              const restoredAttachments = (res.attachments || []).filter((a:any) => a && a.id && a.kind && a.name).map((a:any) => ({ id:String(a.id), kind:a.kind, name:String(a.name), mime_type:String(a.mime_type || ''), bytes:Number(a.bytes || 0), width:a.width == null ? null : Number(a.width), height:a.height == null ? null : Number(a.height) }) as ChatAttachment);
+              if (res.text) setReply(res.text);
+              if (restoredAttachments.length) setAttachments(restoredAttachments);
+              composerStates.current.set(conversation.id, { reply: res.text || '', attachments: restoredAttachments, aiDraft: composerStates.current.get(conversation.id)?.aiDraft ?? null });
+            }
+            composerRestoreRef.current.set(conversation.id, 'restored'); setComposerState(res.enabled && res.text ? 'restored' : 'idle');
+          }).catch(() => { composerRestoreRef.current.set(conversation.id, 'restored'); setComposerState('error'); });
+        } else composerRestoreRef.current.set(conversation.id, 'restored');
+      }
       setRecallTarget(null);
       setMobileChat(true);
       setMessageLoading(true);
@@ -398,7 +434,7 @@ const CustomerServicePage: React.FC = () => {
         if (requestId === messageRequestId.current) setMessageLoading(false);
       }
     },
-    []
+    [canSend]
   );
   openConversationRef.current = (conversation) => {
     void openConversation(conversation);
@@ -679,13 +715,10 @@ const CustomerServicePage: React.FC = () => {
     const conversationId = selected.id;
     const content = reply.trim();
     const attachmentIds = attachments.map((item) => item.id);
-    if (aiDraft && attachments.length) {
-      showToast('AI 草稿暂不支持附件，请先丢弃草稿或改用普通回复', 'warning');
-      return;
-    }
+    const useDraftAction = Boolean(aiDraft && aiDraft.state === 'pending' && attachments.length === 0);
     setSending(true);
     try {
-      if (aiDraft) {
+      if (useDraftAction && aiDraft) {
         const result = await adminApiService.sendCsDraft(aiDraft.id, {
           expected_revision: selected.ai_revision ?? aiDraft.revision,
           content,
@@ -709,6 +742,10 @@ const CustomerServicePage: React.FC = () => {
         setAttachments([]);
       }
       composerStates.current.set(conversationId, { reply: '', attachments: [], aiDraft: null });
+      composerEpochRef.current.set(conversationId, (composerEpochRef.current.get(conversationId) || 0) + 1);
+      composerVersionRef.current.set(conversationId, 0); composerLastSavedRef.current.set(conversationId, JSON.stringify(['', []]));
+      setUndoReply(null); if (activeConversationId.current === conversationId) setComposerState('idle');
+      void loadDraftHistoryRef.current?.(conversationId);
       void loadList(true);
     } catch (error) {
       showToast(error instanceof Error ? error.message : '发送消息失败', 'error');
@@ -716,143 +753,186 @@ const CustomerServicePage: React.FC = () => {
       setSending(false);
     }
   };
-  const loadAiDraft = useCallback(async (conversationId: number) => {
-    if (sendingRef.current) return;
+  const draftFromServer = (draft: { id:number; content?:string; created_at?:string; draft_state?:string; draft_source?:string; draft_expired?:boolean; ai_meta?:any }): ActiveAiDraft => {
+    const meta = draft.ai_meta || {}; const d = meta.draft || {};
+    return { id: draft.id, content: draft.content || '', revision: Number(meta.revision ?? -1),
+      reason: d.reason || meta.reason, confidence: typeof meta.confidence === 'number' ? meta.confidence : undefined,
+      state: draft.draft_state || d.status || (draft.draft_expired ? 'expired' : 'pending'),
+      source: draft.draft_source || meta.source || 'auto', expiresAt: d.expires_at, createdAt: d.created_at || draft.created_at,
+      originalText: d.original_text, contextStale: Boolean(d.context_stale || d.saved_context), aiMeta: meta };
+  };
+  const loadDraftHistory = useCallback(async (conversationId: number) => {
+    if (!conversationId || sendingRef.current) return;
     try {
-      const result = await adminApiService.listCsDrafts({ conversation_id: conversationId });
-      const currentDraft = aiDraftRef.current;
-      if (currentDraft) {
-        // The draft may have been sent/expired elsewhere: drop the chip but keep any edited text.
-        if (!result.data.some((draft) => draft.id === currentDraft.id)) setAiDraft(null);
+      const result = await adminApiService.listCsDrafts({ conversation_id: conversationId, all_states: 1 });
+      if (activeConversationId.current !== conversationId) return;
+      const list = (result.data || []).map(draftFromServer);
+      setDraftHistory(list.slice(0, 20));
+      const candidate = list.find(d => ['pending', 'stale', 'expired'].includes(d.state || 'pending')) || null;
+      if (!candidate) {
+        setAiDraft(prev => prev && list.some(d => d.id === prev.id && ['pending', 'stale', 'expired'].includes(d.state || '')) ? prev : null);
         return;
       }
-      if (replyRef.current.trim()) return;
-      const draft = result.data[0];
-      if (!draft || activeConversationId.current !== conversationId) return;
-      setAiDraft({
-        id: draft.id,
-        content: draft.content || '',
-        revision: draft.ai_meta?.revision ?? -1,
-        reason: draft.ai_meta?.draft?.reason || draft.ai_meta?.reason,
-        confidence: draft.ai_meta?.confidence,
-      });
-      if (!replyRef.current.trim()) setReply(draft.content || '');
-    } catch { /* 草稿读取失败不打扰客服 */ }
+      aiDraftRef.current = candidate;
+      setAiDraft(prev => prev && prev.id === candidate.id && prev.state === candidate.state ? prev : candidate);
+      if (candidate.state === 'pending' && !assistActiveRef.current && !replyRef.current.trim() && attachmentsRef.current.length === 0) {
+        setReply(candidate.content);
+        composerStates.current.set(conversationId, { reply: candidate.content, attachments: [], aiDraft: candidate });
+      }
+    } catch { /* 草稿读取失败不打扰客服，后台可手动刷新 */ }
   }, []);
+  loadDraftHistoryRef.current = loadDraftHistory;
   useEffect(() => {
     const conversationId = selected?.id;
-    if (!conversationId) return;
-    void loadAiDraft(conversationId);
-    const timer = window.setInterval(() => void loadAiDraft(conversationId), 8000);
+    if (!conversationId) { setDraftHistory([]); return; }
+    void loadDraftHistory(conversationId);
+    const timer = window.setInterval(() => { if (!document.hidden && !assistActiveRef.current) void loadDraftHistory(conversationId); }, 8000);
     return () => window.clearInterval(timer);
-  }, [selected?.id, loadAiDraft]);
+  }, [selected?.id, loadDraftHistory]);
   const discardAiDraft = async () => {
     if (!aiDraft || !selected || draftBusy) return;
     setDraftBusy(true);
     try {
-      const result = await adminApiService.rejectCsDraft(aiDraft.id, {
-        expected_revision: selected.ai_revision ?? aiDraft.revision,
-        reason: 'manual_discard',
-      });
+      const result = await adminApiService.rejectCsDraft(aiDraft.id, { expected_revision: selected.ai_revision ?? aiDraft.revision, reason: 'manual_discard' });
       if (result.conversation) {
-        setSelected((current) => (current?.id === result.conversation.id ? { ...current, ...result.conversation, reply_diagnosis: result.conversation.reply_diagnosis ?? null } : current));
-        setRows((current) => sortConversationsByRecent(current.map((item) => item.id === result.conversation.id ? { ...item, ...result.conversation, reply_diagnosis: result.conversation.reply_diagnosis ?? null } : item)));
+        setSelected(current => current?.id === result.conversation.id ? { ...current, ...result.conversation, reply_diagnosis: result.conversation.reply_diagnosis ?? null } : current);
+        setRows(current => sortConversationsByRecent(current.map(item => item.id === result.conversation.id ? { ...item, ...result.conversation, reply_diagnosis: result.conversation.reply_diagnosis ?? null } : item)));
       }
+      const sameText = replyRef.current.trim() === aiDraft.content.trim();
       setAiDraft(null);
-      setReply('');
-      composerStates.current.set(selected.id, { reply: '', attachments: [], aiDraft: null });
+      if (sameText) { setReply(''); setAttachments([]); composerStates.current.set(selected.id, { reply: '', attachments: [], aiDraft: null }); }
+      void loadDraftHistoryRef.current?.(selected.id);
       showToast('已丢弃 AI 草稿', 'success');
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : '丢弃草稿失败', 'error');
-    } finally {
-      setDraftBusy(false);
+    } catch (error) { showToast(error instanceof Error ? error.message : '丢弃草稿失败', 'error'); } finally { setDraftBusy(false); }
+  };
+  const revalidateDraft = async () => {
+    if (!aiDraft || !selected || draftBusy) return;
+    setDraftBusy(true);
+    try {
+      const result = await adminApiService.revalidateCsDraft(aiDraft.id, { expected_revision: selected.ai_revision ?? 0 });
+      if (result.conversation) {
+        setSelected(current => current?.id === selected.id ? { ...current, ...result.conversation, reply_diagnosis: result.conversation.reply_diagnosis ?? null } : current);
+        setRows(current => sortConversationsByRecent(current.map(item => item.id === selected.id ? { ...item, ...result.conversation, reply_diagnosis: result.conversation.reply_diagnosis ?? null } : item)));
+      }
+      const updated = draftFromServer(result.draft);
+      setAiDraft(updated); aiDraftRef.current = updated;
+      if (!replyRef.current.trim()) setReply(updated.content);
+      void loadDraftHistoryRef.current?.(selected.id);
+      showToast('已重新核验，可编辑后发送', 'success');
+    } catch (error) { showToast(error instanceof Error ? error.message : '重新核验失败', 'error'); } finally { setDraftBusy(false); }
+  };
+  const replaceWithDraft = (append = false) => {
+    if (!aiDraft) return;
+    const previous = replyRef.current; setUndoReply(previous);
+    const next = append && previous.trim() ? previous.replace(/\s+$/, '') + '\n\n' + aiDraft.content : aiDraft.content;
+    setReply(next); composerStates.current.set(selected?.id || 0, { reply: next, attachments: attachmentsRef.current, aiDraft });
+  };
+  const generateReplyNow = async (mode: AssistMode = 'reply', options?: { inputText?: string; instruction?: string; targetMessageId?: number }) => {
+    if (!selected || assistSubmitting) return;
+    if (!canAssist) { showToast('当前账号没有 AI 辅助生成权限', 'warning'); return; }
+    if (assistIsActive(selected.assist)) { setAssistTasksOpen(true); return; }
+    let inputText = options?.inputText ?? '';
+    if (mode === 'polish' || mode === 'rewrite') {
+      inputText = inputText || replyRef.current.trim();
+      if (!inputText) { showToast('请先在输入框填写需要处理的回复', 'warning'); return; }
     }
+    if (mode === 'custom' && !(options?.instruction || '').trim()) { showToast('请填写自定义生成要求', 'warning'); return; }
+    const conversationId = selected.id; const requestId = 'web-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+    setAssistSubmitting(true);
+    try {
+      const result = await adminApiService.startCsAssist(conversationId, { mode, input_text: inputText || undefined, instruction: options?.instruction?.trim() || undefined, target_message_id: options?.targetMessageId, expected_revision: selected.ai_revision ?? 0, request_id: requestId });
+      const merge = (current: AdminCsConversation, incoming: AdminCsConversation) => current.id === incoming.id ? { ...current, ...incoming, reply_diagnosis: incoming.reply_diagnosis ?? null } : current;
+      setSelected(current => current ? merge(current, result.conversation) : current);
+      setRows(current => sortConversationsByRecent(current.map(item => merge(item, result.conversation))));
+      const returnedTask: CsAssistTask = { ...result.task, conversation_id: conversationId, user_id: result.conversation.user.id };
+      setAssistTasks(prev => [returnedTask, ...prev.filter(t => t.id !== returnedTask.id)]);
+      taskStatusRef.current.set(returnedTask.id, returnedTask.status);
+      if (!taskInitializedRef.current) taskInitializedRef.current = true;
+      setAssistPolling(true); setAssistModalOpen(false); setAssistInputText(''); setAssistInstruction(''); setUndoReply(null);
+      showToast('已提交 AI 生成，可继续处理其他会话', 'success');
+    } catch (error) { showToast(error instanceof Error ? error.message : '提交 AI 生成失败', 'error'); } finally { setAssistSubmitting(false); }
   };
   const retryAi = async () => {
     if (!selected || retryingAi) return;
     setRetryingAi(true);
+    try { await generateReplyNow(selected.last_message_role === 'user' ? 'reply' : 'supplement'); } finally { setRetryingAi(false); }
+  };
+  const cancelAssistTask = async (conversationId: number, taskId?: string) => {
     try {
-      const updated = await adminApiService.retryCsAi(selected.id, selected.ai_revision ?? 0);
-      setSelected((current) => (current?.id === updated.id ? { ...current, ...updated, reply_diagnosis: updated.reply_diagnosis ?? null } : current));
-      setRows((current) => sortConversationsByRecent(current.map((item) => item.id === updated.id ? { ...item, ...updated, reply_diagnosis: updated.reply_diagnosis ?? null } : item)));
-      setAiDraft(null);
-      setReply('');
-      composerStates.current.set(selected.id, { reply: '', attachments: [], aiDraft: null });
-      showToast('已重新生成，请稍候', 'success');
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : '重新生成失败', 'error');
-    } finally {
-      setRetryingAi(false);
+      const result = await adminApiService.cancelCsAssist(conversationId, taskId);
+      if (result.conversation) {
+        setSelected(current => current?.id === conversationId ? { ...current, ...result.conversation, reply_diagnosis: result.conversation.reply_diagnosis ?? null } : current);
+        setRows(current => sortConversationsByRecent(current.map(item => item.id === conversationId ? { ...item, ...result.conversation, reply_diagnosis: result.conversation.reply_diagnosis ?? null } : item)));
+      }
+      showToast('已取消生成', 'success');
+    } catch (error) { showToast(error instanceof Error ? error.message : '取消失败', 'error'); }
+  };
+  const openAssistComposer = (mode: AssistMode) => {
+    setAssistModalMode(mode); setAssistInputText(replyRef.current); setAssistInstruction(''); setAssistModalOpen(true);
+  };
+  const submitAssistComposer = async () => {
+    if (assistModalMode === 'custom') {
+      await generateReplyNow('custom', { inputText: assistInputText, instruction: assistInstruction });
+    } else {
+      if (!assistInputText.trim()) { showToast('请填写需要润色或改写的回复', 'warning'); return; }
+      if (!assistInstruction.trim()) { showToast('请填写改写要求', 'warning'); return; }
+      await generateReplyNow(assistModalMode, { inputText: assistInputText, instruction: assistInstruction });
     }
   };
-  const stopGenerationPoll = () => {
-    if (generationTimerRef.current) {
-      window.clearInterval(generationTimerRef.current);
-      generationTimerRef.current = null;
-    }
-  };
-  const generateReplyNow = async () => {
-    if (!selected || generatingReply || !canManageConversation) return;
-    if (selected.last_message_role !== 'user') {
-      showToast('当前没有待回复的用户消息', 'warning');
-      return;
-    }
-    const conversationId = selected.id;
-    setGeneratingReply(true);
-    try {
-      const updated = await adminApiService.retryCsAi(conversationId, selected.ai_revision ?? 0);
-      setSelected((current) => (current?.id === conversationId ? { ...current, ...updated, reply_diagnosis: updated.reply_diagnosis ?? null } : current));
-      setRows((current) => sortConversationsByRecent(current.map((item) => item.id === conversationId ? { ...item, ...updated, reply_diagnosis: updated.reply_diagnosis ?? null } : item)));
-      setAiDraft(null);
-      setReply('');
-      composerStates.current.set(conversationId, { reply: '', attachments: [], aiDraft: null });
-      stopGenerationPoll();
-      const startedAt = Date.now();
-      generationTimerRef.current = window.setInterval(async () => {
-        if (activeConversationId.current !== conversationId) {
-          stopGenerationPoll();
-          setGeneratingReply(false);
-          return;
+  // Global task poller: independent of selected conversation; never stops when switching chats.
+  useEffect(() => {
+    let cancelled = false; let timer: number | undefined;
+    const poll = async () => {
+      try {
+        const result = await adminApiService.getCsAssistTasks();
+        if (cancelled) return;
+        const all = [...(result.active || []), ...(result.recent || [])];
+        const wasInitialized = taskInitializedRef.current; taskInitializedRef.current = true;
+        const latestByConv = new Map<number, CsAssistTask>();
+        for (const task of all) {
+          if (!task.conversation_id) continue;
+          const prev = latestByConv.get(task.conversation_id);
+          const activeTask = assistIsActive(task), prevActive = prev ? assistIsActive(prev) : false;
+          if (!prev || activeTask || (!prevActive && (task.created_at || '') >= (prev.created_at || ''))) latestByConv.set(task.conversation_id, task);
+          const oldStatus = taskStatusRef.current.get(task.id); taskStatusRef.current.set(task.id, task.status);
+          if (wasInitialized && oldStatus && oldStatus !== task.status && ['ready','failed','cancelled'].includes(task.status) && !taskToastedRef.current.has(task.id)) {
+            taskToastedRef.current.add(task.id);
+            if (task.status === 'ready') { showToast('AI 草稿已生成，可返回会话编辑发送', 'success'); if (activeConversationId.current === task.conversation_id) void loadDraftHistoryRef.current?.(task.conversation_id); }
+            else if (task.status === 'failed') showToast(task.error_detail || 'AI 生成失败，请重试', 'error');
+          }
         }
+        setAssistTasks(all.slice(0, 80));
+        setRows(current => sortConversationsByRecent(current.map(row => { const task = latestByConv.get(row.id); return task ? { ...row, assist: task } : row; })));
+        setSelected(current => { if (!current) return current; const task = latestByConv.get(current.id); return task ? { ...current, assist: task } : current; });
+        const hasActive = (result.active || []).length > 0; setAssistPolling(hasActive);
+      } catch { if (!cancelled) { /* keep previous polling state, retried by next interval/manual action */ } }
+    };
+    void poll();
+    if (assistPolling) timer = window.setInterval(() => { if (!document.hidden) void poll(); }, 2000);
+    return () => { cancelled = true; if (timer) window.clearInterval(timer); };
+  }, [assistPolling]);
+  const composerConversationId = selected?.id;
+  useEffect(() => {
+    if (!composerConversationId || !canSend) return;
+    const id = composerConversationId; if (composerRestoreRef.current.get(id) !== 'restored') return; if (sending) return;
+    const text = reply; const attachmentRefs = attachments.map(a => ({ id:a.id, name:a.name, kind:a.kind, bytes:a.bytes, mime_type:a.mime_type, width:a.width, height:a.height }));
+    const signature = JSON.stringify([text, attachmentRefs.map(a => a.id)]);
+    if (composerLastSavedRef.current.get(id) === signature) return;
+    const epoch = composerEpochRef.current.get(id) || 0;
+    const timeout = window.setTimeout(() => {
+      composerQueueRef.current = composerQueueRef.current.then(async () => {
+        if ((composerEpochRef.current.get(id) || 0) !== epoch) return;
+        if (composerLastSavedRef.current.get(id) === signature) return;
+        if (activeConversationId.current === id) setComposerState('saving');
         try {
-          const drafts = await adminApiService.listCsDrafts({ conversation_id: conversationId });
-          const draft = drafts.data[0];
-          if (draft) {
-            const activeDraft: ActiveAiDraft = {
-              id: draft.id,
-              content: draft.content || '',
-              revision: draft.ai_meta?.revision ?? updated.ai_revision ?? -1,
-              reason: draft.ai_meta?.draft?.reason || draft.ai_meta?.reason,
-              confidence: draft.ai_meta?.confidence,
-            };
-            setAiDraft(activeDraft);
-            setReply(activeDraft.content);
-            composerStates.current.set(conversationId, { reply: activeDraft.content, attachments: [], aiDraft: activeDraft });
-            stopGenerationPoll();
-            setGeneratingReply(false);
-            showToast('AI 已生成回复，请确认发送', 'success');
-            return;
-          }
-          const latest = messagesRef.current[messagesRef.current.length - 1]?.id;
-          const fresh = await adminApiService.getCsMessages({ conversation_id: conversationId, after_id: latest, limit: 50 });
-          if (latest && fresh.messages.some((message) => message.role === 'admin')) {
-            stopGenerationPoll();
-            setGeneratingReply(false);
-            showToast('AI 已直接回复', 'success');
-          }
-        } catch { /* 继续轮询 */ }
-        if (Date.now() - startedAt > 90000) {
-          stopGenerationPoll();
-          setGeneratingReply(false);
-          showToast('AI 生成超时，请稍后再试', 'warning');
-        }
-      }, 2500);
-    } catch (error) {
-      stopGenerationPoll();
-      setGeneratingReply(false);
-      showToast(error instanceof Error ? error.message : 'AI 生成失败', 'error');
-    }
-  };
+          if (!text && attachmentRefs.length === 0) { await adminApiService.clearCsComposer(id); composerVersionRef.current.set(id, 0); composerLastSavedRef.current.set(id, signature); }
+          else { const saved = await adminApiService.saveCsComposer(id, { text, attachments: attachmentRefs, version: composerVersionRef.current.get(id) || 0 }); if (!saved.enabled) { if (activeConversationId.current === id) setComposerState('idle'); return; } if (saved.version) composerVersionRef.current.set(id, saved.version); composerLastSavedRef.current.set(id, signature); }
+          if ((composerEpochRef.current.get(id) || 0) === epoch && activeConversationId.current === id) setComposerState('idle');
+        } catch { if ((composerEpochRef.current.get(id) || 0) === epoch && activeConversationId.current === id) setComposerState('error'); }
+      });
+    }, 800);
+    return () => window.clearTimeout(timeout);
+  }, [composerConversationId, reply, attachments, sending, canSend]);
   const loadMoreMessages = async () => {
     if (!selected || loadingMoreMessages || !hasMoreMessages) return;
     const conversationId = selected.id;
@@ -1040,6 +1120,15 @@ const CustomerServicePage: React.FC = () => {
       conversation_id: selected.id,
     });
   };
+  const selectedAssist = selected?.assist || null;
+  const selectedAssistActive = assistIsActive(selectedAssist);
+  assistActiveRef.current = selectedAssistActive;
+  useEffect(() => {
+    if (!selectedAssistActive) return;
+    const timer = window.setInterval(() => setAssistNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [selectedAssistActive, selectedAssist?.id]);
+  const activeTaskCount = assistTasks.filter(t => ['queued','context','generating','validating'].includes(t.status)).length;
   let latestAdminMessageId: number | null = null;
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     if (messages[index].role === 'admin' && !messages[index].is_recalled && messages[index].content_type !== 'recall') {
@@ -1179,6 +1268,13 @@ const CustomerServicePage: React.FC = () => {
                 <Button isIconOnly size="sm" variant="light" aria-label="刷新会话" isLoading={listLoading} onPress={() => void loadList()}><RefreshCw className="h-4 w-4" /></Button>
               </Tooltip>
             </div>
+            <Button
+              size="sm" variant="flat" color="secondary" className="justify-start cs-task-center-trigger"
+              startContent={<ListChecks className="h-4 w-4" />}
+              onPress={() => { setAssistTasksOpen(true); void adminApiService.getCsAssistTasks().then(r => setAssistTasks([...(r.active || []), ...(r.recent || [])])).catch(() => undefined); }}
+            >
+              AI 助手任务{activeTaskCount > 0 ? ` · 运行中 ${activeTaskCount}` : ''}
+            </Button>
             <Input
               value={query}
               onValueChange={(value) => {
@@ -1264,6 +1360,9 @@ const CustomerServicePage: React.FC = () => {
                               {item.admin_unread > 99 ? '99+' : item.admin_unread}
                             </span>
                           )}
+                          {item.assist && ['queued','context','generating','validating'].includes(item.assist.status) && <span className="cs-row-assist is-running">AI 生成中</span>}
+                          {item.assist?.status === 'ready' && item.assist.draft_id && <span className="cs-row-assist is-ready">草稿就绪</span>}
+                          {item.assist?.status === 'failed' && <span className="cs-row-assist is-failed">生成失败</span>}
                           {item.is_pinned && <Pin className="h-3.5 w-3.5 shrink-0 text-warning" aria-label="已置顶" />}
                           {item.group_id === 'supervisor' && <Tooltip content="主管待处理"><span className="shrink-0 text-secondary" aria-label="主管待处理"><Flag className="h-3.5 w-3.5" /></span></Tooltip>}
                           <span className="shrink-0 text-xs text-default-500">{relativeTime(item.last_message_at)}</span>
@@ -1335,41 +1434,83 @@ const CustomerServicePage: React.FC = () => {
                 <div className="min-h-0 flex-1 overflow-hidden">
                   <ChatMessageList messages={messages.filter((message) => message.content_type !== 'ai_draft')} conversationKey={selected.id} selfRole="admin" loading={messageLoading} emptyText="暂无消息" scope="admin" hasMore={hasMoreMessages} loadingMore={loadingMoreMessages} onLoadMore={() => void loadMoreMessages()} userLastReadMessageId={selected.user_last_read_message_id} recallWindowMinutes={canRecall ? recallWindowMinutes : undefined} onRecall={canRecall ? setRecallTarget : undefined} onInspectKnowledge={canViewKnowledge ? inspectKnowledge : undefined} />
                 </div>
-                <div className="mb-2 flex items-center justify-end gap-2">
-                  <Tooltip content={selected.last_message_role === 'user' ? '让 AI 立刻生成回复并填入输入框' : '当前没有待回复的用户消息'}>
-                    <span>
-                      <Button
-                        size="sm"
-                        variant="flat"
-                        color="secondary"
-                        isLoading={generatingReply}
-                        isDisabled={!canManageConversation || selected.last_message_role !== 'user'}
-                        startContent={!generatingReply ? <Sparkles className="h-3.5 w-3.5" /> : undefined}
-                        onPress={() => void generateReplyNow()}
-                      >
-                        立刻 AI 生成回复
-                      </Button>
-                    </span>
-                  </Tooltip>
-                </div>
+                {canAssist && !selectedAssistActive && (
+                  <div className="mb-2 flex flex-wrap items-center justify-end gap-2 cs-assist-actions">
+                    <Tooltip content={selected.last_message_role === 'user' ? 'AI 根据当前会话生成可编辑草稿，不会自动发送' : '结合已有回复生成补充草稿，不会改变人工接管'}>
+                      <span>
+                        <Button size="sm" variant="flat" color="secondary" isLoading={assistSubmitting}
+                          isDisabled={selected.status === 'closed' || assistSubmitting}
+                          startContent={!assistSubmitting ? <Sparkles className="h-3.5 w-3.5" /> : undefined}
+                          onPress={() => void generateReplyNow(selected.last_message_role === 'user' ? 'reply' : 'supplement')}
+                        >{selected.last_message_role === 'user' ? 'AI 生成回复' : 'AI 补充回复'}</Button>
+                      </span>
+                    </Tooltip>
+                    <Dropdown placement="bottom-end">
+                      <DropdownTrigger><Button size="sm" variant="light" isDisabled={assistSubmitting} startContent={<SlidersHorizontal className="h-3.5 w-3.5" />}>更多</Button></DropdownTrigger>
+                      <DropdownMenu aria-label="AI 辅助方式">
+                        <DropdownItem key="supplement" isDisabled={!selected.last_message_role} startContent={<Bot className="h-3.5 w-3.5" />} onPress={() => void generateReplyNow('supplement')}>生成补充回复</DropdownItem>
+                        <DropdownItem key="polish" startContent={<Sparkles className="h-3.5 w-3.5" />} onPress={() => openAssistComposer('polish')}>润色当前输入</DropdownItem>
+                        <DropdownItem key="rewrite" startContent={<SlidersHorizontal className="h-3.5 w-3.5" />} onPress={() => openAssistComposer('rewrite')}>按要求改写</DropdownItem>
+                        <DropdownItem key="custom" startContent={<Plus className="h-3.5 w-3.5" />} onPress={() => openAssistComposer('custom')}>自定义生成要求</DropdownItem>
+                      </DropdownMenu>
+                    </Dropdown>
+                  </div>
+                )}
+                {selectedAssistActive && selectedAssist && (() => {
+                  const stage = selectedAssist.stage || selectedAssist.status || 'queued';
+                  const stageOrder = ['queued','context','generating','validating','ready'];
+                  const idx = Math.max(0, stageOrder.indexOf(stage));
+                  const label: Record<string,string> = { queued:'等待 AI 处理', context:'整理会话与商品资料', generating:'AI 正在生成回复', validating:'核验输出安全性', ready:'草稿即将就绪' };
+                  const began = selectedAssist.started_at || selectedAssist.created_at;
+                  const elapsed = began ? Math.max(0, Math.round((assistNow - new Date(began).getTime()) / 1000)) : 0;
+                  const canCancel = principal?.id === selectedAssist.actor_id;
+                  return <div className="cs-assist-progress" role="status" aria-live="polite">
+                    <div className="cs-assist-progress-head"><span className="cs-assist-progress-title"><Bot className="h-4 w-4"/> {label[stage] || '正在生成'}</span><span className="cs-assist-progress-time"><Clock3 className="h-3.5 w-3.5"/> {elapsed} 秒</span></div>
+                    <div className="cs-assist-steps" aria-hidden="true">{[0,1,2,3].map(step => <span key={step} className={step < idx ? 'done' : step === idx ? 'active' : ''} />)}</div>
+                    <div className="cs-assist-progress-foot"><span>{canCancel ? '切换到其他会话不会中断，完成后会提示你。' : `${selectedAssist.actor_name || '其他客服'} 正在为该会话生成，请勿重复提交。`}</span>{canCancel && <Button size="sm" variant="light" startContent={<Square className="h-3 w-3"/>} onPress={() => void cancelAssistTask(selected.id, selectedAssist.id)}>取消生成</Button>}</div>
+                  </div>;
+                })()}
+                {selectedAssist && selectedAssist.status === 'failed' && <div className="cs-assist-failed" role="alert"><X className="h-4 w-4"/><span>{selectedAssist.error_detail || 'AI 生成未完成，请重试'}</span>{canAssist && <Button size="sm" variant="flat" onPress={() => void generateReplyNow(selected.last_message_role === 'user' ? 'reply' : 'supplement')}><RotateCcw className="h-3.5 w-3.5"/>重新生成</Button>}</div>}
+                {undoReply !== null && <div className="cs-undo-reply">已填充 AI 建议 <Button size="sm" variant="light" onPress={() => { setReply(undoReply); setUndoReply(null); }}>撤销替换</Button></div>}
                 <ReplyDiagnosisBanner
                   diagnosis={selected.reply_diagnosis}
                   conversationId={selected.id}
-                  onRetry={canManageConversation ? (() => void retryAi()) : undefined}
-                  retrying={retryingAi}
+                  onRetry={canAssist ? (() => void retryAi()) : undefined}
+                  retrying={retryingAi || assistSubmitting}
                 />
-                {aiDraft && (
-                  <div className="mb-2 flex flex-wrap items-center gap-2 rounded-medium border border-secondary-200 bg-secondary-50 px-3 py-2 text-xs">
-                    <Bot className="h-4 w-4 shrink-0 text-secondary" />
-                    <span className="font-medium text-default-700">AI 拟定草稿，请确认后发送</span>
-                    {typeof aiDraft.confidence === 'number' && <span className="text-default-500">置信度 {(aiDraft.confidence * 100).toFixed(0)}%</span>}
-                    {aiDraft.reason && <span className="min-w-0 truncate text-default-500">{csReasonText(aiDraft.reason)}</span>}
-                    <div className="ml-auto flex shrink-0 items-center gap-1">
-                      {canManageConversation && <Button size="sm" variant="flat" startContent={<RotateCcw className="h-3.5 w-3.5" />} isDisabled={retryingAi} onPress={() => void retryAi()}>重新生成</Button>}
-                      {canManageConversation && <Button size="sm" variant="light" color="danger" startContent={<X className="h-3.5 w-3.5" />} isDisabled={draftBusy} onPress={() => void discardAiDraft()}>丢弃</Button>}
+                {aiDraft && (() => {
+                  const draftState = aiDraft.state || 'pending';
+                  const stateLabel = ({ pending:'待审核 AI 草稿', stale:'草稿上下文已变化', expired:'草稿已超时', rejected:'已丢弃', adopted:'已发送', edited:'修改后发送' } as Record<string,string>)[draftState] || 'AI 草稿';
+                  const draftNow = Date.now();
+                  const expiredAt = aiDraft.expiresAt ? Date.parse(aiDraft.expiresAt) : NaN;
+                  const sameAsInput = reply.trim() === aiDraft.content.trim();
+                  const canRevalidate = ['stale','expired'].includes(draftState) && !draftBusy;
+                  const isTerminal = ['rejected','adopted','edited'].includes(draftState);
+                  return <div className={'cs-ai-draft-card is-' + draftState} aria-label={stateLabel}>
+                    <div className="cs-ai-draft-head"><div className="cs-ai-draft-title"><Bot className="h-4 w-4"/><strong>{stateLabel}</strong>{aiDraft.source === 'assist' && <Chip size="sm" variant="flat" color="secondary">人工 AI 助手</Chip>}{typeof aiDraft.confidence === 'number' && <span className="cs-muted">置信度 {(aiDraft.confidence * 100).toFixed(0)}%</span>}</div>
+                      <div className="cs-ai-draft-actions">
+                        {!isTerminal && !sameAsInput && <Button size="sm" variant="flat" color="primary" isDisabled={draftBusy || draftState !== 'pending'} onPress={() => replaceWithDraft(false)}>填入输入框</Button>}
+                        {!isTerminal && reply.trim() && !sameAsInput && draftState === 'pending' && <Button size="sm" variant="light" onPress={() => replaceWithDraft(true)}>追加到末尾</Button>}
+                        {canRevalidate && <Button size="sm" variant="flat" color="warning" startContent={<ShieldCheck className="h-3.5 w-3.5"/>} isLoading={draftBusy} onPress={() => void revalidateDraft()}>重新核验</Button>}
+                        {!isTerminal && canAssist && <Button size="sm" variant="flat" startContent={<RotateCcw className="h-3.5 w-3.5"/>} isDisabled={draftBusy || selectedAssistActive} onPress={() => void generateReplyNow(aiDraft.source === 'assist' ? 'reply' : 'reply')}>重新生成</Button>}
+                        {!isTerminal && <Button size="sm" variant="light" startContent={<Copy className="h-3.5 w-3.5"/>} onPress={() => { void navigator.clipboard?.writeText(aiDraft.content).then(() => showToast('已复制 AI 建议', 'success')).catch(() => showToast('复制失败，请手动选择内容', 'warning')); }}>复制</Button>}
+                        {!isTerminal && canManageConversation && <Button size="sm" variant="light" color="danger" startContent={<X className="h-3.5 w-3.5"/>} isDisabled={draftBusy} onPress={() => void discardAiDraft()}>丢弃</Button>}
+                      </div>
                     </div>
-                  </div>
-                )}
+                    {aiDraft.reason && <p className="cs-ai-draft-reason">{csReasonText(aiDraft.reason)}</p>}
+                    {aiDraft.contextStale && <p className="cs-ai-draft-warning">生成期间会话有新消息，建议重新生成后再发送。</p>}
+                    {draftState === 'pending' && Number.isFinite(expiredAt) && <p className="cs-muted">审核有效期至 {new Date(expiredAt).toLocaleTimeString('zh-CN', { hour:'2-digit', minute:'2-digit', hour12:false })}（{Math.max(0, Math.round((expiredAt - draftNow)/60000))} 分钟内）；超时后可重新核验，不会自动发送。</p>}
+                    {draftState === 'stale' && <p className="cs-ai-draft-warning">上下文已变化或已超时，仍可查看原内容；请重新核验或重新生成，过期建议不能直接发送。</p>}
+                    {draftState === 'expired' && <p className="cs-ai-draft-warning">草稿已超过审核时限，内容仍保留。重新核验通过后可编辑发送。</p>}
+                    {aiDraft.originalText && <p className="cs-muted">改写前输入：{aiDraft.originalText.slice(0, 300)}{aiDraft.originalText.length > 300 ? '…' : ''}</p>}
+                    <pre className="cs-ai-draft-content" tabIndex={0}>{aiDraft.content}</pre>
+                    {sameAsInput && draftState === 'pending' && reply.trim() && <p className="cs-muted">该建议已填入输入框，可直接修改；若你手动改过，可再次点击「填入输入框」恢复建议原文。</p>}
+                    {draftHistory.length > 1 && <details className="cs-draft-history"><summary>查看历史版本（{draftHistory.length}）</summary>
+                      <div className="cs-draft-history-list">{draftHistory.map((d, i) => <details key={d.id} className="cs-draft-history-item"><summary><span>{new Date(d.createdAt || Date.now()).toLocaleString('zh-CN', { hour12:false })}</span><span>{(d.source === 'assist' ? '人工助手' : '自动接待')} · {({pending:'待审核',stale:'已失效',expired:'已超时',rejected:'已丢弃',adopted:'已发送',edited:'修改后发送'} as Record<string,string>)[d.state || 'pending'] || d.state}{i === 0 ? ' · 最新' : ''}</span></summary><pre>{d.content}</pre></details>)}</div>
+                    </details>}
+                  </div>;
+                })()}
+                {(canSend && composerState !== 'idle') && <div className={'cs-composer-status is-' + composerState} role="status">{composerState === 'saving' ? '正在同步未发送内容…' : composerState === 'restored' ? '已恢复你上次未发送的回复内容' : '输入暂未同步到服务端，内容仍保留在当前页面。'}</div>}
                 {composerAttachmentConfig ? (
                   <ChatComposer
                     key={selected.id}
@@ -1704,6 +1845,38 @@ const CustomerServicePage: React.FC = () => {
           </div>
         </div>
       )}
+      <Modal isOpen={assistTasksOpen} onOpenChange={(open) => { if (!assistSubmitting) setAssistTasksOpen(open); }} size="lg" scrollBehavior="inside">
+        <ModalContent>
+          <ModalHeader>AI 助手任务</ModalHeader>
+          <ModalBody className="space-y-3">
+            <p className="text-sm text-default-600">每个会话独立执行。切换查看其他聊天不会中断；上传的草稿只会保存为待审核建议，不会自动发送。</p>
+            {assistTasks.length === 0 ? <div className="admin-state-block"><ListChecks className="h-5 w-5 opacity-60"/><div><strong>暂无 AI 辅助任务</strong><p>点击会话中的「AI 生成回复」或「AI 补充回复」后会在此显示进度。</p></div></div> :
+              <div className="cs-task-list">{assistTasks.slice(0, 30).map(task => {
+                const conversation = rows.find(item => item.id === task.conversation_id);
+                const active = ['queued','context','generating','validating'].includes(task.status);
+                const statusText = ({ queued:'排队中', context:'读取上下文', generating:'生成中', validating:'安全校验', ready:'草稿就绪', failed:'生成失败', cancelled:'已取消' } as Record<string,string>)[task.status] || task.status;
+                const modeText = ({ reply:'生成回复', supplement:'补充回复', polish:'润色', rewrite:'改写', target:'定向回复', custom:'自定义' } as Record<string,string>)[task.mode || 'reply'] || '生成';
+                return <div className={'cs-task-row is-' + task.status} key={task.id}>
+                  <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><strong>{conversation ? (conversation.user.profile.username || conversation.user.profile.email || '用户 ' + conversation.user.id) : '会话 #' + task.conversation_id}</strong><Chip size="sm" variant="flat" color={active ? 'secondary' : task.status === 'ready' ? 'success' : task.status === 'failed' ? 'danger' : 'default'}>{statusText}</Chip><span className="text-xs text-default-500">{modeText} · {task.actor_name || task.actor || '管理员'}</span></div><p className="text-xs text-default-500">{new Date(task.created_at).toLocaleString('zh-CN', { hour12:false })}{task.error_detail ? ' · ' + task.error_detail : ''}</p></div>
+                  {active && principal?.id === task.actor_id && <Button size="sm" variant="light" color="danger" onPress={() => task.conversation_id && void cancelAssistTask(task.conversation_id, task.id)}>取消</Button>}
+                  {!active && conversation && <Button size="sm" variant="flat" onPress={() => { void openConversation(conversation); setAssistTasksOpen(false); }}>打开会话</Button>}
+                </div>;
+              })}</div>}
+          </ModalBody>
+          <ModalFooter><Button variant="light" onPress={() => setAssistTasksOpen(false)}>关闭</Button></ModalFooter>
+        </ModalContent>
+      </Modal>
+      <Modal isOpen={assistModalOpen} onOpenChange={(open) => { if (!assistSubmitting) setAssistModalOpen(open); }} size="lg">
+        <ModalContent>
+          <ModalHeader>{({ polish:'润色当前回复', rewrite:'按要求改写回复', custom:'自定义 AI 辅助', reply:'生成回复', supplement:'补充回复', target:'定向回复' } as Record<string,string>)[assistModalMode]}</ModalHeader>
+          <ModalBody className="space-y-3">
+            <p className="text-sm text-default-600">生成内容仅填入你的回复编辑区，不会自动发送，也不会改变当前会话的人工归属。</p>
+            <Textarea label={assistModalMode === 'custom' ? '参考输入（可选，默认带入当前回复）' : '需要处理的回复内容'} value={assistInputText} onValueChange={setAssistInputText} minRows={4} maxRows={9} isRequired={assistModalMode !== 'custom'} maxLength={12000} isDisabled={assistSubmitting}/>
+            <Textarea label={assistModalMode === 'custom' ? '生成要求（如：解释退款到账时间，语气耐心）' : '润色 / 改写要求（如：更简洁，保留金额与时效）'} value={assistInstruction} onValueChange={setAssistInstruction} minRows={2} maxRows={4} isRequired maxLength={1000} isDisabled={assistSubmitting}/>
+          </ModalBody>
+          <ModalFooter><Button variant="light" isDisabled={assistSubmitting} onPress={() => setAssistModalOpen(false)}>取消</Button><Button color="secondary" isLoading={assistSubmitting} onPress={() => void submitAssistComposer()}>提交生成</Button></ModalFooter>
+        </ModalContent>
+      </Modal>
       <UserPasswordResetModal
         isOpen={passwordResetOpen}
         user={selected ? { id: selected.user.id, email: selected.user.profile.email } : null}

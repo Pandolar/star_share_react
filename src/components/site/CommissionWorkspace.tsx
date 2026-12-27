@@ -5,6 +5,8 @@ import siteApi, { siteData } from '../../services/siteApi';
 import type { CommissionLedger, CommissionSummary, DistributorSite, PageQuery, SiteOrder } from '../../types/site';
 import { showToast } from '../Toast';
 import AdminDistributorSelect from './AdminDistributorSelect';
+import { useDebouncedValue } from '../../admin/useAdminDraft';
+import { EmptyBlock, ErrorBlock, LoadingBlock } from '../../admin/ui';
 
 const emptySummary: CommissionSummary = { timezone: 'Asia/Shanghai', period_start: '', period_end: '', as_of: '', distributor_id: null, distributor_name: null, site_id: null, sales_order_count: 0, sales_amount: '0.00', sales_scope: null, opening_net_commission: '0.00', period_commission: '0.00', period_refund_commission: '0.00', period_refund_amount: '0.00', period_net_commission: '0.00', closing_net_commission: '0.00', lifetime_net_commission: '0.00', transferred_total: '0.00', available_to_transfer: '0.00', reconciliation_text: '' };
 /** 管理员端保留会计口径的全部指标 */
@@ -51,16 +53,23 @@ export default function CommissionWorkspace({ distributor = false, fixedSiteId, 
   const [ownOnly, setOwnOnly] = useState(initial.get('scope') === 'self');
   const [tab, setTab] = useState<Section>(start && end ? 'ledger' : 'orders'); const [page, setPage] = useState(1); const [total, setTotal] = useState(0);
   const [owner, setOwner] = useState<number | null>(null); const [siteId, setSiteId] = useState(initialSiteId ? String(initialSiteId) : ''); const [status, setStatus] = useState('');
+  const [siteIdInput, setSiteIdInput] = useState(siteId);
+  const debouncedSiteId = useDebouncedValue(siteIdInput);
   const [month, setMonth] = useState(shanghaiMonth);
   const [customRange, setCustomRange] = useState(Boolean(start && end));
   const [fromDate, setFromDate] = useState(start); const [toDate, setToDate] = useState(end);
   const [summary, setSummary] = useState<CommissionSummary>(emptySummary); const [orders, setOrders] = useState<SiteOrder[]>([]); const [ledger, setLedger] = useState<CommissionLedger[]>([]);
   const [sites, setSites] = useState<DistributorSite[]>([]);
-  const [loading, setLoading] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const requestSequence = useRef(0);
   const [loadedScope, setLoadedScope] = useState('');
   const names = distributor ? statuses : adminStatuses;
   const rangeActive = customRange && Boolean(fromDate && toDate);
+
+  useEffect(() => {
+    if (distributor || fixedSiteId || debouncedSiteId !== siteIdInput || debouncedSiteId === siteId) return;
+    setSiteId(debouncedSiteId); setPage(1);
+  }, [distributor, fixedSiteId, debouncedSiteId, siteIdInput, siteId]);
 
   // 代理端用站点名称下拉代替手填站点 ID
   useEffect(() => {
@@ -143,12 +152,12 @@ export default function CommissionWorkspace({ distributor = false, fixedSiteId, 
     {customRange && !rangeActive && <span className="text-xs text-default-500">起止日期都填写后生效，当前仍显示 {monthLabel(month)}</span>}
   </div>;
 
-  const filters = <div className="flex flex-wrap items-end gap-3">
+  const filters = <div className={distributor ? 'flex flex-wrap items-end gap-3' : 'admin-filter-bar'}>
     {distributor && (ownOnly || summary.sales_scope === 'self_and_direct_children') && <Button size="sm" variant="flat" onPress={() => { setOwnOnly(!ownOnly); resetPage(); }}>{ownOnly ? '仅本人 · 切换全部' : '含直属下级 · 仅看本人'}</Button>}
     {!distributor && <div className="w-64"><AdminDistributorSelect value={owner} label="代理" emptyLabel="全部代理" description="" onChange={(value) => { setOwner(value); resetPage(); }} /></div>}
     {!fixedSiteId && (distributor
       ? <Select size="sm" className="w-56" label="站点" selectedKeys={[siteId || 'all']} onChange={(event) => { setSiteId(event.target.value === 'all' ? '' : event.target.value); resetPage(); }}>{[<SelectItem key="all">全部站点</SelectItem>, ...sites.map((site) => <SelectItem key={String(site.id)}>{site.name}</SelectItem>)]}</Select>
-      : <Input size="sm" className="w-40" label="站点 ID" type="number" value={siteId} onValueChange={(value) => { setSiteId(value); resetPage(); }} />)}
+      : <Input size="sm" className="w-40" label="站点 ID" type="number" value={siteIdInput} onValueChange={setSiteIdInput} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { setSiteId(siteIdInput); resetPage(); } }} />)}
     <Select size="sm" className="w-40" label="明细状态" selectedKeys={[status || 'all']} onChange={(event) => { setStatus(event.target.value === 'all' ? '' : event.target.value); resetPage(); }}>{['all', ...statusOptions].map((value) => <SelectItem key={value}>{value === 'all' ? '全部' : names[value]}</SelectItem>)}</Select>
   </div>;
 
@@ -182,9 +191,8 @@ export default function CommissionWorkspace({ distributor = false, fixedSiteId, 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{Object.entries(adminSummaryLabels).map(([key, label]) => <Card key={key} shadow="sm"><CardBody className="gap-2 p-4"><p className="text-xs text-default-500">{label}</p><p className="text-xl font-semibold tabular-nums">{summary[key as keyof CommissionSummary] == null ? '—' : `¥${summary[key as keyof CommissionSummary] as string}`}</p></CardBody></Card>)}<Card shadow="sm"><CardBody className="gap-2 p-4"><p className="text-xs text-default-500">销售订单数</p><p className="text-xl font-semibold tabular-nums">{summary.sales_order_count}</p></CardBody></Card></div>
     </>}
     <Card shadow="none" className="border border-default-200"><CardBody className="gap-4 p-4">{filters}{actions}<p className="text-xs text-default-500">汇总不受明细状态筛选影响；选择某个站点时，摘要只代表该站点。</p></CardBody></Card>
-    {error && <Alert color="danger" title="数据未加载" description={error} />}
     <Tabs aria-label="账务明细分类" selectedKey={tab} onSelectionChange={(key) => { setTab(String(key) as Section); setStatus(''); resetPage(); }} variant="underlined"><Tab key="orders" title="订单明细" /><Tab key="ledger" title={distributor ? '收益流水' : '佣金流水'} /></Tabs>
-    <div className="overflow-x-auto rounded-xl border border-default-200"><table className="w-full min-w-[960px] text-left text-sm">
+    {loading ? <LoadingBlock label="正在加载账务明细…" /> : error ? <ErrorBlock error={error} onRetry={load} /> : !(tab === 'orders' ? orders.length : ledger.length) ? <EmptyBlock text="当前筛选暂无记录" /> : <div className="overflow-x-auto rounded-xl border border-default-200"><table className="w-full min-w-[960px] text-left text-sm">
       {tab === 'orders' ? <>
         <thead className="bg-default-50"><tr><th className="p-3">订单</th><th className="p-3">销售代理</th><th className="p-3">成交域名</th><th className="p-3">实付</th>{distributor ? <><th className="p-3">我的收益</th><th className="p-3">二级收益</th></> : <th className="p-3">佣金</th>}<th className="p-3">状态</th><th className="p-3">支付时间</th></tr></thead>
         <tbody>{orders.map((order) => <tr key={order.id} className="border-t border-default-100 align-top">
@@ -202,7 +210,7 @@ export default function CommissionWorkspace({ distributor = false, fixedSiteId, 
         <thead className="bg-default-50"><tr><th className="p-3">流水 / 订单</th><th className="p-3">类型</th><th className="p-3">{distributor ? '收益变动' : '佣金变动'}</th><th className="p-3">时间 / 备注</th></tr></thead>
         <tbody>{ledger.map((entry) => <tr key={entry.id} className="border-t border-default-100"><td className="p-3">#{entry.id}{entry.order_id ? ` / 订单记录 #${entry.order_id}` : ''}</td><td className="p-3">{names[entry.kind] || '历史调整'}</td><td className={`p-3 tabular-nums ${Number(entry.amount) < 0 ? 'text-warning-600' : ''}`}>¥{entry.amount}</td><td className="p-3">{shortTime(entry.created_at)}<p className="text-xs text-default-500">{entry.remark}</p></td></tr>)}</tbody>
       </>}
-    </table></div>
-    {!total && !loading && <p className="py-5 text-center text-default-500">当前筛选暂无记录</p>}<Pagination page={page} total={Math.max(1, Math.ceil(total / 20))} onChange={setPage} />
+    </table></div>}
+    <Pagination page={page} total={Math.max(1, Math.ceil(total / 20))} onChange={setPage} />
   </div>;
 }

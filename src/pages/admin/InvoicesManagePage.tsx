@@ -4,11 +4,12 @@ import {
   ModalFooter, ModalHeader, Pagination, Select, SelectItem, Spinner, Table, TableBody,
   TableCell, TableColumn, TableHeader, TableRow, Textarea, useDisclosure,
 } from '@heroui/react';
-import { Copy, Download, FileText, RefreshCw, Search } from 'lucide-react';
+import { Copy, Download, RefreshCw, Search } from 'lucide-react';
 import adminApiService from '../../services/adminApi';
 import type { InvoiceQueryParams, InvoiceRecord, InvoiceTarget } from '../../types/admin';
 import { showToast } from '../../components/Toast';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
+import { AdminPageTitle } from '../../admin/ui';
 
 const statusLabels: Record<string, string> = {
   awaiting_payment: '待支付',
@@ -276,11 +277,8 @@ const InvoicesManagePage: React.FC = () => {
 
   return (
     <div className="space-y-6">
+    <AdminPageTitle title="开票管理" description="处理开票申请，并按筛选或选中记录导出财务明细。" />
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div className="flex items-center gap-3">
-          <FileText className="h-7 w-7 text-primary" />
-          <div><h1 className="text-2xl font-bold">开票管理</h1><p className="text-sm text-default-500">处理开票申请，并按筛选或选中记录导出财务明细</p></div>
-        </div>
         <div className="flex flex-wrap gap-2">
           {canUpdate && targets.map((target) => {
             const action = actions[target];

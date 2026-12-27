@@ -56,6 +56,7 @@ import adminApiService from '../../services/adminApi';
 import { CDK, CreateCDKRequest, UpdateCDKRequest, CDKQueryParams, Package as PackageType, SourceDomainStats } from '../../types/admin';
 import { showToast } from '../../components/Toast';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
+import { AdminPageTitle } from '../../admin/ui';
 
 const statusOptions = [
     { key: 'all', label: '全部状态' },
@@ -723,11 +724,7 @@ const CDKManagePage: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            {/* 页面标题 */}
-            <div className="flex items-center gap-3">
-                <CreditCard className="w-6 h-6 text-primary" />
-                <h1 className="text-2xl font-bold text-default-800">CDK管理</h1>
-            </div>
+            <AdminPageTitle title="CDK管理" description="管理兑换卡密的生成、状态、来源与使用记录。" icon={<CreditCard className="mr-2 inline-block h-6 w-6 text-primary" />} />
 
             {/* 概览统计 */}
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -766,7 +763,7 @@ const CDKManagePage: React.FC = () => {
                     </div>
                 </CardHeader>
                 <CardBody>
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+                    <div className="admin-filter-bar grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
                         <Input
                             aria-label="搜索卡密 订单号 备注"
                             placeholder="搜索卡密 / 订单号 / 备注"

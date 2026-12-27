@@ -80,6 +80,7 @@ const CustomerServiceContextPanel: React.FC<CustomerServiceContextPanelProps> = 
   const [detail, setDetail] = useState<AdminCsConversationDetail | null>(null);
   const [ordersPage, setOrdersPage] = useState(1);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [remarkEditing, setRemarkEditing] = useState(false);
   const [remarkDraft, setRemarkDraft] = useState('');
   const [remarkSaving, setRemarkSaving] = useState(false);
@@ -91,17 +92,17 @@ const CustomerServiceContextPanel: React.FC<CustomerServiceContextPanelProps> = 
   const [guideSending, setGuideSending] = useState(false);
   const requestId = useRef(0);
 
-  const load = useCallback(async (page: number, silent = false) => {
+  const load = useCallback(async (page: number) => {
     const current = ++requestId.current;
-    if (!silent) setLoading(true);
+    setLoading(true); setLoadError('');
     try {
       const data = await adminApiService.getCsConversation(conversation.id, { orders_page: page, orders_page_size: ORDER_PAGE_SIZE });
       if (current !== requestId.current) return;
       setDetail(data);
     } catch (error) {
-      if (current === requestId.current && !silent) showToast(error instanceof Error ? error.message : '加载用户信息失败', 'error');
+      if (current === requestId.current) setLoadError(error instanceof Error ? error.message : '请稍后重试。');
     } finally {
-      if (current === requestId.current && !silent) setLoading(false);
+      if (current === requestId.current) setLoading(false);
     }
   }, [conversation.id]);
 
@@ -184,12 +185,13 @@ const CustomerServiceContextPanel: React.FC<CustomerServiceContextPanelProps> = 
 
   return (
     <ScrollShadow className={`min-h-0 overflow-y-auto ${className || ''}`} hideScrollBar>
-      <div className="flex flex-col gap-4 p-1">
-        <div>
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="flex items-center gap-1.5 text-sm font-semibold"><UserRound className="h-4 w-4" /> 用户资料</h3>
-            <Tooltip content="刷新用户信息">
-              <Button isIconOnly size="sm" variant="light" aria-label="刷新用户信息" isLoading={loading} onPress={() => void load(ordersPage)}>
+      <div className="admin-panel flex flex-col gap-4">
+        {loadError && <div className="space-y-1 text-xs"><p role="alert" className="text-danger">购买记录加载失败：{loadError}</p><Button size="sm" variant="flat" onPress={() => void load(ordersPage)}>重试</Button></div>}
+        <details open>
+          <summary className="cursor-pointer text-sm font-semibold"><h3 className="inline-flex items-center gap-1.5"><UserRound className="h-4 w-4" /> 用户资料</h3></summary>
+          <div className="mt-1 flex justify-end">
+            <Tooltip content="刷新用户信息和购买记录">
+              <Button isIconOnly size="sm" variant="light" aria-label="刷新用户信息和购买记录" isLoading={loading} isDisabled={loading} onPress={() => void load(ordersPage)}>
                 {!loading && <RefreshCw className="h-3.5 w-3.5" />}
               </Button>
             </Tooltip>
@@ -213,10 +215,10 @@ const CustomerServiceContextPanel: React.FC<CustomerServiceContextPanelProps> = 
             </div>
             {remarkEditing ? (
               <div className="mt-1.5 space-y-1.5">
-                <Textarea size="sm" minRows={2} maxRows={5} maxLength={255} value={remarkDraft} onValueChange={setRemarkDraft} isDisabled={remarkSaving} aria-label="用户备注" />
+                <Textarea size="sm" minRows={2} maxRows={5} maxLength={255} value={remarkDraft} onValueChange={setRemarkDraft} isDisabled={remarkSaving} label="用户备注" />
                 <div className="flex justify-end gap-1.5">
                   <Button size="sm" variant="light" className="h-6 min-w-0 px-2 text-xs" isDisabled={remarkSaving} onPress={() => setRemarkEditing(false)}>取消</Button>
-                  <Button size="sm" color="primary" className="h-6 min-w-0 px-2 text-xs" isLoading={remarkSaving} onPress={() => void saveRemark()}>保存</Button>
+                  <Button size="sm" color="primary" className="h-6 min-w-0 px-2 text-xs" isLoading={remarkSaving} isDisabled={remarkSaving} onPress={() => void saveRemark()}>保存</Button>
                 </div>
               </div>
             ) : (
@@ -229,10 +231,10 @@ const CustomerServiceContextPanel: React.FC<CustomerServiceContextPanelProps> = 
               </p>
             )}
           </div>
-        </div>
+        </details>
         <Divider />
-        <div>
-          <h3 className="flex items-center gap-1.5 text-sm font-semibold"><ShieldCheck className="h-4 w-4" /> 当前权益</h3>
+        <details open>
+          <summary className="cursor-pointer text-sm font-semibold"><h3 className="inline-flex items-center gap-1.5"><ShieldCheck className="h-4 w-4" /> 当前权益</h3></summary>
           <div className="mt-2 space-y-1.5">
             {billing.has_entitlement ? billing.entitlements.map((item) => (
               <div key={`${item.name}-${item.expires_at}`} className="rounded-lg bg-default-50 px-2.5 py-1.5 text-xs">
@@ -268,20 +270,20 @@ const CustomerServiceContextPanel: React.FC<CustomerServiceContextPanelProps> = 
                 </Button>
               ) : (
                 <Tooltip content="发送开票资料填写指引给用户，附直达填写链接">
-                  <Button size="sm" color="warning" variant="flat" isLoading={guideSending} startContent={<ReceiptText className="h-4 w-4" />} onPress={() => void sendInvoiceGuide()}>
+                  <Button size="sm" color="warning" variant="flat" isLoading={guideSending} isDisabled={guideSending} startContent={<ReceiptText className="h-4 w-4" />} onPress={() => void sendInvoiceGuide()}>
                     提示用户填开票资料
                   </Button>
                 </Tooltip>
               )
             )}
           </div>
-        </div>
+        </details>
         <Divider />
-        <div>
-          <h3 className="flex items-center gap-1.5 text-sm font-semibold"><ReceiptText className="h-4 w-4" /> 购买记录</h3>
-          {loading && !detail ? (
-            <div className="flex justify-center py-6"><Spinner size="sm" /></div>
-          ) : orders.length ? (
+        <details open>
+          <summary className="cursor-pointer text-sm font-semibold"><h3 className="inline-flex items-center gap-1.5"><ReceiptText className="h-4 w-4" /> 购买记录</h3></summary>
+          {loading ? (
+            <div className="flex justify-center py-6"><Spinner size="sm" label="正在加载购买记录…" /></div>
+          ) : loadError ? null : orders.length ? (
             <div className="mt-2 space-y-1.5">
               {orders.map((order) => (
                 <div key={order.id} className="rounded-lg bg-default-50 px-2.5 py-1.5 text-xs">
@@ -307,7 +309,7 @@ const CustomerServiceContextPanel: React.FC<CustomerServiceContextPanelProps> = 
           ) : (
             <p className="mt-2 text-xs text-default-400">暂无购买记录</p>
           )}
-        </div>
+        </details>
       </div>
       <Modal isOpen={invoiceOpen} onOpenChange={(open) => { if (!open && !invoiceSaving) setInvoiceOpen(false); }} size="md" placement="center">
         <ModalContent>
@@ -327,17 +329,18 @@ const CustomerServiceContextPanel: React.FC<CustomerServiceContextPanelProps> = 
               step={0.01}
               placeholder="手动输入开票金额"
               description="不绑定具体套餐订单，按实际收款情况填写"
+              isDisabled={invoiceSaving}
               isRequired
               autoFocus
             />
-            <Input label="接收邮箱" type="email" value={invoiceEmail} onValueChange={setInvoiceEmail} startContent={<Mail className="h-4 w-4 text-default-400" />} />
+            <Input label="接收邮箱（可选）" type="email" value={invoiceEmail} onValueChange={setInvoiceEmail} isDisabled={invoiceSaving} startContent={<Mail className="h-4 w-4 text-default-400" />} />
             <Checkbox size="sm" isSelected={invoiceNotice} onValueChange={setInvoiceNotice} isDisabled={invoiceSaving}>
               在会话中提示用户「{invoiceAmount.trim() || 'xxx'}元发票正在补录流程中」
             </Checkbox>
           </ModalBody>
           <ModalFooter>
             <Button variant="light" isDisabled={invoiceSaving} onPress={() => setInvoiceOpen(false)}>取消</Button>
-            <Button color="primary" isLoading={invoiceSaving} isDisabled={!invoiceAmount.trim() || Number(invoiceAmount) <= 0} onPress={() => void submitInvoice()}>确认补录</Button>
+            <Button color="primary" isLoading={invoiceSaving} isDisabled={invoiceSaving || !invoiceAmount.trim() || Number(invoiceAmount) <= 0} onPress={() => void submitInvoice()}>确认补录</Button>
           </ModalFooter>
         </ModalContent>
       </Modal>

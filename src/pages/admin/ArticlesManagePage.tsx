@@ -56,6 +56,7 @@ import adminApiService from '../../services/adminApi';
 import { showToast } from '../../components/Toast';
 import type { ArticleStatus, ArticleSummary, SaveArticleRequest } from '../../types/admin';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
+import { useDebouncedValue } from '../../admin/useAdminDraft';
 
 const EMPTY_ARTICLE: SaveArticleRequest = {
   identifier: '',
@@ -107,6 +108,7 @@ const ArticlesManagePage: FC = () => {
   const [loading, setLoading] = useState(false);
   const [queryInput, setQueryInput] = useState('');
   const [query, setQuery] = useState('');
+  const debouncedQuery = useDebouncedValue(queryInput.trim(), 300);
   const [editorOpen, setEditorOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [editorLoading, setEditorLoading] = useState(false);
@@ -137,6 +139,7 @@ const ArticlesManagePage: FC = () => {
       setLoading(false);
     }
   }, []);
+  useEffect(() => { setQuery(debouncedQuery); }, [debouncedQuery]);
 
   useEffect(() => { void load(); }, [load]);
 

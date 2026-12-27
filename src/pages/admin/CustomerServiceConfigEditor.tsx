@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Alert, Button, Chip, Image, Input, NumberInput, Select, SelectItem, Switch, Textarea } from '@heroui/react';
 import { ImagePlus, Plus, Trash2 } from 'lucide-react';
+import AdminConfirmDialog, { type ConfirmRequest } from '../../admin/ConfirmDialog';
 import adminApiService from '../../services/adminApi';
 
 interface Props {
@@ -123,6 +124,7 @@ export const CustomerServiceConfigEditor: React.FC<Props> = ({ value, onChange, 
   const quickReplyImageInput = useRef<HTMLInputElement>(null);
   const [quickReplyImageIndex, setQuickReplyImageIndex] = useState<number | null>(null);
   const [quickReplyImageUploading, setQuickReplyImageUploading] = useState(false);
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const parsed = useMemo(() => {
     try {
       return { config: normalizeConfig(JSON.parse(value || '{}')), error: '' };
@@ -213,7 +215,8 @@ export const CustomerServiceConfigEditor: React.FC<Props> = ({ value, onChange, 
   const admin = section('admin');
 
   return (
-    <div className="space-y-6">
+    <>
+      <div className="space-y-6">
       {parsed.error && <Alert color="danger" title="在线客服配置需要修复" description={parsed.error} />}
       <Alert
         color={config.enabled === true ? 'success' : 'default'}
@@ -512,9 +515,7 @@ export const CustomerServiceConfigEditor: React.FC<Props> = ({ value, onChange, 
                 启用
               </Switch>
               <Button isIconOnly color="danger" variant="light" aria-label={`删除快捷回复 ${index + 1}`} onPress={() => {
-                if (window.confirm(`确定删除快捷回复“${String(reply.title || reply.id)}”吗？保存配置后将无法恢复。`)) {
-                  emit({ quick_replies: (config.quick_replies as JsonRecord[]).filter((_, current) => current !== index) });
-                }
+                setConfirm({ title: '删除快捷回复', description: `确定删除快捷回复“${String(reply.title || reply.id)}”吗？保存配置后将无法恢复。`, danger: true, onConfirm: () => emit({ quick_replies: (config.quick_replies as JsonRecord[]).filter((_, current) => current !== index) }) });
               }} isDisabled={disabled}>
                 <Trash2 className="h-4 w-4" />
               </Button>
@@ -734,5 +735,7 @@ export const CustomerServiceConfigEditor: React.FC<Props> = ({ value, onChange, 
         </div>
       </section>
     </div>
+      <AdminConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
+    </>
   );
 };

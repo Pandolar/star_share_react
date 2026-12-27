@@ -1,8 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Button, Card, CardBody, Chip, Select, SelectItem, Spinner, Textarea } from '@heroui/react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Button, Card, CardBody, Chip, Input, Select, SelectItem, Spinner, Textarea } from '@heroui/react';
 import { RefreshCw } from 'lucide-react';
 import adminApiService from '../../services/adminApi';
-import { showToast } from '../../components/Toast';
 
 interface RuntimeLogFile {
   name: string;
@@ -22,9 +21,10 @@ const RuntimeLogsPage: React.FC = () => {
   const [lines, setLines] = useState<string[]>([]);
   const [files, setFiles] = useState<RuntimeLogFile[]>([]);
   const [loading, setLoading] = useState(false);
-
+  const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
   const load = useCallback(async () => {
-    setLoading(true);
+    setLoading(true); setError('');
     try {
       const [tail, fileList] = await Promise.all([
         adminApiService.getRuntimeLogs({ file, level, lines: 300 }),
@@ -35,11 +35,13 @@ const RuntimeLogsPage: React.FC = () => {
       setLines(Array.isArray(tail.data?.lines) ? tail.data.lines : []);
       setFiles(Array.isArray(fileList.data?.files) ? fileList.data.files : []);
     } catch (error) {
-      showToast(error instanceof Error ? error.message : '运行日志加载失败', 'error');
+      setError(error instanceof Error ? error.message : '运行日志加载失败');
     } finally {
       setLoading(false);
     }
   }, [file, level]);
+
+  const visibleLines = useMemo(() => { const needle = search.trim().toLowerCase(); return needle ? lines.filter((line) => line.toLowerCase().includes(needle)) : lines; }, [lines, search]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -66,6 +68,10 @@ const RuntimeLogsPage: React.FC = () => {
         </Select>
       </div>
 
+      <div className="flex flex-wrap gap-2 items-end">
+        <Input label="筛选已加载日志" placeholder="仅筛选当前尾部 300 行" value={search} onValueChange={setSearch} />
+        <Button variant="light" onPress={() => setSearch('')} isDisabled={!search}>清除筛选</Button>
+      </div>
       <div className="flex flex-wrap gap-2">
         {files.slice(0, 12).map((item) => <Chip key={item.name} variant="flat">{item.name} · {formatBytes(item.bytes)}</Chip>)}
       </div>
@@ -74,12 +80,12 @@ const RuntimeLogsPage: React.FC = () => {
         <CardBody className="gap-3">
           {loading && lines.length === 0 ? (
             <div className="flex min-h-64 items-center justify-center"><Spinner label="正在读取日志..." /></div>
-          ) : (
+          ) : error ? <p role="alert" className="text-danger">加载失败：{error}</p> : (
             <Textarea
               isReadOnly
               minRows={18}
               maxRows={30}
-              value={lines.join('\n') || '暂无匹配日志'}
+              value={visibleLines.join('\n') || (search ? '当前尾部日志中没有匹配项' : '暂无运行日志')}
               aria-label="运行日志内容"
               classNames={{ input: 'font-mono text-xs leading-5', inputWrapper: 'min-h-[32rem]' }}
             />

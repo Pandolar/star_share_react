@@ -29,7 +29,6 @@ import {
     Eye,
     Pencil,
     Trash2,
-    UserCheck,
     Filter,
     RefreshCw,
     ExternalLink,
@@ -42,6 +41,7 @@ import { showToast } from '../../components/Toast';
 import { LongTextPreview, PackageSummary, UserSummary } from '../../components/admin/AdminEntitySummary';
 import ExactSearchPopover from '../../components/admin/ExactSearchPopover';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
+import { AdminPageTitle } from '../../admin/ui';
 
 const WAY_LABELS: Record<string, string> = {
     purchase: '购买',
@@ -286,11 +286,7 @@ const UserPackagesManagePage: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            {/* 页面标题 */}
-            <div className="flex items-center gap-3">
-                <UserCheck className="w-6 h-6 text-primary" />
-                <h1 className="text-2xl font-bold text-default-800">用户套餐记录</h1>
-            </div>
+            <AdminPageTitle title="用户套餐记录" description="查看用户套餐发放、消耗与状态变更记录。" />
 
             {/* 搜索和筛选区域 */}
             <Card>

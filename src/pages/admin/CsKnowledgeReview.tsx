@@ -48,11 +48,12 @@ export function KnowledgeSettings({ data, productName, onClose, onSaved }: Setti
   };
   return <Modal isOpen size="3xl" scrollBehavior="inside" onClose={onClose} isDismissable={!busy} isKeyboardDismissDisabled={busy} hideCloseButton={busy}>
     <ModalContent><ModalHeader>知识治理设置 · {productName}</ModalHeader><ModalBody className="gap-4">
-      {error && <Alert color="danger" title={error} />}
+      {error && <Alert color="danger" title="知识治理设置操作未完成" description={error} />}
       {stop ? <Alert color="warning" title="停用自动治理？" description="停止推荐与低风险自动发布，保留版本、证据和人工限制。不会撤回已经发布的知识。" /> : preview ? <>
         <h3 className="font-semibold">历史回放预览 · 尚未启用</h3>
         <div className="grid grid-cols-2 gap-2 md:grid-cols-3">{Object.entries(preview.counts).map(([k, v]) => <div key={k} className="rounded-xl bg-default-100 px-3 py-2 text-sm">{k} <b>{v}</b></div>)}</div>
         {preview.warnings.map(w => <p key={w} className="text-sm text-warning-700">{w}</p>)}
+        {!preview.examples.length && <p className="text-sm text-default-500">此次回放没有可展示的历史样例。</p>}
         {preview.examples.map(e => <div key={e.id} className="border-t border-divider pt-2 text-sm"><b>#{e.id} {e.question}</b><p>{e.reason}</p></div>)}
         <p className="text-xs text-default-500">预览 30 分钟内有效，仅当前账号可确认。内容变化后需要重新预览。</p>
       </> : <>
@@ -65,13 +66,13 @@ export function KnowledgeSettings({ data, productName, onClose, onSaved }: Setti
       </>}
     </ModalBody><ModalFooter className="flex-wrap">
       <Button variant="light" isDisabled={busy} onPress={onClose}>取消</Button>
-      {stop ? <Button color="danger" isLoading={busy} onPress={() => void apply('deactivate')}>确认停用</Button> : preview ? <>
+      {stop ? <Button color="danger" isLoading={busy} isDisabled={busy} onPress={() => void apply('deactivate')}>确认停用</Button> : preview ? <>
         <Button variant="flat" isDisabled={busy} onPress={() => setPreview(undefined)}>返回设置</Button>
-        <Button color="primary" isLoading={busy} onPress={() => void apply('activate')}>确认启用治理</Button>
+        <Button color="primary" isLoading={busy} isDisabled={busy} onPress={() => void apply('activate')}>确认启用治理</Button>
       </> : <>
         {draft.active && <Button variant="flat" color="danger" isDisabled={busy} onPress={() => setStop(true)}>停用治理</Button>}
-        {dirty && <Button color="primary" isLoading={busy} onPress={() => void apply('settings')}>保存设置</Button>}
-        {!draft.active && <Button color="primary" isLoading={busy} isDisabled={dirty} onPress={() => void apply('preview')}>预览历史回放</Button>}
+        {dirty && <Button color="primary" isLoading={busy} isDisabled={busy} onPress={() => void apply('settings')}>保存设置</Button>}
+        {!draft.active && <Button color="primary" isLoading={busy} isDisabled={busy || dirty} onPress={() => void apply('preview')}>预览历史回放</Button>}
       </>}
     </ModalFooter></ModalContent>
   </Modal>;
@@ -110,7 +111,7 @@ export function KnowledgeReview({ detail, data, canManage, hasNext, onOpenConver
   return <Modal isOpen size="4xl" scrollBehavior="inside" onClose={onClose} isDismissable={!busy} isKeyboardDismissDisabled={busy} hideCloseButton={busy}>
     <ModalContent><ModalHeader className="flex flex-wrap items-center gap-2 pr-10">知识 #{row.id} <Chip size="sm" variant="flat">{label(row.status)}</Chip>{row.conflict_kind && <Chip color="warning" variant="flat" size="sm">{label(row.conflict_kind)}</Chip>}</ModalHeader>
       <ModalBody className="gap-4">
-        {error && <Alert color="danger" title={error} />}
+        {error && <Alert color="danger" title="知识审核操作未完成" description={error} />}
         <div><h3 className="break-words text-lg font-semibold">{row.question}</h3><p className="mt-1 text-sm text-default-500">{row.reason}</p></div>
         {decision ? <>
           <Alert color={['block','reject','disable','pause','rollback'].includes(decision.action) ? 'warning' : 'primary'} title={`确认${label(decision.action)}${decision.days ? ` ${decision.days} 天` : ''}？`}
@@ -158,7 +159,7 @@ export function KnowledgeReview({ detail, data, canManage, hasNext, onOpenConver
       </ModalBody><ModalFooter className="flex-wrap">
         <Button variant="light" isDisabled={busy} onPress={() => decision ? setDecision(undefined) : onClose()}>{decision ? '返回核对' : '关闭'}</Button>
         {decision ? <>
-          <Button color="primary" isLoading={busy} isDisabled={!!needsReason && !reason.trim()} onPress={() => void submit(false)}>确认{label(decision.action)}</Button>
+          <Button color="primary" isLoading={busy} isDisabled={busy || (!!needsReason && !reason.trim())} onPress={() => void submit(false)}>确认{label(decision.action)}</Button>
           {hasNext && <Button variant="flat" color="primary" isDisabled={busy || (!!needsReason && !reason.trim())} onPress={() => void submit(true)}>确认并处理下一条</Button>}
         </> : editable && !retired && row.status !== 'error' && <Button color="primary" isDisabled={inFlight || !answer.trim() || !question.trim()} onPress={publish}>{inFlight ? '版本同步中' : '预览发布'}</Button>}
       </ModalFooter>

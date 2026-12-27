@@ -38,7 +38,6 @@ import {
     Edit,
     Trash2,
     Eye,
-    Package,
     Filter,
     RefreshCw,
     Gift,
@@ -53,6 +52,7 @@ import { showToast } from '../../components/Toast';
 import { PriceImpactSummary } from '../../utils/confirmPriceImpact';
 import type { ImpactPreview } from '../../types/site';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
+import { AdminPageTitle } from '../../admin/ui';
 
 /**
  * 套餐管理页面
@@ -388,11 +388,7 @@ const PackagesManagePage: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            {/* 页面标题 */}
-            <div className="flex items-center gap-3">
-                <Package className="w-6 h-6 text-primary" />
-                <h1 className="text-2xl font-bold text-default-800">套餐管理</h1>
-            </div>
+            <AdminPageTitle title="套餐管理" description="维护会员套餐、定价、权益与可用状态。" />
 
             {/* 搜索和筛选区域 */}
             <Card>

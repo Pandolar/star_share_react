@@ -4,6 +4,8 @@ import { Check, X } from 'lucide-react';
 import siteApi from '../../services/siteApi';
 import { showToast } from '../../components/Toast';
 import type { SiteDomainRule } from '../../types/site';
+import AdminConfirmDialog, { type ConfirmRequest } from '../../admin/ConfirmDialog';
+import { ErrorBlock } from '../../admin/ui';
 
 interface Props {
   siteId: number;
@@ -27,18 +29,24 @@ export default function AdminDomainReview({ siteId, canManage, onChanged }: Prop
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<'' | 'approve' | 'reject'>('');
   const [error, setError] = useState('');
+  const [confirmation, setConfirmation] = useState<ConfirmRequest | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
+    setError('');
     siteApi.getDomainReview(siteId)
-      .then((response) => { setData(response.data ?? null); setError(''); })
+      .then((response) => {
+        if (response.code !== 20000) throw new Error(response.msg || '待审域名加载失败');
+        setData(response.data ?? null);
+      })
       .catch((caught) => setError(caught instanceof Error ? caught.message : '待审域名加载失败'))
       .finally(() => setLoading(false));
   }, [siteId]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { setConfirmation(null); load(); }, [load]);
 
   const decide = async (action: 'approve' | 'reject') => {
+    if (busy) return;
     setBusy(action);
     setError('');
     try {
@@ -53,9 +61,21 @@ export default function AdminDomainReview({ siteId, canManage, onChanged }: Prop
   };
 
   if (loading) return <Spinner label="正在加载域名…" />;
+  if (error && !data) return <ErrorBlock error={error} onRetry={load} />;
   const pending = data?.pending_domain_rules || null;
   const removed = (data?.domain_rules || []).filter((rule) => !(pending || []).some((next) => next.hostname === rule.hostname));
   const added = (pending || []).filter((rule) => !(data?.domain_rules || []).some((live) => live.hostname === rule.hostname));
+  const confirmDecision = (action: 'approve' | 'reject') => {
+    if (!canManage || !pending || busy) return;
+    const approve = action === 'approve';
+    setConfirmation({
+      title: approve ? '通过域名变更' : '驳回域名变更',
+      description: `站点 #${siteId} · 待审批域名：${pending.map(label).join('、') || '无（移除现有域名）'}\n${approve ? '通过后立即生效，请确认 DNS 解析与证书已配置。' : '驳回后保留当前生效域名。'}`,
+      confirmLabel: approve ? '通过并生效' : '确认驳回',
+      danger: !approve,
+      onConfirm: () => decide(action),
+    });
+  };
 
   return <div className="space-y-3 py-2">
     {error && <Alert color="danger" title={error} />}
@@ -78,9 +98,10 @@ export default function AdminDomainReview({ siteId, canManage, onChanged }: Prop
         <p className="mt-2 text-xs text-warning-600">通过后域名立即生效。请先确认 DNS 解析与网关证书已经配置好，否则用户访问会失败。</p>
       </div>
       <div className="flex gap-2">
-        <Button color="success" size="sm" startContent={<Check size={14} />} isDisabled={!canManage || Boolean(busy)} isLoading={busy === 'approve'} onPress={() => void decide('approve')}>通过并生效</Button>
-        <Button color="danger" size="sm" variant="flat" startContent={<X size={14} />} isDisabled={!canManage || Boolean(busy)} isLoading={busy === 'reject'} onPress={() => void decide('reject')}>驳回</Button>
+        <Button color="success" size="sm" startContent={<Check size={14} />} isDisabled={!canManage || Boolean(busy)} isLoading={busy === 'approve'} onPress={() => confirmDecision('approve')}>通过并生效</Button>
+        <Button color="danger" size="sm" variant="flat" startContent={<X size={14} />} isDisabled={!canManage || Boolean(busy)} isLoading={busy === 'reject'} onPress={() => confirmDecision('reject')}>驳回</Button>
       </div>
     </> : <Alert color="default" title="没有待审批的域名变更" description="代理在自己后台提交域名后，会出现在这里等待审批。" />}
+    <AdminConfirmDialog request={canManage ? confirmation : null} onClose={() => setConfirmation(null)} />
   </div>;
 }

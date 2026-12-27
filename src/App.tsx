@@ -24,6 +24,8 @@ const CustomerServicePage = lazyWithRetry(() => import('./pages/features/Custome
 const AdminLoginPage = lazyWithRetry(() => import('./pages/admin/AdminLoginPage'), 'AdminLoginPage');
 const AdminLayout = lazyWithRetry(() => import('./components/admin/AdminLayout'), 'AdminLayout');
 const OverviewDashboardPage = lazyWithRetry(() => import('./pages/admin/OverviewDashboardPage'), 'OverviewDashboardPage');
+const PerformanceCenterPage = lazyWithRetry(() => import('./pages/admin/PerformanceCenterPage'), 'PerformanceCenterPage');
+const UsageAnalyticsPage = lazyWithRetry(() => import('./pages/admin/UsageAnalyticsPage'), 'UsageAnalyticsPage');
 const AdminProtectedRoute = lazyWithRetry(() => import('./components/admin/AdminProtectedRoute'), 'AdminProtectedRoute');
 const UsersManagePage = lazyWithRetry(() => import('./pages/admin/UsersManagePage'), 'UsersManagePage');
 const PackagesManagePage = lazyWithRetry(() => import('./pages/admin/PackagesManagePage'), 'PackagesManagePage');
@@ -85,8 +87,10 @@ const AdminRouteShell: React.FC = () => (
 
 const AdminIndexRedirect: React.FC = () => {
   const { can } = useAdminAuth();
+  if (can('performance.read')) return <Navigate to="/star-admin/overview/performance" replace />;
+  if (can('dashboard.read')) return <Navigate to="/star-admin/overview/operations" replace />;
   const first = [
-    ['dashboard.read', 'overview'], ['user.read', 'users'], ['package.read', 'packages'],
+    ['performance.read', 'overview/performance'], ['dashboard.read', 'overview/operations'], ['user.read', 'users'], ['package.read', 'packages'],
     ['order.read', 'orders'], ['customer_service.conversation.read', 'customer-service'],
     ['administrator.account.read', 'administrators'], ['config.read', 'settings'],
     ['distributor.read', 'distributors'], ['site.read', 'sites'], ['commission.read', 'commissions'],
@@ -183,7 +187,9 @@ const App: React.FC = () => {
                     />
                     <Route path="/star-admin" element={<AdminRouteShell />}>
                       <Route index element={<AdminIndexRedirect />} />
-                      <Route path="overview" element={<RequireAdminPermission permission="dashboard.read"><OverviewDashboardPage /></RequireAdminPermission>} />
+                      <Route path="overview" element={<AdminIndexRedirect />} />
+          <Route path="overview/performance" element={<RequireAdminPermission permission="performance.read"><PerformanceCenterPage /></RequireAdminPermission>} />
+          <Route path="overview/operations" element={<RequireAdminPermission permission="dashboard.read"><UsageAnalyticsPage /></RequireAdminPermission>} />
                       <Route path="users" element={<RequireAdminPermission permission="user.read"><UsersManagePage /></RequireAdminPermission>} />
                       <Route path="packages" element={<RequireAdminPermission permission="package.read"><PackagesManagePage /></RequireAdminPermission>} />
                       <Route path="user-packages" element={<RequireAdminPermission permission="user_package.read"><UserPackagesManagePage /></RequireAdminPermission>} />

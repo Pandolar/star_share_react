@@ -241,7 +241,7 @@ const DistributionCard: React.FC<{
   );
 };
 
-const OverviewDashboardPage: React.FC = () => {
+const OverviewDashboardPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const today = dayjs();
   const defaultStart = today.format('YYYY-MM-DD');
   const defaultEnd = defaultStart;
@@ -331,8 +331,8 @@ const OverviewDashboardPage: React.FC = () => {
   ] : [], [data]);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-3 xl:flex-row xl:items-center">
+    <div className={embedded ? 'space-y-5' : 'space-y-6'}>
+      {!embedded && <div className="flex flex-col justify-between gap-3 xl:flex-row xl:items-center">
         <div className="flex items-center gap-3">
           <BarChart3 className="h-7 w-7 text-primary" />
           <div>
@@ -344,7 +344,7 @@ const OverviewDashboardPage: React.FC = () => {
           {data?.meta.generated_at && <Chip variant="flat">更新于 {dayjs(data.meta.generated_at).format('MM-DD HH:mm:ss')}</Chip>}
           <Button variant="flat" startContent={<RefreshCw className="h-4 w-4" />} isLoading={loading} onPress={loadDashboard}>刷新</Button>
         </div>
-      </div>
+      </div>}
 
       <Card shadow="sm">
         <CardHeader className="flex-col items-start gap-1 pb-2">

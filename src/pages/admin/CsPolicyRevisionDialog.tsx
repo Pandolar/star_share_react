@@ -70,6 +70,7 @@ export default function CsPolicyRevisionDialog({ productId, productName, onClose
   });
 
   const search = async () => {
+    if (busy || !keyword.trim()) return;
     setBusy('search');
     setError('');
     setResults(null);
@@ -79,7 +80,7 @@ export default function CsPolicyRevisionDialog({ productId, productName, onClose
       const { data } = await csKnowledgeApi.policyRevisionCandidates(productId, keyword.trim());
       setResults(data);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : '查找失败');
+      setError(caught instanceof Error ? caught.message : '查找已生效知识失败，请重试。');
     } finally {
       setBusy(null);
     }
@@ -101,7 +102,7 @@ export default function CsPolicyRevisionDialog({ productId, productName, onClose
       setOverrides({});
       onChanged();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : '发布失败');
+      setError(caught instanceof Error ? caught.message : '提交口径修订失败，请重试。');
     } finally {
       setBusy(null);
     }
@@ -111,8 +112,9 @@ export default function CsPolicyRevisionDialog({ productId, productName, onClose
     <ModalContent>
       <ModalHeader>修订口径 · {productName}</ModalHeader>
       <ModalBody className="gap-4">
-        {error && <Alert color="danger" title={error} />}
-        {statusError && <Alert color="warning" title={statusError} />}
+        {error && <Alert color="danger" title="口径修订操作未完成" description={error} />}
+        {statusError && <Alert color="warning" title="暂时无法刷新修订进度" description={statusError} />}
+        {busy && <p role="status" className="text-sm text-default-500">{busy === 'search' ? '正在查找已生效知识…' : '正在提交已选口径修订…'}</p>}
         {showProgress && job ? <>
           <p className="text-sm">{job.items.filter((item) => item.status === 'synced').length} / {job.items.length} 条已生效</p>
           {job.items.map((item) => <section key={item.id} className="rounded-lg border border-divider p-3 text-sm">
@@ -135,7 +137,7 @@ export default function CsPolicyRevisionDialog({ productId, productName, onClose
             <Button type="submit" isLoading={busy === 'search'} isDisabled={Boolean(busy) || !keyword.trim()}>查找已生效知识</Button>
           </form>
           {results?.truncated && <Alert color="warning" title="仅显示最常出现的 40 条。可缩小关键词范围，或按知识 ID 查找。" />}
-          {results?.items.length === 0 && <p className="text-sm text-default-500">当前产品没有匹配的可修订知识。</p>}
+          {results?.items.length === 0 && <p className="text-sm text-default-500">当前产品没有匹配的已生效知识。请尝试其他关键词或知识 ID。</p>}
           {results?.items.map((row) => <section key={row.id} className="rounded-lg border border-divider p-3">
             <Checkbox isSelected={Boolean(selected[row.id])} isDisabled={Boolean(busy)} onValueChange={(checked) => setSelected((current) => ({ ...current, [row.id]: checked }))}>
               #{row.id} {row.question}

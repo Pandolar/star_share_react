@@ -36,7 +36,6 @@ import {
   Search,
   ShieldAlert,
   UserMinus,
-  UsersRound,
   XCircle,
 } from 'lucide-react';
 import dayjs from 'dayjs';
@@ -51,6 +50,7 @@ import type {
 } from '../../types/admin';
 import { showToast } from '../../components/Toast';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
+import { AdminPageTitle } from '../../admin/ui';
 
 type MemberAction = 'suspend' | 'resume' | 'remove' | 'revoke';
 type PendingAction =
@@ -252,11 +252,8 @@ const TeamsManagePage: React.FC = () => {
 
   return (
     <div className="space-y-6">
+    <AdminPageTitle title="团队管理" description="查看全部团队、成员、邀请和团队订单。" />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <UsersRound className="h-7 w-7 text-primary" />
-          <div><h1 className="text-2xl font-bold text-default-800">团队管理</h1><p className="mt-1 text-sm text-default-500">查看全部团队、成员、邀请和团队订单</p></div>
-        </div>
         <Button variant="flat" startContent={<RefreshCw className="h-4 w-4" />} isLoading={loading} onPress={() => void loadTeams()}>刷新</Button>
       </div>
 

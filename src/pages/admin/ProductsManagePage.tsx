@@ -1,12 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert, Button, Card, CardBody, Checkbox, Chip, Code, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader,
   Select, SelectItem, Spinner, Tab, Tabs, Textarea,
 } from '@heroui/react';
-import { Copy, KeyRound, Layers, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
+import { Copy, KeyRound, Layers, RefreshCw, ShieldCheck } from 'lucide-react';
 import csProductApi, { CsAgentAccess, CsProduct } from '../../services/csProductApi';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import { showToast } from '../../components/Toast';
+import AdminConfirmDialog, { type ConfirmRequest } from '../../admin/ConfirmDialog';
 
 type Draft = {
   id?: number; key: string; name: string; domains: string; app_key: string; dataset_id: string; dataset_key: string;
@@ -39,7 +40,8 @@ const origin = typeof window === 'undefined' ? 'https://cs.example.com' : window
 
 const CopyButton: React.FC<{ text: string; label?: string }> = ({ text, label = '复制' }) => (
   <Button size="sm" variant="flat" startContent={<Copy size={14} />} onPress={() => {
-    void navigator.clipboard.writeText(text).then(() => showToast('已复制', 'success')).catch(() => showToast('复制失败，请手动选择', 'error'));
+    if (!navigator.clipboard) { showToast('当前浏览器环境无法复制，请使用安全连接后重试', 'error'); return; }
+    void navigator.clipboard.writeText(text).then(() => showToast('已复制', 'success')).catch(() => showToast('复制失败，请重试', 'error'));
   }}>{label}</Button>
 );
 
@@ -109,25 +111,27 @@ export default function ProductsManagePage() {
   const [error, setError] = useState('');
   const [editor, setEditor] = useState<Draft | null>(null);
   const [secret, setSecret] = useState<{ value: string; name: string } | null>(null);
+  const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const [source, setSource] = useState<number>(0);
   const [target, setTarget] = useState<number | null>(null);
   const [copyOpen, setCopyOpen] = useState(false);
   const [sourceItems, setSourceItems] = useState<Array<Record<string, unknown>>>([]);
+  const [sourceLoading, setSourceLoading] = useState(false);
+  const [sourceError, setSourceError] = useState('');
+  const sourceRequest = useRef(0);
   const [picked, setPicked] = useState<Record<number, boolean>>({});
   const [agentAccess, setAgentAccess] = useState<(CsAgentAccess & { product: CsProduct }) | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try { setRows((await csProductApi.list()).data); }
-    catch (caught) { setError(caught instanceof Error ? caught.message : '加载失败'); }
+    catch (caught) { setError(caught instanceof Error ? caught.message : '暂时无法获取产品列表，请重试。'); }
     finally { setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  const realProducts = useMemo(() => rows.filter((row) => !row.is_default), [rows]);
-
   const save = async () => {
-    if (!editor) return;
+    if (!editor || busy) return;
     let override: Record<string, unknown> = {};
     try { override = editor.overrideText.trim() ? JSON.parse(editor.overrideText) : {}; }
     catch { showToast('配置覆盖不是合法 JSON', 'warning'); return; }
@@ -151,53 +155,69 @@ export default function ProductsManagePage() {
         if (created.data.token_secret_once) setSecret({ value: created.data.token_secret_once, name: created.data.name });
       }
       setEditor(null); await load(); showToast('产品已保存', 'success');
-    } catch (caught) { showToast(caught instanceof Error ? caught.message : '保存失败', 'error'); }
+    } catch { showToast('保存产品失败，请核对配置后重试', 'error'); }
     finally { setBusy(false); }
   };
 
   const rotate = async (row: CsProduct, action: 'widget_key' | 'token_secret') => {
-    if (!window.confirm(action === 'widget_key' ? '轮换 widget_key 后，旧接入代码会立即失效。继续？' : '轮换密钥后，产品服务端旧签名会立即失效。继续？')) return;
+    if (busy) return;
     setBusy(true);
     try {
       const result = await csProductApi.rotate(row.id, action);
       await load();
       if (result.data.token_secret_once) setSecret({ value: result.data.token_secret_once, name: row.name });
       showToast('轮换完成', 'success');
-    } catch (caught) { showToast(caught instanceof Error ? caught.message : '轮换失败', 'error'); }
+    } catch { showToast('轮换失败，请刷新产品状态后重试', 'error'); }
     finally { setBusy(false); }
   };
+  const confirmRotate = (row: CsProduct, action: 'widget_key' | 'token_secret') => {
+    const widget = action === 'widget_key';
+    setConfirmRequest({
+      title: widget ? '轮换组件标识' : '轮换签名密钥',
+      description: widget ? '轮换 widget_key 后，旧接入代码会立即失效。继续？' : '轮换密钥后，产品服务端旧签名会立即失效。继续？',
+      confirmLabel: '确认轮换', danger: true, onConfirm: () => rotate(row, action),
+    });
+  };
   const openAgentAccess = async (product: CsProduct) => {
+    if (busy) return;
     setBusy(true);
     try {
       const result = await csProductApi.agentAccess(product.id);
       setAgentAccess({ ...result.data, product });
-    } catch (caught) { showToast(caught instanceof Error ? caught.message : '读取坐席凭据失败', 'error'); }
+    } catch { showToast('读取坐席凭据失败，请重试', 'error'); }
     finally { setBusy(false); }
   };
 
   const saveAgentAccess = async (action: 'rotate' | 'revoke') => {
-    if (!agentAccess) return;
-    if (action === 'revoke' && !window.confirm('撤销后该产品的第三方坐席凭据将立即失效。继续？')) return;
+    if (!agentAccess || busy) return;
     setBusy(true);
     try {
       const result = await csProductApi.updateAgentAccess(agentAccess.product.id, action, action === 'rotate' ? agentAccess.scopes : undefined);
       setAgentAccess({ ...result.data, product: agentAccess.product });
       showToast(action === 'rotate' ? '坐席凭据已生成，请立即保存' : '坐席凭据已撤销', 'success');
-    } catch (caught) { showToast(caught instanceof Error ? caught.message : '操作失败', 'error'); }
+    } catch { showToast(action === 'rotate' ? '生成坐席凭据失败，请重试' : '撤销坐席凭据失败，请重试', 'error'); }
     finally { setBusy(false); }
   };
 
-
-  const openCopy = async (row: CsProduct) => {
-    setTarget(row.id); setCopyOpen(true); setPicked({}); setSourceItems([]);
+  const loadSourceItems = async (productId: number) => {
+    const request = ++sourceRequest.current;
+    setSourceItems([]); setPicked({}); setSourceLoading(true); setSourceError('');
     try {
-      const result = await csProductApi.knowledge('published', source);
-      setSourceItems(result.data);
-    } catch (caught) { showToast(caught instanceof Error ? caught.message : '读取源产品知识失败', 'error'); }
+      const result = await csProductApi.knowledge('published', productId);
+      if (request === sourceRequest.current) setSourceItems(result.data);
+    } catch (caught) {
+      if (request === sourceRequest.current) setSourceError(caught instanceof Error ? caught.message : '请稍后重试。');
+    } finally {
+      if (request === sourceRequest.current) setSourceLoading(false);
+    }
+  };
+
+  const openCopy = (row: CsProduct) => {
+    setTarget(row.id); setCopyOpen(true); void loadSourceItems(source);
   };
 
   const copy = async () => {
-    if (!target) return;
+    if (!target || busy || sourceLoading || sourceError) return;
     const ids = Object.keys(picked).filter((id) => picked[Number(id)]).map(Number);
     if (!ids.length) { showToast('请先选择要复制的知识', 'warning'); return; }
     setBusy(true);
@@ -209,18 +229,18 @@ export default function ProductsManagePage() {
     finally { setBusy(false); }
   };
 
-  return <main className="space-y-5">
+  return <main className="admin-panel space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 className="text-2xl font-semibold">客服产品接入</h1>
         <p className="mt-1 text-sm text-default-500">一套客服后端服务多个产品；会话与知识按产品隔离，默认产品沿用现有配置与知识库。</p>
       </div>
       <div className="flex gap-2">
-        <Button variant="flat" startContent={<RefreshCw size={16} />} onPress={() => void load()}>刷新</Button>
-        <Button color="primary" isDisabled={!canManage} onPress={() => setEditor(emptyDraft())}>新建产品</Button>
+        <Button variant="flat" startContent={<RefreshCw size={16} />} isLoading={loading} isDisabled={busy || loading} onPress={() => void load()}>刷新产品</Button>
+        <Button color="primary" isDisabled={!canManage || busy} onPress={() => setEditor(emptyDraft())}>新建产品</Button>
       </div>
     </header>
-    {error && <Alert color="danger" title={error} />}
+    {error && <Alert color="danger" title="产品列表加载失败" description={error} />}
     {!canManage && <Alert color="warning" variant="flat" title="只读" description="需要「客服知识管理」权限才能创建或修改产品。" />}
 
     {loading ? <Spinner label="正在加载产品…" /> : rows.map((product) => <Card key={product.key} shadow="none" className="border border-divider">
@@ -235,8 +255,8 @@ export default function ProductsManagePage() {
             {!product.is_default && !product.dataset_id && <Chip size="sm" color="warning" variant="flat">未配置知识库</Chip>}
           </div>
           {!product.is_default && <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="flat" startContent={<Layers size={14} />} isDisabled={!canManage} onPress={() => void openCopy(product)}>从其他产品复制知识</Button>
-            <Button size="sm" variant="light" isDisabled={!canManage} onPress={() => setEditor(draftOf(product))}>编辑</Button>
+            <Button size="sm" variant="flat" startContent={<Layers size={14} />} isDisabled={!canManage || busy} onPress={() => openCopy(product)}>从其他产品复制知识</Button>
+            <Button size="sm" variant="light" isDisabled={!canManage || busy} onPress={() => setEditor(draftOf(product))}>编辑</Button>
           </div>}
         </div>
 
@@ -249,9 +269,9 @@ export default function ProductsManagePage() {
 
         {!product.is_default && <div className="flex flex-wrap gap-2">
           <CopyButton text={product.widget_key || ''} label="复制 widget_key" />
-          <Button size="sm" variant="flat" startContent={<KeyRound size={14} />} isDisabled={!canManage} onPress={() => void rotate(product, 'widget_key')}>轮换 widget_key</Button>
-          <Button size="sm" variant="flat" color="danger" startContent={<ShieldCheck size={14} />} isDisabled={!canManage} onPress={() => void rotate(product, 'token_secret')}>轮换签名密钥</Button>
-          <Button size="sm" variant="light" isDisabled={!canManage} onPress={() => setEditor({ ...draftOf(product), status: product.status === 'active' ? 'disabled' : 'active' })}>{product.status === 'active' ? '停用产品' : '启用产品'}</Button>
+          <Button size="sm" variant="flat" startContent={<KeyRound size={14} />} isDisabled={!canManage || busy} onPress={() => confirmRotate(product, 'widget_key')}>轮换 widget_key</Button>
+          <Button size="sm" variant="flat" color="danger" startContent={<ShieldCheck size={14} />} isDisabled={!canManage || busy} onPress={() => confirmRotate(product, 'token_secret')}>轮换签名密钥</Button>
+          <Button size="sm" variant="light" isDisabled={!canManage || busy} onPress={() => setEditor({ ...draftOf(product), status: product.status === 'active' ? 'disabled' : 'active' })}>{product.status === 'active' ? '停用产品' : '启用产品'}</Button>
         </div>}
 
         {!product.is_default && <div className="flex flex-wrap gap-2">
@@ -260,7 +280,7 @@ export default function ProductsManagePage() {
         <Docs product={product} />
       </CardBody>
     </Card>)}
-    {!loading && !rows.length && <Alert color="warning" title="没有产品" description="请先创建产品，或在全局客服配置中启用默认产品。" />}
+    {!loading && !error && !rows.length && <Alert color="warning" title="暂无客服产品" description="请先创建产品，或在全局客服配置中启用默认产品。" />}
 
     <Modal isOpen={Boolean(editor)} onClose={() => !busy && setEditor(null)} size="4xl" scrollBehavior="inside">
       <ModalContent><ModalHeader>{editor?.id ? `编辑产品 · ${editor.name}` : '新建客服产品'}</ModalHeader>
@@ -293,31 +313,37 @@ export default function ProductsManagePage() {
             <Checkbox isSelected={editor.rest} onValueChange={(value) => setEditor({ ...editor, rest: value })}>允许 REST 接入</Checkbox>
             <Checkbox isSelected={editor.status === 'active'} onValueChange={(value) => setEditor({ ...editor, status: value ? 'active' : 'disabled' })}>启用产品</Checkbox>
           </div>
-          <Alert color="primary" variant="flat" title="保存后如何接" description="保存产品后，卡片里的接入文档会自动带上本产品的 key 与 widget_key；签名密钥只在创建或轮换时展示一次，请立即保存到产品服务端。" />
+          <Alert color="primary" variant="flat" title="保存后如何接入" description="保存后，卡片里的接入文档会自动带上本产品的 key 与 widget_key；签名密钥仅在创建或轮换时可复制，请立即保存到产品服务端。" />
         </>}</ModalBody>
-        <ModalFooter><Button variant="light" isDisabled={busy} onPress={() => setEditor(null)}>取消</Button><Button color="primary" isLoading={busy} isDisabled={!canManage} onPress={() => void save()}>保存</Button></ModalFooter></ModalContent>
+        <ModalFooter><Button variant="light" isDisabled={busy} onPress={() => setEditor(null)}>取消</Button><Button color="primary" isLoading={busy} isDisabled={busy || !canManage} onPress={() => void save()}>保存</Button></ModalFooter></ModalContent>
     </Modal>
 
-    <Modal isOpen={Boolean(agentAccess)} onClose={() => !busy && setAgentAccess(null)} size="lg">
+    <Modal isOpen={Boolean(agentAccess)} onClose={() => !busy && !confirmRequest && setAgentAccess(null)} size="lg">
       <ModalContent><ModalHeader>第三方坐席凭据 · {agentAccess?.product.name}</ModalHeader>
         <ModalBody className="gap-3">{agentAccess && <>
           <Alert color={agentAccess.configured ? 'primary' : 'warning'} variant="flat" title={agentAccess.configured ? '已配置独立坐席凭据' : '尚未配置'} description="该凭据只允许访问当前产品的坐席 API；不会复用组件或签名密钥。" />
           <div><p className="mb-2 text-sm font-medium">权限范围</p><div className="flex flex-wrap gap-3">
-            {(['read', 'reply', 'manage'] as const).map((scope) => <Checkbox key={scope} isSelected={agentAccess.scopes.includes(scope)} onValueChange={(selected) => setAgentAccess((current) => current ? { ...current, scopes: selected ? Array.from(new Set([...current.scopes, scope])) : current.scopes.filter((item) => item !== scope) } : current)}>{scope}</Checkbox>)}
+            {(['read', 'reply', 'manage'] as const).map((scope) => <Checkbox key={scope} isDisabled={busy} isSelected={agentAccess.scopes.includes(scope)} onValueChange={(selected) => setAgentAccess((current) => current ? { ...current, scopes: selected ? Array.from(new Set([...current.scopes, scope])) : current.scopes.filter((item) => item !== scope) } : current)}>{scope}</Checkbox>)}
           </div></div>
           {!agentAccess.scopes.length && <Alert color="warning" variant="flat" title="请选择至少一个权限范围" />}
-          {agentAccess.token_once && <><Alert color="warning" title="令牌仅显示一次" description="请立即复制到第三方服务；关闭后无法再次查看，只能轮换。" /><Code className="block break-all p-3">{agentAccess.token_once}</Code><CopyButton text={agentAccess.token_once} label="复制坐席令牌" /></>}
+          {agentAccess.token_once && <><Alert color="warning" title="令牌仅可在本次复制" description="请立即复制到第三方服务；关闭后只能重新轮换。" /><CopyButton text={agentAccess.token_once} label="复制坐席令牌" /></>}
         </>}</ModalBody>
-        <ModalFooter><Button variant="light" isDisabled={busy} onPress={() => setAgentAccess(null)}>关闭</Button>{agentAccess?.configured && <Button color="danger" variant="flat" isDisabled={busy} onPress={() => void saveAgentAccess('revoke')}>撤销</Button>}<Button color="primary" isLoading={busy} isDisabled={!agentAccess?.scopes.length} onPress={() => void saveAgentAccess('rotate')}>{agentAccess?.configured ? '轮换令牌' : '生成令牌'}</Button></ModalFooter>
+        <ModalFooter>
+          <Button variant="light" isDisabled={busy} onPress={() => setAgentAccess(null)}>关闭</Button>
+          {agentAccess?.configured && <Button color="danger" variant="flat" isDisabled={busy || !canManage} onPress={() => setConfirmRequest({
+            title: '撤销坐席凭据', description: '撤销后该产品的第三方坐席凭据将立即失效。继续？',
+            confirmLabel: '确认撤销', danger: true, onConfirm: () => saveAgentAccess('revoke'),
+          })}>撤销</Button>}
+          <Button color="primary" isLoading={busy} isDisabled={busy || !canManage || !agentAccess?.scopes.length} onPress={() => void saveAgentAccess('rotate')}>{agentAccess?.configured ? '轮换令牌' : '生成令牌'}</Button>
+        </ModalFooter>
       </ModalContent>
     </Modal>
 
-    <Modal isOpen={Boolean(secret)} onClose={() => setSecret(null)} size="lg">
-      <ModalContent><ModalHeader>签名密钥（仅显示一次）</ModalHeader>
+    <Modal isOpen={Boolean(secret) && !confirmRequest} onClose={() => setSecret(null)} size="lg">
+      <ModalContent><ModalHeader>签名密钥（仅本次可复制）</ModalHeader>
         <ModalBody className="gap-3">
-          <Alert color="warning" title="立即保存" description={`这是「${secret?.name}」的签名密钥，关闭后无法再次查看；丢失只能轮换。旧密钥已立即失效。`} />
-          <Code className="block break-all p-3">{secret?.value}</Code>
-          <CopyButton text={secret?.value || ''} label="复制密钥" />
+          <Alert color="warning" title="立即复制并保存" description={`这是「${secret?.name}」的签名密钥，关闭后无法再次复制；丢失只能轮换。轮换时旧密钥会立即失效。`} />
+          {secret && <CopyButton text={secret.value} label="复制密钥" />}
         </ModalBody>
         <ModalFooter><Button color="primary" onPress={() => setSecret(null)}>我已保存</Button></ModalFooter></ModalContent>
     </Modal>
@@ -327,20 +353,20 @@ export default function ProductsManagePage() {
         <ModalBody className="gap-3">
           <Alert color="primary" variant="flat" title="复制是独立的" description="复制后会生成目标产品自己的知识条目，后续两边分别维护；源产品更新不会自动同步。" />
           <div className="flex flex-wrap items-end gap-2">
-            <Select label="源产品" className="max-w-xs" selectedKeys={[String(source)]} onSelectionChange={(keys) => { const value = Number(Array.from(keys)[0] || 0); setSource(value); void csProductApi.knowledge('published', value).then((result) => setSourceItems(result.data)).catch(() => setSourceItems([])); }}>
+            <Select label="源产品" className="max-w-xs" isDisabled={busy} selectedKeys={[String(source)]} onSelectionChange={(keys) => { const value = Number(Array.from(keys)[0] || 0); setSource(value); void loadSourceItems(value); }}>
               {rows.map((row) => <SelectItem key={String(row.id)}>{row.name}</SelectItem>)}
             </Select>
             <span className="text-sm text-default-500">已选 {Object.values(picked).filter(Boolean).length} 条</span>
           </div>
           <div className="max-h-80 space-y-1 overflow-y-auto">
-            {sourceItems.map((item) => <label key={String(item.id)} className="flex items-start gap-2 rounded border border-divider p-2 text-sm">
-              <Checkbox isSelected={Boolean(picked[Number(item.id)])} onValueChange={(value) => setPicked((current) => ({ ...current, [Number(item.id)]: value }))} />
-              <span className="flex-1">{String(item.question)}<span className="ml-2 text-xs text-default-400">{String(item.status)}</span></span>
-            </label>)}
-            {!sourceItems.length && <p className="p-3 text-center text-sm text-default-500">源产品暂无可复制知识。</p>}
+            {sourceItems.map((item) => <Checkbox key={String(item.id)} className="flex max-w-full items-start gap-2 rounded border border-divider p-2 text-sm" isDisabled={busy} isSelected={Boolean(picked[Number(item.id)])} onValueChange={(value) => setPicked((current) => ({ ...current, [Number(item.id)]: value }))}>
+              {String(item.question)}<span className="ml-2 text-xs text-default-400">{String(item.status)}</span>
+            </Checkbox>)}
+            {sourceLoading ? <Spinner size="sm" label="正在加载源产品的知识…" /> : sourceError ? <Alert color="danger" title="源产品知识加载失败" description={sourceError} endContent={<Button size="sm" variant="flat" onPress={() => void loadSourceItems(source)}>重试</Button>} /> : !sourceItems.length && <p className="p-3 text-center text-sm text-default-500">源产品暂无可复制知识。</p>}
           </div>
         </ModalBody>
-        <ModalFooter><Button variant="light" isDisabled={busy} onPress={() => setCopyOpen(false)}>取消</Button><Button color="primary" isLoading={busy} onPress={() => void copy()}>复制已选</Button></ModalFooter></ModalContent>
+        <ModalFooter><Button variant="light" isDisabled={busy} onPress={() => setCopyOpen(false)}>取消</Button><Button color="primary" isLoading={busy} isDisabled={busy || sourceLoading || !!sourceError || !Object.values(picked).some(Boolean)} onPress={() => void copy()}>复制已选</Button></ModalFooter></ModalContent>
     </Modal>
+    <AdminConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} />
   </main>;
 }

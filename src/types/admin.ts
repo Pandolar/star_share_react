@@ -3,6 +3,7 @@
  */
 
 import type { ChatConversation } from '../components/chat/types';
+import type { CsAssistTask } from './csAssist';
 
 // 通用响应接口
 export interface AdminApiResponse<T = any> {
@@ -1031,6 +1032,7 @@ export interface AdminCsConversation extends ChatConversation {
     handoff_reason?: string | null;
     reply_diagnosis?: { code: string; label: string; detail: string; at?: string | null } | null;
     sla_overdue?: boolean;
+    assist?: CsAssistTask | null;
 }
 
 export interface AdminCsPurchaseOrder {

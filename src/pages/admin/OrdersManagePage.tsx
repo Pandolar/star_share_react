@@ -49,6 +49,7 @@ import type { SourceDomainStats } from '../../types/admin';
 import { LongTextPreview, PackageSummary, UserSummary } from '../../components/admin/AdminEntitySummary';
 import ExactSearchPopover from '../../components/admin/ExactSearchPopover';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
+import { AdminPageTitle } from '../../admin/ui';
 
 /**
  * 订单管理页面
@@ -406,11 +407,7 @@ const OrdersManagePage: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            {/* 页面标题 */}
-            <div className="flex items-center gap-3">
-                <ShoppingCart className="w-6 h-6 text-primary" />
-                <h1 className="text-2xl font-bold text-default-800">订单管理</h1>
-            </div>
+            <AdminPageTitle title="订单管理" description="查看订单支付、来源与履约状态，支持精确筛选和审计。" icon={<ShoppingCart className="mr-2 inline-block h-6 w-6 text-primary" />} />
 
             {/* 搜索和筛选区域 */}
             <Card>
@@ -421,7 +418,7 @@ const OrdersManagePage: React.FC = () => {
                     </div>
                 </CardHeader>
                 <CardBody>
-                    <div className="flex flex-col sm:flex-row gap-4">
+                    <div className="admin-filter-bar flex flex-col sm:flex-row gap-4">
                         <Input
                             placeholder="搜索订单号、交易号、用户、邮箱或套餐..."
                             value={searchInput}

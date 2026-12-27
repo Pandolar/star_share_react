@@ -5,6 +5,7 @@ import adminApiService from '../../services/adminApi';
 import type { WorkOrder, WorkOrderMessage } from '../../types/admin';
 import { showToast } from '../../components/Toast';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
+import { useDebouncedValue } from '../../admin/useAdminDraft';
 
 const STATUSES = [
   { key: 'open', label: '待处理' },
@@ -21,6 +22,7 @@ const FeedbackManagePage: React.FC = () => {
   const [rows, setRows] = useState<WorkOrder[]>([]);
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState('');
+  const debouncedQuery = useDebouncedValue(query.trim(), 300);
   const [status, setStatus] = useState('');
   const [selected, setSelected] = useState<WorkOrder | null>(null);
   const [reply, setReply] = useState('');
@@ -32,7 +34,7 @@ const FeedbackManagePage: React.FC = () => {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await adminApiService.getFeedbackTickets({ querystring: query || undefined, status: status || undefined });
+      const response = await adminApiService.getFeedbackTickets({ querystring: debouncedQuery || undefined, status: status || undefined });
       if (response.code !== 20000) throw new Error(response.msg || '获取反馈工单失败');
       setRows(response.data || []);
     } catch (error) {
@@ -40,7 +42,7 @@ const FeedbackManagePage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [query, status]);
+  }, [debouncedQuery, status]);
   useEffect(() => { void load(); }, [load]);
 
   const messages = useMemo<WorkOrderMessage[]>(() => selected?.messages || [], [selected]);

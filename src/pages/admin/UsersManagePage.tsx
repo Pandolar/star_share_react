@@ -54,6 +54,7 @@ import ExactSearchPopover from '../../components/admin/ExactSearchPopover';
 import UserPasswordResetModal from '../../components/admin/UserPasswordResetModal';
 import UserOwnershipModal, { ownershipLabel } from '../../components/admin/UserOwnershipModal';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
+import { AdminPageTitle } from '../../admin/ui';
 
 /**
  * 用户管理页面
@@ -76,8 +77,9 @@ const UsersManagePage: React.FC = () => {
     const [loading, setLoading] = useState(false);
     const [urlParams, setUrlParams] = useSearchParams();
     const email = urlParams.get('email')?.trim() || '';
-    const [searchInput, setSearchInput] = useState(email);
-    const [searchQuery, setSearchQuery] = useState(email);
+    const initialQuery = urlParams.get('query')?.trim() || email;
+    const [searchInput, setSearchInput] = useState(initialQuery);
+    const [searchQuery, setSearchQuery] = useState(initialQuery);
     const [statusFilter, setStatusFilter] = useState<string>('all');
     const [exactDraft, setExactDraft] = useState<Record<string, string>>({});
     const [exactFilters, setExactFilters] = useState<Record<string, string>>({});
@@ -116,6 +118,11 @@ const UsersManagePage: React.FC = () => {
     const [viewUserPackages, setViewUserPackages] = useState<UserPackage[]>([]);
     const [viewUserOrders, setViewUserOrders] = useState<Order[]>([]);
     const [viewDetailLoading, setViewDetailLoading] = useState(false);
+    const [usageByUser, setUsageByUser] = useState<Record<string, { questions: number; quota_cost: number; last_used_at: string | null }>>({});
+    const [usageDetail, setUsageDetail] = useState<any>(null);
+    const [usageDetailLoading, setUsageDetailLoading] = useState(false);
+    const [usageDetailError, setUsageDetailError] = useState('');
+    const [usageUser, setUsageUser] = useState<User | null>(null);
 
     // 状态选项
     const statusOptions = [
@@ -133,7 +140,7 @@ const UsersManagePage: React.FC = () => {
                 page_size: pageSize,
             };
 
-            if (email && searchQuery === email) {
+            if (email && searchQuery === email && !urlParams.get('query')) {
                 params.email = email;
             } else if (searchQuery.trim()) {
                 params.querystring = searchQuery.trim();
@@ -171,12 +178,27 @@ const UsersManagePage: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    }, [currentPage, exactFilters, email, searchQuery, statusFilter, pageSize]);
+    }, [currentPage, exactFilters, email, searchQuery, statusFilter, pageSize, urlParams]);
 
     // 初始化和依赖更新
     useEffect(() => {
+        const linked = urlParams.get('query')?.trim() || urlParams.get('email')?.trim() || '';
+        if (!linked) return;
+        setSearchInput(linked); setSearchQuery(linked); setCurrentPage(1);
+    }, [urlParams]);
+    useEffect(() => {
         fetchUsers();
     }, [fetchUsers]);
+    useEffect(() => {
+        if (!users.length) { setUsageByUser({}); return; }
+        void adminApiService.getUsageBatch(users.map(user => user.id), 7).then((result) => setUsageByUser(result?.items || {})).catch(() => setUsageByUser({}));
+    }, [users]);
+    const openUsageDetail = async (user: User) => {
+        setUsageUser(user); setUsageDetail(null); setUsageDetailError(''); setUsageDetailLoading(true);
+        try { setUsageDetail(await adminApiService.getUsageUser(user.id, { start_date: dayjs().subtract(6, 'day').format('YYYY-MM-DD'), end_date: dayjs().format('YYYY-MM-DD') })); }
+        catch (error) { setUsageDetailError(error instanceof Error ? error.message : '暂无权限或数据不可用'); }
+        finally { setUsageDetailLoading(false); }
+    };
 
     // 加载套餐等级/类别（用于补偿弹窗下拉，去重）
     useEffect(() => {
@@ -601,11 +623,7 @@ const UsersManagePage: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            {/* 页面标题 */}
-            <div className="flex items-center gap-3">
-                <Users className="w-6 h-6 text-primary" />
-                <h1 className="text-2xl font-bold text-default-800">用户管理</h1>
-            </div>
+            <AdminPageTitle title="用户管理" description="管理用户账号、归属、会员套餐与近期开口使用情况。" icon={<Users className="mr-2 inline-block h-6 w-6 text-primary" />} />
 
             {/* 搜索和筛选区域 */}
             <Card>
@@ -717,6 +735,7 @@ const UsersManagePage: React.FC = () => {
                         <TableHeader>
                             <TableColumn width={80}>ID</TableColumn>
                             <TableColumn>用户 / 当前归属</TableColumn>
+                            <TableColumn>近7天提问</TableColumn>
                             <TableColumn>会员与套餐</TableColumn>
                             <TableColumn>现金累充</TableColumn>
                             <TableColumn>邀请人</TableColumn>
@@ -737,6 +756,7 @@ const UsersManagePage: React.FC = () => {
                                         <span className="font-medium">{user.username || '未设置用户名'}</span>
                                         <p className="mt-1 text-xs text-default-500">{ownershipLabel(user)}</p>
                                     </TableCell>
+                                    <TableCell><Button size="sm" variant="light" onPress={() => void openUsageDetail(user)}>{usageByUser[String(user.id)]?.questions ?? '—'}</Button></TableCell>
                                     <TableCell>{renderMembership(user, true)}</TableCell>
                                     <TableCell>
                                         <span className="whitespace-nowrap font-semibold text-success">¥{Number(user.cash_summary?.paid_amount || 0).toFixed(2)}</span>
@@ -1271,6 +1291,9 @@ const UsersManagePage: React.FC = () => {
                 canReset={canResetPassword}
                 onClose={() => { setPasswordResetOpen(false); setPasswordResetUser(null); }}
             />
+            <Modal isOpen={Boolean(usageUser)} onClose={() => setUsageUser(null)} size="sm">
+                <ModalContent><ModalHeader>近7天使用情况</ModalHeader><ModalBody>{usageDetailLoading ? <Spinner label="加载中..." /> : usageDetailError ? <Alert color="warning" title="无法读取使用数据" description={usageDetailError} /> : usageDetail ? <div className="space-y-2 text-sm"><p>今日提问：{usageDetail.trend?.at?.(-1)?.questions ?? '—'}</p><p>7天提问：{usageDetail.summary?.questions ?? usageByUser[String(usageUser?.id)]?.questions ?? '—'}</p><p>配额消耗：{usageDetail.summary?.quota_cost ?? usageByUser[String(usageUser?.id)]?.quota_cost ?? '—'}</p><p>最后使用：{usageDetail.last_used_at ? dayjs(usageDetail.last_used_at).format('YYYY-MM-DD HH:mm') : '—'}</p></div> : <p>暂无使用数据</p>}</ModalBody><ModalFooter><Button variant="light" onPress={() => setUsageUser(null)}>关闭</Button></ModalFooter></ModalContent>
+            </Modal>
         </div>
     );
 };

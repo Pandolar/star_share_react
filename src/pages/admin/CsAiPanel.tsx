@@ -19,6 +19,8 @@ export const CsAiPanel: React.FC<{ conversation: AdminCsConversation; onConversa
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [editor, setEditor] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const active = useRef(conversation.id);
   active.current = conversation.id;
   const [collapsed, setCollapsed] = useState(() => {
@@ -38,18 +40,23 @@ export const CsAiPanel: React.FC<{ conversation: AdminCsConversation; onConversa
     try {
       const result = await adminApiService.listCsDrafts({ conversation_id: id });
       if (active.current === id && version === requestVersion.current) {
+        setLoadError('');
         const next = result.data as Draft[];
         setDrafts((previous) => [...next, ...previous.filter((draft) =>
           !next.some((item) => item.id === draft.id) && localEditors.current[draft.id] !== undefined
         ).map((draft) => ({ ...draft, ai_meta: { ...draft.ai_meta, draft: { ...draft.ai_meta?.draft, status: 'stale' } } }))]);
       }
     } catch (error) {
-      if (active.current === id) showToast(error instanceof Error ? error.message : '读取建议失败', 'error');
+      if (active.current === id && version === requestVersion.current) setLoadError(error instanceof Error ? error.message : '请刷新建议后重试。');
+    } finally {
+      if (active.current === id && version === requestVersion.current) setLoading(false);
     }
   }, [conversation.id]);
   useEffect(() => {
     setDrafts([]);
     setEditor({});
+    setLoading(true);
+    setLoadError('');
     void load();
     const timer = window.setInterval(() => void load(), 6000);
     return () => { window.clearInterval(timer); requestVersion.current += 1; };
@@ -76,10 +83,12 @@ export const CsAiPanel: React.FC<{ conversation: AdminCsConversation; onConversa
   return <div className="space-y-2">
     <div className="flex items-center justify-between gap-1">
       <Button size="sm" variant="light" className="min-w-0 px-1 text-sm font-semibold" aria-expanded={!collapsed} aria-label={collapsed ? '展开内部回复建议' : '收起内部回复建议'} onPress={toggleCollapsed} startContent={<Bot size={16} />} endContent={<ChevronDown size={14} className={`transition-transform ${collapsed ? '-rotate-90' : ''}`} />}>内部回复建议</Button>
-      <Button size="sm" isIconOnly variant="light" aria-label="刷新建议" onPress={() => void load()}><RefreshCw size={14} /></Button>
+      <Button size="sm" isIconOnly variant="light" aria-label="刷新建议" isDisabled={loading || busy !== null} onPress={() => { setLoading(true); void load(); }}><RefreshCw size={14} /></Button>
     </div>
     {collapsed ? null : <>
     {!conversation.taken_over && conversation.handoff_reason && <p className="text-xs text-warning">交接原因：{reasonText(conversation.handoff_reason)}</p>}
+    {loading && <p role="status" className="text-xs text-default-500">正在读取回复建议…</p>}
+    {!loading && loadError && <Alert color="danger" title="回复建议加载失败" description={loadError} />}
     {drafts.map((draft) => {
       const stale = draft.ai_meta?.revision !== conversation.ai_revision || draft.ai_meta?.draft?.status === 'stale';
       return <Card key={draft.id} className="border border-secondary-200"><CardBody className="gap-2 p-3">
@@ -95,7 +104,7 @@ export const CsAiPanel: React.FC<{ conversation: AdminCsConversation; onConversa
         </div>
       </CardBody></Card>;
     })}
-    {!drafts.length && <p className="text-xs text-default-500">暂无待确认建议。建议不对用户显示。</p>}
+    {!loading && !loadError && !drafts.length && <p className="text-xs text-default-500">暂无待确认的回复建议。建议仅客服可见。</p>}
     {conversation.sla_overdue && <Alert color="warning" title="跟进或回复已超时" />}
     </>}
   </div>;
@@ -138,8 +147,8 @@ export const CsHandlingControls: React.FC<{ conversation: AdminCsConversation; o
     </div>
     <details className="text-xs"><summary>定时跟进（设置到期回访提醒）</summary><div className="grid gap-2 mt-2 md:grid-cols-2">
       <p className="text-xs text-default-500 md:col-span-2">定时跟进不会自动给用户发消息：到期后该会话会标记为「跟进已超时」、状态自动升为「升级主管」，并向管理员推送提醒（Bark/邮件/Webhook），可在左侧「已超时」筛选集中处理。适合约定“稍后回复您”的场景。</p>
-      <div className="space-y-1"><span className="block text-small text-foreground-500">跟进时间</span><Input size="sm" type="datetime-local" aria-label="跟进时间" value={due} onValueChange={setDue} /></div>
-      <Select size="sm" label="跟进状态" selectedKeys={[followup]} onSelectionChange={(keys) => setFollowup(String(Array.from(keys)[0]))}>
+      <Input size="sm" type="datetime-local" label="跟进时间" value={due} onValueChange={setDue} isDisabled={busy} />
+      <Select size="sm" label="跟进状态" selectedKeys={[followup]} isDisabled={busy} onSelectionChange={(keys) => setFollowup(String(Array.from(keys)[0]))}>
         <SelectItem key="waiting_user">等待用户</SelectItem><SelectItem key="waiting_internal">内部处理</SelectItem><SelectItem key="escalated">升级主管</SelectItem>
       </Select>
       <Button size="sm" isDisabled={!canManage || busy} onPress={() => void saveFollowup()}>保存跟进</Button>
@@ -174,7 +183,7 @@ export const CsConversationTools: React.FC<{ conversation: AdminCsConversation; 
   const followUpText = conversation.follow_up_at
     ? `${FOLLOW_UP_STATE_TEXT[conversation.follow_up_state || ''] || '跟进'} · ${shortDateTime(conversation.follow_up_at)}`
     : '';
-  return <div className="shrink-0 rounded-xl border border-divider bg-content1">
+  return <div className="admin-panel shrink-0">
     <div className="flex flex-wrap items-center gap-2 px-2 py-1.5">
       <Button size="sm" variant="light" className="min-w-0 px-1 text-sm font-semibold" aria-expanded={open} aria-label={open ? '收起处理与建议' : '展开处理与建议'} onPress={toggle} startContent={<Wrench size={15} />} endContent={<ChevronDown size={14} className={`transition-transform ${open ? '' : '-rotate-90'}`} />}>处理与建议</Button>
       <Chip size="sm" color={conversation.taken_over ? 'primary' : 'default'}>{conversation.taken_over ? `已接管（${conversation.assigned_admin || '客服'}）` : '未接管'}</Chip>
