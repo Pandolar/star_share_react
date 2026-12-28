@@ -239,6 +239,7 @@ const CustomerServicePage: React.FC = () => {
   const taskToastedRef = useRef<Set<string>>(new Set());
   const taskInitializedRef = useRef(false);
   const loadDraftHistoryRef = useRef<((conversationId:number)=>void)|null>(null);
+  const draftLoadSeqRef = useRef(0);
   const assistActiveRef = useRef(false);
   const composerEpochRef = useRef<Map<number,number>>(new Map());
   const composerQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -727,6 +728,7 @@ const CustomerServicePage: React.FC = () => {
         applySentMessage(conversationId, result.message);
         setSelected((current) => (current?.id === conversationId ? { ...current, ...result.conversation, reply_diagnosis: result.conversation.reply_diagnosis ?? null } : current));
         setRows((current) => sortConversationsByRecent(current.map((item) => item.id === conversationId ? { ...item, ...result.conversation, reply_diagnosis: result.conversation.reply_diagnosis ?? null } : item)));
+        aiDraftRef.current = null;
         setAiDraft(null);
       } else {
         const message = await adminApiService.sendCsMessage({
@@ -762,15 +764,19 @@ const CustomerServicePage: React.FC = () => {
       originalText: d.original_text, contextStale: Boolean(d.context_stale || d.saved_context), aiMeta: meta };
   };
   const loadDraftHistory = useCallback(async (conversationId: number) => {
+    const seq = ++draftLoadSeqRef.current;
     if (!conversationId || sendingRef.current) return;
     try {
       const result = await adminApiService.listCsDrafts({ conversation_id: conversationId, all_states: 1 });
-      if (activeConversationId.current !== conversationId) return;
-      const list = (result.data || []).map(draftFromServer);
+      if (activeConversationId.current !== conversationId || seq !== draftLoadSeqRef.current) return;
+      const list = (result.data || []).map(draftFromServer).sort((a, b) => b.id - a.id);
       setDraftHistory(list.slice(0, 20));
-      const candidate = list.find(d => ['pending', 'stale', 'expired'].includes(d.state || 'pending')) || null;
+      // 只恢复会话最新一份草稿：更早的 stale/expired 草稿已被取代，关闭最新草稿后不能把它们顶上来。
+      const latest = list[0] || null;
+      const candidate = latest && ['pending', 'stale', 'expired'].includes(latest.state || 'pending') ? latest : null;
       if (!candidate) {
-        setAiDraft(prev => prev && list.some(d => d.id === prev.id && ['pending', 'stale', 'expired'].includes(d.state || '')) ? prev : null);
+        aiDraftRef.current = null;
+        setAiDraft(null);
         return;
       }
       aiDraftRef.current = candidate;
@@ -791,6 +797,7 @@ const CustomerServicePage: React.FC = () => {
   }, [selected?.id, loadDraftHistory]);
   const discardAiDraft = async () => {
     if (!aiDraft || !selected || draftBusy) return;
+    draftLoadSeqRef.current += 1;
     setDraftBusy(true);
     try {
       const result = await adminApiService.rejectCsDraft(aiDraft.id, { expected_revision: selected.ai_revision ?? aiDraft.revision, reason: 'manual_discard' });
@@ -799,6 +806,7 @@ const CustomerServicePage: React.FC = () => {
         setRows(current => sortConversationsByRecent(current.map(item => item.id === result.conversation.id ? { ...item, ...result.conversation, reply_diagnosis: result.conversation.reply_diagnosis ?? null } : item)));
       }
       const sameText = replyRef.current.trim() === aiDraft.content.trim();
+      aiDraftRef.current = null;
       setAiDraft(null);
       if (sameText) { setReply(''); setAttachments([]); composerStates.current.set(selected.id, { reply: '', attachments: [], aiDraft: null }); }
       void loadDraftHistoryRef.current?.(selected.id);
