@@ -1,8 +1,8 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Accordion, AccordionItem, Button, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, ScrollShadow, Spinner, Tooltip, User } from '@heroui/react';
+import { Button, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, Spinner, Tooltip, User } from '@heroui/react';
 import {
-  Activity, BarChart3, Bell, CreditCard, FileSearch, FileText, Gift, Headphones, Home, KeyRound,
+  Activity, BarChart3, Bell, ChevronDown, CreditCard, FileSearch, FileText, Gift, Headphones, Home, KeyRound,
   Layers, LogOut, Menu, MessageSquare, Moon, Package, PanelLeftClose, PanelLeftOpen, ReceiptText,
   ScrollText, Search, Settings, Shield, ShoppingCart, Star, Store, Sun, Trash2, UserCheck, Users, Wallet, X,
 } from 'lucide-react';
@@ -121,29 +121,23 @@ const AdminLayout: React.FC = () => {
   const handleLogout = async () => { await logout(); navigate('/star-admin/login', { replace:true }); };
   const toggleFavorite = (path: string) => setPrefs({ favorites: prefs.favorites.includes(path) ? prefs.favorites.filter(p=>p!==path) : [...prefs.favorites, path] });
 
-  const renderNavButton = (item: AdminNavItem, nested = false) => {
-    const itemActive = location.pathname === item.path || location.pathname.startsWith(item.path + '/') || (item.key === 'operations' && location.pathname === '/star-admin/overview');
+  const sidebarCollapsed = prefs.collapsed && !mobileOpen;
+  const isNavActive = (item: AdminNavItem) => location.pathname === item.path || location.pathname.startsWith(item.path + '/') || (item.key === 'operations' && location.pathname === '/star-admin/overview');
+  const toggleGroup = (key: string) => setExpanded(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]);
+
+  const renderNavButton = (item: AdminNavItem) => {
+    const itemActive = isNavActive(item);
     const fav = prefs.favorites.includes(item.path);
     return (
-      <div className="admin-heroui-nav-row" key={item.key}>
-        <Button
-          fullWidth
-          size="md"
-          variant={itemActive ? 'flat' : 'light'}
-          color={itemActive ? 'primary' : 'default'}
-          className={`admin-heroui-nav-btn justify-start ${nested ? 'is-nested' : ''} ${itemActive ? 'is-active' : ''}`}
-          startContent={<Icon name={item.icon} className="h-5 w-5 shrink-0"/>}
-          onPress={() => go(item.path)}
-          aria-current={itemActive ? 'page' : undefined}
-        >
-          <span className="truncate">{item.label}</span>
-        </Button>
-        {!prefs.collapsed && item.key !== 'security' && (
-          <Tooltip content={fav ? '取消常用' : '加入常用功能'}>
-            <Button isIconOnly size="sm" variant="light" color={fav ? 'warning' : 'default'} className={`admin-heroui-star ${fav ? 'is-fav' : ''}`} aria-label={fav ? `取消常用${item.label}` : `加入常用${item.label}`} onPress={() => toggleFavorite(item.path)}>
-              <Star size={14} fill={fav ? 'currentColor' : 'none'}/>
-            </Button>
-          </Tooltip>
+      <div className={`admin-nav-row ${itemActive ? 'is-active' : ''}`} key={item.key}>
+        <button type="button" className="admin-nav-item" onClick={() => go(item.path)} aria-current={itemActive ? 'page' : undefined}>
+          <Icon name={item.icon} className="admin-nav-item-icon"/>
+          <span className="admin-nav-label">{item.label}</span>
+        </button>
+        {item.key !== 'security' && (
+          <button type="button" className={`admin-nav-star ${fav ? 'is-fav' : ''}`} aria-label={fav ? `取消常用${item.label}` : `加入常用${item.label}`} title={fav ? '取消常用' : '加入常用功能'} onClick={() => toggleFavorite(item.path)}>
+            <Star size={13} fill={fav ? 'currentColor' : 'none'}/>
+          </button>
         )}
       </div>
     );
@@ -205,70 +199,54 @@ const AdminLayout: React.FC = () => {
       </header>
       <div className="admin-layout-body">
         {mobileOpen && <button type="button" className="admin-mobile-backdrop" aria-label="关闭导航" onClick={() => setMobileOpen(false)}/>}
-        <aside className={`admin-sidebar ${mobileOpen ? 'is-open' : ''} ${prefs.collapsed ? 'is-collapsed' : ''}`} aria-label="管理后台导航">
-          <ScrollShadow className="admin-sidebar-scroll" size={18} hideScrollBar>
-            {prefs.collapsed ? (
-              <div className="admin-collapsed-nav">
+        <aside className={`admin-sidebar ${mobileOpen ? 'is-open' : ''} ${sidebarCollapsed ? 'is-collapsed' : ''}`} aria-label="管理后台导航">
+          <div className="admin-sidebar-scroll">
+            {sidebarCollapsed ? (
+              <nav className="admin-collapsed-nav" aria-label="功能分类">
                 {groups.map(group => {
-                  const childActive = group.items.some(i => location.pathname === i.path || location.pathname.startsWith(i.path + '/'));
+                  const childActive = group.items.some(isNavActive);
                   return (
                     <Tooltip key={group.key} content={group.label} placement="right">
-                      <Button isIconOnly size="md" variant={childActive ? 'flat' : 'light'} color={childActive ? 'primary' : 'default'} aria-label={group.label}
-                        className="admin-collapsed-group-btn"
-                        onPress={() => { setPrefs({ collapsed: false }); setExpanded(prev => prev.includes(group.key) ? prev : [...prev, group.key]); }}>
-                        <Icon name={group.icon} className="h-4 w-4"/>
-                      </Button>
+                      <button type="button" className={`admin-collapsed-group-btn ${childActive ? 'is-active' : ''}`} aria-label={group.label}
+                        onClick={() => { setPrefs({ collapsed: false }); setExpanded(prev => prev.includes(group.key) ? prev : [...prev, group.key]); }}>
+                        <Icon name={group.icon} className="admin-collapsed-group-icon"/>
+                      </button>
                     </Tooltip>
                   );
                 })}
-              </div>
+              </nav>
             ) : (
-              <Accordion
-                aria-label="后台导航分组"
-                selectionMode="multiple"
-                selectedKeys={expanded}
-                onSelectionChange={(keys) => setExpanded(keys === 'all' ? groups.map(g => g.key) : Array.from(keys).map(String))}
-                variant="splitted"
-                showDivider={false}
-                className="admin-heroui-accordion"
-                itemClasses={{
-                  base: 'admin-heroui-accordion-item',
-                  trigger: 'admin-heroui-accordion-trigger',
-                  title: 'text-xs font-semibold tracking-wide',
-                  startContent: 'text-default-500',
-                  content: 'pb-1 pt-0',
-                  indicator: 'text-default-400',
-                }}
-              >
+              <nav className="admin-nav" aria-label="功能分类">
                 {groups.map(group => {
-                  const childActive = group.items.some(i => location.pathname === i.path || location.pathname.startsWith(i.path + '/'));
+                  const childActive = group.items.some(isNavActive);
+                  const open = expanded.includes(group.key);
                   return (
-                    <AccordionItem
-                      key={group.key}
-                      aria-label={group.label}
-                      title={group.label}
-                      startContent={<Icon name={group.icon} className="h-4 w-4"/>}
-                      className={childActive ? 'has-active' : ''}
-                    >
-                      <div className="admin-nav-children">{group.items.filter(i => !i.hidden).map(i => renderNavButton(i, true))}</div>
-                    </AccordionItem>
+                    <section key={group.key} className={`admin-nav-section ${childActive ? 'has-active' : ''}`}>
+                      <button type="button" className="admin-nav-group" aria-expanded={open} aria-controls={`admin-nav-group-${group.key}`} onClick={() => toggleGroup(group.key)}>
+                        <Icon name={group.icon} className="admin-nav-group-icon"/>
+                        <span className="admin-nav-group-label">{group.label}</span>
+                        <ChevronDown className={`admin-nav-chevron ${open ? 'is-open' : ''}`} aria-hidden/>
+                      </button>
+                      {open && (
+                        <div className="admin-nav-children" id={`admin-nav-group-${group.key}`}>
+                          {group.items.filter(i => !i.hidden).map(renderNavButton)}
+                        </div>
+                      )}
+                    </section>
                   );
                 })}
-              </Accordion>
+              </nav>
             )}
-          </ScrollShadow>
-          <Button
-            fullWidth
-            size="sm"
-            variant="light"
+          </div>
+          <button
+            type="button"
             className="admin-collapse-btn"
-            isIconOnly={prefs.collapsed}
-            startContent={prefs.collapsed ? <PanelLeftOpen className="h-4 w-4"/> : <PanelLeftClose className="h-4 w-4"/>}
-            aria-label={prefs.collapsed ? '展开侧边导航' : '收起侧边导航'}
-            onPress={() => setPrefs({ collapsed: !prefs.collapsed })}
+            aria-label={sidebarCollapsed ? '展开侧边导航' : '收起侧边导航'}
+            onClick={() => setPrefs({ collapsed: !prefs.collapsed })}
           >
-            {!prefs.collapsed && '收起导航'}
-          </Button>
+            {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4"/> : <PanelLeftClose className="h-4 w-4"/>}
+            {!sidebarCollapsed && <span>收起导航</span>}
+          </button>
         </aside>
         <div className="admin-content min-w-0 flex-1">
           <div className="admin-breadcrumb"><span>后台</span>{active && <><span>/</span><button type="button" onClick={() => go(active.group.items.find(i=>!i.hidden)?.path || defaultAdminPath(can))}>{active.group.label}</button><span>/</span><strong>{active.item.label}</strong></>}</div>
