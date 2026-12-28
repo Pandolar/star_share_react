@@ -1,7 +1,7 @@
 {
   "files": {
     "main.css": "https://starstaticfiles02.niceaigc.com/starstatic/css/main.75151624.css",
-    "main.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/main.bcab3342.js",
+    "main.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/main.54ba6ab5.js",
     "starstatic/js/717.752f7b77.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/717.752f7b77.chunk.js",
     "starstatic/js/1500.a3237bc8.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/1500.a3237bc8.chunk.js",
     "starstatic/css/6883.4719a75e.chunk.css": "https://starstaticfiles02.niceaigc.com/starstatic/css/6883.4719a75e.chunk.css",
@@ -37,7 +37,7 @@
     "starstatic/js/3526.56cea973.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/3526.56cea973.chunk.js",
     "starstatic/js/1303.95939d8b.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/1303.95939d8b.chunk.js",
     "starstatic/js/9094.00c7e2f9.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/9094.00c7e2f9.chunk.js",
-    "starstatic/js/1194.32a6d839.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/1194.32a6d839.chunk.js",
+    "starstatic/js/2446.87e48ae3.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/2446.87e48ae3.chunk.js",
     "starstatic/js/6096.6186b887.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/6096.6186b887.chunk.js",
     "starstatic/js/5303.23f294a7.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/5303.23f294a7.chunk.js",
     "starstatic/js/4142.0aa265f4.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/4142.0aa265f4.chunk.js",
@@ -80,9 +80,9 @@
     "starstatic/js/4512.4ba13b75.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/4512.4ba13b75.js",
     "starstatic/js/7653.b0d0da8c.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/7653.b0d0da8c.chunk.js",
     "starstatic/js/4389.02dc8e3b.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/4389.02dc8e3b.chunk.js",
-    "starstatic/js/9428.7b8ed854.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/9428.7b8ed854.chunk.js",
     "starstatic/js/4149.f6d7911d.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/4149.f6d7911d.chunk.js",
     "starstatic/js/9433.351e7e7e.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/9433.351e7e7e.chunk.js",
+    "starstatic/js/4493.e512d97a.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/4493.e512d97a.chunk.js",
     "starstatic/js/2338.4a1636d1.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/2338.4a1636d1.chunk.js",
     "starstatic/js/4909.009d8036.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/4909.009d8036.chunk.js",
     "starstatic/js/4682.00ab4a7c.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/4682.00ab4a7c.chunk.js",
@@ -114,6 +114,6 @@
     "starstatic/js/heroui.50b9bb7c.js",
     "starstatic/js/4512.4ba13b75.js",
     "starstatic/css/main.75151624.css",
-    "starstatic/js/main.bcab3342.js"
+    "starstatic/js/main.54ba6ab5.js"
   ]
 }

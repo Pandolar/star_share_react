@@ -43,7 +43,6 @@ import { showToast } from '../../components/Toast';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import CustomerServiceUserInfo from './CustomerServiceUserInfo';
 import { csReasonText } from '../../utils/csReasonText';
-import ReplyDiagnosisBanner from '../../components/admin/ReplyDiagnosisBanner';
 import CustomerServiceContextPanel, { PaymentCardPrefill } from './CustomerServiceContextPanel';
 
 import { paymentMethodLabel } from '../../components/PaymentMethodSelector';
@@ -244,7 +243,7 @@ const CustomerServicePage: React.FC = () => {
   const composerEpochRef = useRef<Map<number,number>>(new Map());
   const composerQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [undoReply, setUndoReply] = useState<string | null>(null);
-  const [retryingAi, setRetryingAi] = useState(false);
+  const [messagesReloading, setMessagesReloading] = useState(false);
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
   const [loadingMoreMessages, setLoadingMoreMessages] = useState(false);
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
@@ -483,6 +482,31 @@ const CustomerServicePage: React.FC = () => {
       /* 下次轮询重试 */
     }
   }, [messages, mobileChat, selected]);
+  const reloadMessages = useCallback(async () => {
+    if (!selected) return;
+    const conversation = selected;
+    const requestId = ++messageRequestId.current;
+    refreshRequestId.current += 1;
+    setMessagesReloading(true);
+    try {
+      const result = await adminApiService.getCsMessages({ conversation_id: conversation.id, limit: 50 });
+      if (requestId !== messageRequestId.current || activeConversationId.current !== conversation.id) return;
+      setMessages(result.messages);
+      setHasMoreMessages(result.has_more);
+      const latest = result.messages[result.messages.length - 1];
+      const unread = latest ? (await adminApiService.markCsRead(conversation.id, latest.id)).unread : result.conversation.admin_unread;
+      if (requestId !== messageRequestId.current || activeConversationId.current !== conversation.id) return;
+      const readConversation = { ...result.conversation, admin_unread: unread, unread } as AdminCsConversation;
+      setSelected((current) => (current?.id === conversation.id ? { ...current, ...readConversation, reply_diagnosis: readConversation.reply_diagnosis ?? null } : current));
+      setRows((current) => sortConversationsByRecent(current.map((item) => (item.id === conversation.id ? { ...item, ...readConversation } : item))));
+      void loadDraftHistoryRef.current?.(conversation.id);
+      showToast('聊天记录已刷新', 'success');
+    } catch (error) {
+      if (requestId === messageRequestId.current) showToast(error instanceof Error ? error.message : '获取消息失败', 'error');
+    } finally {
+      if (requestId === messageRequestId.current) { setMessageLoading(false); setMessagesReloading(false); }
+    }
+  }, [selected]);
   useEffect(() => {
     setRemarkOpen(false);
     setUserInfoConversationId(null);
@@ -770,7 +794,7 @@ const CustomerServicePage: React.FC = () => {
       const result = await adminApiService.listCsDrafts({ conversation_id: conversationId, all_states: 1 });
       if (activeConversationId.current !== conversationId || seq !== draftLoadSeqRef.current) return;
       const list = (result.data || []).map(draftFromServer).sort((a, b) => b.id - a.id);
-      setDraftHistory(list.slice(0, 20));
+      setDraftHistory(list.slice(0, 3));
       // 只恢复会话最新一份草稿：更早的 stale/expired 草稿已被取代，关闭最新草稿后不能把它们顶上来。
       const latest = list[0] || null;
       const candidate = latest && ['pending', 'stale', 'expired'].includes(latest.state || 'pending') ? latest : null;
@@ -901,11 +925,6 @@ const CustomerServicePage: React.FC = () => {
       setAssistPolling(true); setAssistModalOpen(false); setAssistInputText(''); setAssistInstruction(''); setUndoReply(null);
       showToast('已提交 AI 生成，可继续处理其他会话', 'success');
     } catch (error) { showToast(error instanceof Error ? error.message : '提交 AI 生成失败', 'error'); } finally { setAssistSubmitting(false); }
-  };
-  const retryAi = async () => {
-    if (!selected || retryingAi) return;
-    setRetryingAi(true);
-    try { await generateReplyNow(selected.last_message_role === 'user' ? 'reply' : 'supplement'); } finally { setRetryingAi(false); }
   };
   const cancelAssistTask = async (conversationId: number, taskId?: string) => {
     try {
@@ -1460,6 +1479,7 @@ const CustomerServicePage: React.FC = () => {
                   <Tooltip content={selected.user.profile.remarks ? `用户备注：${selected.user.profile.remarks}` : '添加用户备注'}>
                     <Button isIconOnly size="sm" variant="light" aria-label="用户备注" color={selected.user.profile.remarks ? 'primary' : 'default'} onPress={openRemark}><StickyNote className="h-4 w-4" /></Button>
                   </Tooltip>
+                  <Tooltip content="刷新聊天记录"><Button isIconOnly size="sm" variant="light" aria-label="刷新聊天记录" isLoading={messagesReloading} onPress={() => void reloadMessages()}><RefreshCw className="h-4 w-4" /></Button></Tooltip>
                   <Button size="sm" variant="light" className="shrink-0 min-w-0 px-2" startContent={<UserRound className="h-4 w-4" />} onPress={() => setUserInfoConversationId(selected.id)}>用户信息</Button>
                   <Dropdown placement="bottom-end">
                     <DropdownTrigger><Button isIconOnly size="sm" variant="light" aria-label="更多会话操作"><MoreHorizontal className="h-5 w-5" /></Button></DropdownTrigger>
@@ -1522,12 +1542,6 @@ const CustomerServicePage: React.FC = () => {
                 })()}
                 {selectedAssist && selectedAssist.status === 'failed' && <div className="cs-assist-failed" role="alert"><X className="h-4 w-4"/><span>{selectedAssist.error_detail || 'AI 生成未完成，请重试'}</span>{canAssist && <Button size="sm" variant="flat" onPress={() => void generateReplyNow(selected.last_message_role === 'user' ? 'reply' : 'supplement')}><RotateCcw className="h-3.5 w-3.5"/>重新生成</Button>}</div>}
                 {undoReply !== null && <div className="cs-undo-reply">已填充 AI 建议 <Button size="sm" variant="light" onPress={() => { setReply(undoReply); setUndoReply(null); }}>撤销替换</Button></div>}
-                <ReplyDiagnosisBanner
-                  diagnosis={selected.reply_diagnosis}
-                  conversationId={selected.id}
-                  onRetry={canAssist ? (() => void retryAi()) : undefined}
-                  retrying={retryingAi || assistSubmitting}
-                />
                 {aiDraft && (() => {
                   const draftState = aiDraft.state || 'pending';
                   const stateLabel = ({ pending:'待审核 AI 草稿', stale:'草稿上下文已变化', expired:'草稿已超时', rejected:'已关闭', adopted:'已发送', edited:'修改后发送' } as Record<string,string>)[draftState] || 'AI 草稿';
