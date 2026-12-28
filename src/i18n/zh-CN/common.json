@@ -1,0 +1,14 @@
+{
+  "language": { "switch": "语言", "zh": "切换到中文", "en": "Switch to English" },
+  "duration": {
+    "days_one": "{{count}} 天",
+    "days_other": "{{count}} 天",
+    "hours_one": "{{count}} 小时",
+    "hours_other": "{{count}} 小时",
+    "minutes_one": "{{count}} 分钟",
+    "minutes_other": "{{count}} 分钟",
+    "seconds_one": "{{count}} 秒",
+    "seconds_other": "{{count}} 秒"
+  },
+  "discount": { "payRate": "{{value}} 折", "off": "{{value}}% off" }
+}

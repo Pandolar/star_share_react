@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { HeroUIProvider, ToastProvider } from '@heroui/react';
+import './i18n';
+import AppProviders from './i18n/AppProviders';
 import './styles/globals.css';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
@@ -27,10 +28,9 @@ const root = ReactDOM.createRoot(
 
 root.render(
   <React.StrictMode>
-    <HeroUIProvider locale="zh-CN">
-      <ToastProvider placement="top-right" maxVisibleToasts={4} />
+    <AppProviders>
       <App />
-    </HeroUIProvider>
+    </AppProviders>
   </React.StrictMode>
 );
 

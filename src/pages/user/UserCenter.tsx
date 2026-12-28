@@ -41,6 +41,7 @@ import { useCustomerService } from '../../contexts/CustomerServiceContext';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import type { TeamOverview } from '../../services/userApi';
 import MobileCenter from './MobileCenter';
+import LocaleSwitch from '../../i18n/LocaleSwitch';
 
 // Tab配置接口
 interface TabConfig {
@@ -472,6 +473,7 @@ const UserCenter: React.FC = () => {
             })}
             <Button size="sm" onPress={() => navigate('/jumpns')}>{isAgentStorefront ? '进入服务' : '回到聊天'}</Button>
             <Button size="sm" variant="light" onPress={() => setLogoutModalOpen(true)}>退出登录</Button>
+            <LocaleSwitch />
           </div>
         </div>
       </div>
@@ -531,6 +533,7 @@ const UserCenter: React.FC = () => {
                   </span>
                   <span className="flex-1 font-medium">退出登录</span>
                 </motion.button>
+                <LocaleSwitch className="mt-3 w-full [&>button]:flex-1" />
               </CardBody>
             </Card>
           </motion.aside>

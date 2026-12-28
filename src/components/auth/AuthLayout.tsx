@@ -2,6 +2,7 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import CustomerServiceEntry from '../chat/CustomerServiceEntry';
 import { useWhiteLabel } from '../../contexts/WhiteLabelContext';
+import LocaleSwitch from '../../i18n/LocaleSwitch';
 import { siteBrand, siteIdentity } from '../../utils/siteBrand';
 import selfLogo from '../../assets/logo.png';
 
@@ -18,7 +19,8 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title }) => {
   const brand = siteBrand(site);
   const logo = identity ? site.logo_url || (identity === 'self' ? selfLogo : '') : '';
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-25 px-4 sm:px-6 lg:px-8">
+    <div className="relative min-h-screen flex items-center justify-center bg-gray-25 px-4 sm:px-6 lg:px-8">
+      <LocaleSwitch className="absolute right-4 top-4" />
       <div className="w-full max-w-md space-y-8">
         <motion.div
           initial={{ opacity: 0, y: -20 }}
