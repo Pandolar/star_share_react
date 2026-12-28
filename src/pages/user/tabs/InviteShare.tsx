@@ -3,6 +3,8 @@ import { Button, Modal, ModalBody, ModalContent, ModalHeader } from '@heroui/rea
 import { ArrowLeft, Clipboard, Copy, Download, Link as LinkIcon, QrCode, Share2 } from 'lucide-react';
 import QRCodeGenerator from 'qrcode-generator';
 import { useWhiteLabel } from '../../../contexts/WhiteLabelContext';
+import { useTranslation } from 'react-i18next';
+import i18n from '../../../i18n';
 import { siteBrand } from '../../../utils/siteBrand';
 import { toast } from '../../../utils/toast';
 
@@ -39,9 +41,9 @@ function createInviteImage(link: string, brand: string, code: string) {
   context.fillStyle = '#111827';
   context.textAlign = 'center';
   context.font = 'bold 34px sans-serif';
-  context.fillText(brand || '好友邀请', center, 68, canvas.width - 64);
+  context.fillText(brand || i18n.t('user-invite:share.posterTitle'), center, 68, canvas.width - 64);
   context.font = '22px sans-serif';
-  context.fillText('扫码打开邀请链接', center, 108);
+  context.fillText(i18n.t('user-invite:share.posterScan'), center, 108);
 
   const modules = qr.getModuleCount();
   // Leave four white modules around the QR code and draw at an integer scale.
@@ -59,7 +61,7 @@ function createInviteImage(link: string, brand: string, code: string) {
   if (code) {
     context.fillStyle = '#111827';
     context.font = 'bold 26px sans-serif';
-    context.fillText(`邀请码 ${code}`, center, 606, canvas.width - 64);
+    context.fillText(i18n.t('user-invite:share.posterCode', { code }), center, 606, canvas.width - 64);
   }
   return canvas.toDataURL('image/png');
 }
@@ -67,19 +69,20 @@ function createInviteImage(link: string, brand: string, code: string) {
 function downloadInviteImage(src: string) {
   const anchor = document.createElement('a');
   anchor.href = src;
-  anchor.download = '好友邀请.png';
+  anchor.download = i18n.t('user-invite:share.posterFileName');
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
 }
 
 function ShareSheet({ link, code, copyText, brand, onClose }: InviteShareProps & { brand: string; onClose: () => void }) {
+  const { t } = useTranslation('user-invite');
   const [preview, setPreview] = useState<Preview | null>(null);
   const [sharing, setSharing] = useState(false);
   const [shareError, setShareError] = useState('');
-  const invitation = brand ? `我在用${brand}，邀请你一起来试试。` : '邀请你一起来试试这个平台。';
-  const invitationDetails = code ? `${invitation}\n邀请码：${code}` : invitation;
-  const shareData = { title: brand ? `${brand}好友邀请` : '好友邀请', text: invitationDetails, url: link };
+  const invitation = brand ? t('share.invitationWithBrand', { brand }) : t('share.invitationNoBrand');
+  const invitationDetails = code ? `${invitation}\n${t('share.inviteCodeLine', { code })}` : invitation;
+  const shareData = { title: brand ? t('share.shareTitleWithBrand', { brand }) : t('share.posterTitle'), text: invitationDetails, url: link };
   const canShare = typeof navigator.share === 'function' && (navigator.canShare?.(shareData) ?? true);
 
   const share = async () => {
@@ -89,7 +92,7 @@ function ShareSheet({ link, code, copyText, brand, onClose }: InviteShareProps &
       await navigator.share(shareData);
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError')) {
-        setShareError('系统分享不可用，可以复制分享文案或保存邀请图片。');
+        setShareError(t('share.shareUnavailable'));
       }
     } finally {
       setSharing(false);
@@ -102,7 +105,7 @@ function ShareSheet({ link, code, copyText, brand, onClose }: InviteShareProps &
       setPreview({ kind, src });
       if (kind === 'image') downloadInviteImage(src);
     } catch {
-      toast.error('生成邀请图片失败，可以复制邀请链接分享');
+      toast.error(t('share.generateFailed'));
     }
   };
 
@@ -120,28 +123,28 @@ function ShareSheet({ link, code, copyText, brand, onClose }: InviteShareProps &
         <ModalHeader className="items-center justify-between gap-2 px-4 py-2">
           <div className="flex min-w-0 items-center gap-2">
             {preview && (
-              <Button isIconOnly variant="light" className="h-11 w-11" aria-label="返回分享选项" onPress={() => setPreview(null)}>
+              <Button isIconOnly variant="light" className="h-11 w-11" aria-label={t('share.backToOptions')} onPress={() => setPreview(null)}>
                 <ArrowLeft size={18} />
               </Button>
             )}
-            <h2 className="text-lg font-semibold">{preview?.kind === 'qr' ? '邀请二维码' : preview ? '邀请图片' : '更多分享'}</h2>
+            <h2 className="text-lg font-semibold">{preview?.kind === 'qr' ? t('share.qrTitle') : preview ? t('share.imageTitle') : t('share.moreTitle')}</h2>
           </div>
-          <Button variant="light" className="h-11 shrink-0" onPress={onClose}>关闭</Button>
+          <Button variant="light" className="h-11 shrink-0" onPress={onClose}>{t('share.close')}</Button>
         </ModalHeader>
         <ModalBody className="gap-2 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {preview ? (
             <>
               <img
                 src={preview.src}
-                alt={preview.kind === 'qr' ? '扫码打开邀请链接' : `带二维码的邀请图片${code ? `，邀请码 ${code}` : ''}`}
+                alt={preview.kind === 'qr' ? t('share.posterScan') : code ? t('share.imageAltWithCode', { code }) : t('share.imageAlt')}
                 className={`mx-auto block h-auto max-w-full rounded-xl ${preview.kind === 'qr' ? 'w-56' : 'w-64 border border-default-200'}`}
               />
               {preview.kind === 'image' && (
                 <>
                   <Button color="primary" className="h-11" startContent={<Download size={16} />} onPress={() => downloadInviteImage(preview.src)}>
-                    下载图片
+                    {t('share.downloadImage')}
                   </Button>
-                  <p className="text-center text-sm text-default-600">浏览器未下载时，可长按图片保存。</p>
+                  <p className="text-center text-sm text-default-600">{t('share.longPressHint')}</p>
                 </>
               )}
             </>
@@ -149,18 +152,18 @@ function ShareSheet({ link, code, copyText, brand, onClose }: InviteShareProps &
             <>
               {canShare && (
                 <Button variant="flat" className={actionClass} startContent={<Share2 size={18} />} isLoading={sharing} onPress={share}>
-                  系统分享
+                  {t('share.systemShare')}
                 </Button>
               )}
               {shareError && <p role="status" className="text-sm text-danger">{shareError}</p>}
-              <Button variant="flat" className={actionClass} startContent={<Clipboard size={18} />} onPress={() => copyText(`${invitationDetails}\n${link}`, '分享文案已复制')}>
-                复制分享文案
+              <Button variant="flat" className={actionClass} startContent={<Clipboard size={18} />} onPress={() => copyText(`${invitationDetails}\n${link}`, t('share.shareTextCopied'))}>
+                {t('share.copyShareText')}
               </Button>
               <Button variant="flat" className={actionClass} startContent={<QrCode size={18} />} onPress={() => showPreview('qr')}>
-                展示邀请二维码
+                {t('share.showQr')}
               </Button>
               <Button variant="flat" className={actionClass} startContent={<Download size={18} />} onPress={() => showPreview('image')}>
-                保存邀请图片
+                {t('share.saveImage')}
               </Button>
             </>
           )}
@@ -171,13 +174,14 @@ function ShareSheet({ link, code, copyText, brand, onClose }: InviteShareProps &
 }
 
 export default function InviteShare({ link, code, copyText }: InviteShareProps) {
+  const { t } = useTranslation('user-invite');
   const [open, setOpen] = useState(false);
   const brand = siteBrand(useWhiteLabel());
   const copy = async (text: string, success: string) => {
     try {
       await copyText(text, success);
     } catch {
-      toast.error('复制失败，请使用更多分享中的其他方式');
+      toast.error(t('share.copyFailed'));
     }
   };
 
@@ -185,25 +189,25 @@ export default function InviteShare({ link, code, copyText }: InviteShareProps) 
     <div className="grid min-w-0 gap-3">
       {code && (
         <div className="flex min-w-0 items-center gap-2 rounded-xl border border-default-200 bg-content1 py-1 pl-3 pr-1">
-          <span className="shrink-0 text-sm text-default-600">邀请码</span>
+          <span className="shrink-0 text-sm text-default-600">{t('share.codeLabel')}</span>
           <span className="min-w-0 flex-1 select-all break-all font-semibold text-foreground">{code}</span>
           <Button
             variant="light"
             color="primary"
             className="h-11 shrink-0"
-            aria-label="复制邀请码"
+            aria-label={t('share.copyCode')}
             startContent={<Copy size={16} />}
-            onPress={() => copy(code, '邀请码已复制')}
+            onPress={() => copy(code, t('share.codeCopied'))}
           >
-            复制
+            {t('share.copy')}
           </Button>
         </div>
       )}
-      <Button color="primary" className="h-12 w-full" startContent={<LinkIcon size={18} />} onPress={() => copy(link, '邀请链接已复制')}>
-        复制邀请链接
+      <Button color="primary" className="h-12 w-full" startContent={<LinkIcon size={18} />} onPress={() => copy(link, t('share.linkCopied'))}>
+        {t('share.copyLink')}
       </Button>
       <Button variant="flat" className="h-11 w-full" startContent={<Share2 size={18} />} onPress={() => setOpen(true)}>
-        更多分享
+        {t('share.moreTitle')}
       </Button>
       {open && <ShareSheet key={link} link={link} code={code} copyText={copy} brand={brand} onClose={() => setOpen(false)} />}
     </div>

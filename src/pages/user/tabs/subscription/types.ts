@@ -1,5 +1,6 @@
 /** Subscription Tab 共享类型与工具 */
 import type { PackageInfoResponse, PaymentMethod } from '../../../../services/userApi';
+import { formatDuration } from '../../../../i18n/format';
 
 export type PurchasablePackage = PackageInfoResponse & { price: number };
 export const isPurchasablePackage = (pkg: PackageInfoResponse | undefined): pkg is PurchasablePackage =>
@@ -100,7 +101,7 @@ export const categorizePackage = (duration: number): SubscriptionType => {
 };
 
 /** 按实际天数展示，避免被理解为自然月、季度或年。 */
-export const getDurationText = (duration: number) => `${duration}天`;
+export const getDurationText = (duration: number) => formatDuration('days', duration);
 
 /** 日均价格（保留 1 位小数，四舍五入） */
 export const calculateDailyPrice = (price: number, duration: number): string => {

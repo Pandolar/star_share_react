@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Modal,
   ModalContent,
@@ -21,6 +22,7 @@ interface WechatBindModalProps {
 type QrStatus = 'loading' | 'active' | 'expired' | 'scanned' | 'registered';
 
 export const WechatBindModal: React.FC<WechatBindModalProps> = ({ isOpen, onClose, onBindSuccess }) => {
+  const { t } = useTranslation('user-profile');
   const [qrUrl, setQrUrl] = useState('');
   const [qrStatus, setQrStatus] = useState<QrStatus>('loading');
   const [binding, setBinding] = useState(false);
@@ -50,7 +52,7 @@ export const WechatBindModal: React.FC<WechatBindModalProps> = ({ isOpen, onClos
     try {
       const xuserid = getCookie('xuserid');
       const xtoken = getCookie('xtoken');
-      if (!xuserid || !xtoken) throw new Error('用户信息获取失败');
+      if (!xuserid || !xtoken) throw new Error(t('wechat.userInfoFailed'));
 
       const response = await userInfoApi.wechatBind({
         is_bind: true,
@@ -62,10 +64,10 @@ export const WechatBindModal: React.FC<WechatBindModalProps> = ({ isOpen, onClos
         await onBindSuccess();
         onClose();
       } else {
-        setError(response.msg || '微信绑定失败');
+        setError(response.msg || t('wechat.bindFailed'));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '微信绑定失败');
+      setError(err instanceof Error ? err.message : t('wechat.bindFailed'));
     } finally {
       setBinding(false);
       bindingRef.current = false;
@@ -90,7 +92,7 @@ export const WechatBindModal: React.FC<WechatBindModalProps> = ({ isOpen, onClos
           }
         } else if (statusData?.xtoken && statusData?.xuserid && !statusData?.wechat_temp_token) {
           setQrStatus('registered');
-          setError('该微信已注册，无法绑定');
+          setError(t('wechat.alreadyRegisteredCannotBind'));
           cleanupTimers();
         }
       } catch (err: any) {
@@ -121,7 +123,7 @@ export const WechatBindModal: React.FC<WechatBindModalProps> = ({ isOpen, onClos
       }, 2 * 60 * 1000);
     } catch {
       setQrStatus('expired');
-      setError('获取微信二维码失败，请重试');
+      setError(t('wechat.fetchQrFailed'));
     }
   };
 
@@ -151,12 +153,12 @@ export const WechatBindModal: React.FC<WechatBindModalProps> = ({ isOpen, onClos
           <ModalHeader className="flex flex-col gap-1">
             <div className="flex items-center gap-2">
               <MessageCircle size={20} className="text-success" />
-              <span>微信绑定</span>
+              <span>{t('wechat.title')}</span>
             </div>
           </ModalHeader>
           <ModalBody className="text-center">
             <div className="space-y-4">
-              <p className="text-sm text-default-600">使用微信扫描下方二维码完成绑定</p>
+              <p className="text-sm text-default-600">{t('wechat.scanHint')}</p>
               {error && (
                 <div className="p-2 bg-danger/10 border border-danger/20 rounded text-left">
                   <div className="flex items-start gap-2">
@@ -171,17 +173,17 @@ export const WechatBindModal: React.FC<WechatBindModalProps> = ({ isOpen, onClos
                   <div className="w-48 h-48 flex items-center justify-center bg-default-50 border-2 border-dashed border-default-300 rounded-lg">
                     <div className="text-center">
                       <Spinner size="lg" />
-                      <p className="text-sm text-default-500 mt-2">生成二维码中...</p>
+                      <p className="text-sm text-default-500 mt-2">{t('wechat.generating')}</p>
                     </div>
                   </div>
                 ) : qrStatus === 'active' ? (
                   <div className="relative">
-                    <img src={qrUrl} alt="微信绑定二维码" className="w-48 h-48 border rounded-lg" />
+                    <img src={qrUrl} alt={t('wechat.qrAlt')} className="w-48 h-48 border rounded-lg" />
                     {binding && (
                       <div className="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center rounded-lg">
                         <div className="text-center text-white">
                           <Spinner size="lg" color="white" />
-                          <p className="text-sm mt-2">绑定中...</p>
+                          <p className="text-sm mt-2">{t('wechat.binding')}</p>
                         </div>
                       </div>
                     )}
@@ -194,8 +196,8 @@ export const WechatBindModal: React.FC<WechatBindModalProps> = ({ isOpen, onClos
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
                         </svg>
                       </div>
-                      <p className="text-sm text-green-600">扫码成功</p>
-                      <p className="text-xs text-green-500">{showRegisteredConfirm ? '等待确认...' : '正在绑定中...'}</p>
+                      <p className="text-sm text-green-600">{t('wechat.scanned')}</p>
+                      <p className="text-xs text-green-500">{showRegisteredConfirm ? t('wechat.waitingConfirm') : t('wechat.bindingProgress')}</p>
                     </div>
                   </div>
                 ) : qrStatus === 'registered' ? (
@@ -206,8 +208,8 @@ export const WechatBindModal: React.FC<WechatBindModalProps> = ({ isOpen, onClos
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.732-.833-2.5 0L4.232 15.5c-.77.833.192 2.5 1.732 2.5z" />
                         </svg>
                       </div>
-                      <p className="text-sm text-warning-600 mb-2">该微信已注册</p>
-                      <p className="text-xs text-warning-500 mb-3">此微信号已绑定其他账户，无法重复绑定</p>
+                      <p className="text-sm text-warning-600 mb-2">{t('wechat.registeredTitle')}</p>
+                      <p className="text-xs text-warning-500 mb-3">{t('wechat.registeredDesc')}</p>
                       <button
                         onClick={fetchQR}
                         style={{
@@ -221,7 +223,7 @@ export const WechatBindModal: React.FC<WechatBindModalProps> = ({ isOpen, onClos
                           cursor: 'pointer',
                         }}
                       >
-                        重新获取二维码
+                        {t('wechat.refetchQr')}
                       </button>
                     </div>
                   </div>
@@ -233,7 +235,7 @@ export const WechatBindModal: React.FC<WechatBindModalProps> = ({ isOpen, onClos
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                         </svg>
                       </div>
-                      <p className="text-sm text-default-500 mb-2">二维码已过期</p>
+                      <p className="text-sm text-default-500 mb-2">{t('wechat.expired')}</p>
                       <button
                         onClick={fetchQR}
                         style={{
@@ -247,7 +249,7 @@ export const WechatBindModal: React.FC<WechatBindModalProps> = ({ isOpen, onClos
                           cursor: 'pointer',
                         }}
                       >
-                        刷新二维码
+                        {t('wechat.refreshQr')}
                       </button>
                     </div>
                   </div>
@@ -255,9 +257,9 @@ export const WechatBindModal: React.FC<WechatBindModalProps> = ({ isOpen, onClos
               </div>
 
               <div className="text-center space-y-2">
-                <p className="text-xs text-default-400">使用手机微信扫描二维码</p>
+                <p className="text-xs text-default-400">{t('wechat.footerHint')}</p>
                 <p className="text-xs text-default-400">
-                  注意：如果被绑定的微信号之前注册过本平台，绑定后，之前微信注册的账号将无法登录！
+                  {t('wechat.warning')}
                 </p>
               </div>
             </div>
@@ -276,7 +278,7 @@ export const WechatBindModal: React.FC<WechatBindModalProps> = ({ isOpen, onClos
                 cursor: 'pointer',
               }}
             >
-              取消
+              {t('actions.cancel')}
             </button>
           </ModalFooter>
         </ModalContent>
@@ -287,18 +289,18 @@ export const WechatBindModal: React.FC<WechatBindModalProps> = ({ isOpen, onClos
           <ModalHeader className="flex flex-col gap-1">
             <div className="flex items-center gap-2">
               <AlertCircle size={20} className="text-warning" />
-              <span>确认绑定已注册微信</span>
+              <span>{t('wechat.confirmTitle')}</span>
             </div>
           </ModalHeader>
           <ModalBody>
             <div className="space-y-2 text-sm text-default-700">
-              <p>检测到该微信号已在本平台注册并绑定过其他账户。</p>
-              <p className="text-warning-600">继续绑定后：</p>
+              <p>{t('wechat.confirmDesc1')}</p>
+              <p className="text-warning-600">{t('wechat.confirmDesc2')}</p>
               <ul className="list-disc pl-5 space-y-1">
-                <li>该微信将与当前登录的邮箱账户绑定。</li>
-                <li>之前绑定该微信的账户将无法再使用微信登录。</li>
+                <li>{t('wechat.confirmLi1')}</li>
+                <li>{t('wechat.confirmLi2')}</li>
               </ul>
-              <p>请确认是否继续操作。</p>
+              <p>{t('wechat.confirmDesc3')}</p>
             </div>
           </ModalBody>
           <ModalFooter>
@@ -315,7 +317,7 @@ export const WechatBindModal: React.FC<WechatBindModalProps> = ({ isOpen, onClos
                 cursor: 'pointer',
               }}
             >
-              取消
+              {t('actions.cancel')}
             </button>
             <button
               onClick={async () => {
@@ -334,7 +336,7 @@ export const WechatBindModal: React.FC<WechatBindModalProps> = ({ isOpen, onClos
                 cursor: 'pointer',
               }}
             >
-              继续绑定
+              {t('wechat.continueBind')}
             </button>
           </ModalFooter>
         </ModalContent>

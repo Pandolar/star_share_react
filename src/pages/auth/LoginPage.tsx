@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useTranslation, Trans } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
 import AuthLayout from '../../components/auth/AuthLayout';
 import { Input, Button, Spinner, Card, CardBody } from '@heroui/react';
@@ -15,6 +16,7 @@ import { WechatEmailBindModal } from '../../components/auth/WechatEmailBindModal
 
 
 const LoginPage: React.FC = () => {
+  const { t } = useTranslation('auth');
   // 邮箱登录相关状态
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -50,7 +52,7 @@ const LoginPage: React.FC = () => {
   // 获取微信二维码
   const fetchWechatQR = async () => {
     if (isAgreementRequired && !hasAgreedUserAgreement) {
-      toast.warning('请先勾选同意《用户协议》');
+      toast.warning(t('shared.agreeRequired'));
       return;
     }
     setIsLoadingQR(true);
@@ -85,7 +87,7 @@ const LoginPage: React.FC = () => {
     } catch (error) {
       console.error('获取微信二维码失败:', error);
       setQrStatus('expired');
-      toast.error('获取微信二维码失败，请刷新重试');
+      toast.error(t('login.qrFetchFailed'));
     } finally {
       setIsLoadingQR(false);
     }
@@ -162,35 +164,35 @@ const LoginPage: React.FC = () => {
                   // 后端根据开关返回强制绑定标记
                   if (userInfoResponse.data.email_bind_required) {
                     console.log('检测到微信账号需要绑定安全邮箱');
-                    toast.info('为了账户安全，请绑定安全邮箱');
+                    toast.info(t('login.bindEmailForSecurity'));
                     setShowEmailBindModal(true);
                     // 不跳转，等待用户绑定
                   } else {
                     // 邮箱已绑定，直接跳转
                     console.log('邮箱已绑定，直接跳转');
-                    toast.success('微信登录成功！正在跳转...');
+                    toast.success(t('login.wechatSuccess'));
                     redirect();
                   }
                 } else {
                   // 获取用户信息失败，为了安全起见，还是直接跳转
                   console.warn('获取用户信息失败，直接跳转');
-                  toast.success('微信登录成功！正在跳转...');
+                  toast.success(t('login.wechatSuccess'));
                   redirect();
                 }
               } catch (error) {
                 console.error('检查用户邮箱失败:', error);
                 // 出错时直接跳转
-                toast.success('微信登录成功！正在跳转...');
+                toast.success(t('login.wechatSuccess'));
                 redirect();
               }
             } catch (loginError) {
               console.error('老用户登录过程失败:', loginError);
-              toast.error('登录失败，请重试');
+              toast.error(t('login.loginFailed'));
               setQrStatus('expired');
             }
           } else {
             console.error('获取到的登录数据格式异常:', statusData);
-            toast.error('登录数据异常，请重试');
+            toast.error(t('login.loginDataError'));
             setQrStatus('expired');
           }
         } else {
@@ -242,7 +244,7 @@ const LoginPage: React.FC = () => {
           xy_uuid_token: data.xy_uuid_token
         });
         if (data.re_registered || reRegistrationAvailable) {
-          toast.info('已创建全新账号，不继承原账号的数据或权益。');
+          toast.info(t('login.newAccountCreated'));
         }
 
         // 检查用户邮箱是否需要绑定
@@ -252,35 +254,35 @@ const LoginPage: React.FC = () => {
             // 后端根据开关返回强制绑定标记
             if (userInfoResponse.data.email_bind_required) {
               console.log('检测到微信账号需要绑定安全邮箱');
-              toast.info('为了账户安全，请绑定安全邮箱');
+              toast.info(t('login.bindEmailForSecurity'));
               setShowEmailBindModal(true);
               // 不跳转，等待用户绑定
             } else {
               // 邮箱已绑定，直接跳转
               console.log('邮箱已绑定，直接跳转');
-              toast.success('微信登录成功！正在跳转...');
+              toast.success(t('login.wechatSuccess'));
               redirect();
             }
           } else {
             // 获取用户信息失败，为了安全起见，还是直接跳转
             console.warn('获取用户信息失败，直接跳转');
-            toast.success('微信登录成功！正在跳转...');
+            toast.success(t('login.wechatSuccess'));
             redirect();
           }
         } catch (error) {
           console.error('检查用户邮箱失败:', error);
           // 出错时直接跳转
-          toast.success('微信登录成功！正在跳转...');
+          toast.success(t('login.wechatSuccess'));
           redirect();
         }
       } else {
         console.error('新用户微信绑定返回数据不完整:', data);
-        toast.error('登录数据异常，请重试');
+        toast.error(t('login.loginDataError'));
         setQrStatus('expired');
       }
     } catch (error) {
       console.error('微信登录失败:', error);
-      toast.error('微信登录失败，请刷新页面重新登录或联系客服');
+      toast.error(t('login.wechatLoginFailed'));
       setQrStatus('expired');
     } finally {
       setIsWechatBinding(false);
@@ -291,11 +293,11 @@ const LoginPage: React.FC = () => {
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isAgreementRequired && !hasAgreedUserAgreement) {
-      toast.warning('请先勾选同意《用户协议》');
+      toast.warning(t('shared.agreeRequired'));
       return;
     }
     if (!identifier || !password) {
-      toast.warning('请输入邮箱/用户名和密码');
+      toast.warning(t('login.credentialsRequired'));
       return;
     }
     setIsLoggingIn(true);
@@ -307,7 +309,7 @@ const LoginPage: React.FC = () => {
           xtoken: data.xtoken,
           xy_uuid_token: data.xy_uuid_token
         });
-        toast.success('登录成功！正在跳转...');
+        toast.success(t('login.loginSuccess'));
         redirect();
       }
     } catch (error) {
@@ -376,10 +378,10 @@ const LoginPage: React.FC = () => {
   }, []);
 
   return (
-    <AuthLayout title="登录您的账户">
+    <AuthLayout title={t('login.title')}>
       {isLoggedIn ? (
         <div className="text-center text-default-600">
-          <p>您已登录，正在跳转...</p>
+          <p>{t('shared.loggedInRedirect')}</p>
         </div>
       ) : (
         <div className="space-y-6">
@@ -394,9 +396,9 @@ const LoginPage: React.FC = () => {
                 }`}
             >
               <Mail size={16} />
-              <span>邮箱登录</span>
+              <span>{t('login.emailTab')}</span>
               <span className="ml-1 hidden sm:inline-flex items-center rounded-full bg-primary-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-primary-700">
-                推荐
+                {t('login.recommend')}
               </span>
             </button>
             <button
@@ -407,7 +409,7 @@ const LoginPage: React.FC = () => {
                 }`}
             >
               <Smartphone size={16} />
-              <span>微信登录</span>
+              <span>{t('login.wechatTab')}</span>
             </button>
           </div>
           )}
@@ -420,9 +422,9 @@ const LoginPage: React.FC = () => {
                   <AlertCircle size={24} className="text-warning" />
                 </div>
                 <div className="text-center space-y-2">
-                  <h3 className="text-lg font-semibold text-default-800">不建议使用微信登录</h3>
+                  <h3 className="text-lg font-semibold text-default-800">{t('login.wechatNotRecommendedTitle')}</h3>
                   <p className="text-sm text-default-600 leading-6">
-                    为了账户安全和长期可用，推荐使用<span className="font-semibold text-primary-600">邮箱登录</span>。如果你之前用邮箱注册过本站，请直接使用邮箱登录，避免创建重复账号。
+                    <Trans i18nKey="login.wechatWarningDesc" ns="auth" components={{ em: <span className="font-semibold text-primary-600" /> }} />
                   </p>
                 </div>
                 <div className="w-full flex flex-col sm:flex-row gap-2">
@@ -431,14 +433,14 @@ const LoginPage: React.FC = () => {
                     fullWidth
                     onPress={() => handleLoginMethodChange('email')}
                   >
-                    切回邮箱登录
+                    {t('login.backToEmail')}
                   </Button>
                   <Button
                     variant="bordered"
                     fullWidth
                     onPress={confirmUseWechat}
                   >
-                    继续使用微信登录
+                    {t('login.continueWechat')}
                   </Button>
                 </div>
               </CardBody>
@@ -448,11 +450,11 @@ const LoginPage: React.FC = () => {
           {showWechatLogin && loginMethod === 'wechat' && wechatConfirmed && (
             <Card className="w-full">
               <CardBody className="flex flex-col items-center space-y-4 p-8">
-                <h3 className="text-lg font-semibold text-default-800">微信扫码登录</h3>
+                <h3 className="text-lg font-semibold text-default-800">{t('login.wechatQrTitle')}</h3>
                 <div className="w-full flex items-start gap-2 p-3 bg-warning/10 border border-warning/30 rounded-lg">
                   <AlertCircle size={16} className="text-warning flex-shrink-0 mt-0.5" />
                   <p className="text-xs text-warning-700 leading-5">
-                    如果你用邮箱注册过本站，请直接用<span className="font-semibold">邮箱登录</span>，避免创建重复账号。
+                    <Trans i18nKey="login.wechatQrWarning" ns="auth" components={{ em: <span className="font-semibold" /> }} />
                   </p>
                 </div>
 
@@ -460,29 +462,29 @@ const LoginPage: React.FC = () => {
                   {isAgreementRequired && !hasAgreedUserAgreement ? (
                     <div className="w-48 h-48 flex items-center justify-center bg-default-50 border-2 border-dashed border-default-300 rounded-lg">
                       <div className="text-center px-4">
-                        <p className="text-sm text-default-600">请先勾选同意《用户协议》</p>
-                        <p className="text-xs text-default-400 mt-2">勾选后将自动生成二维码</p>
+                        <p className="text-sm text-default-600">{t('shared.agreeRequired')}</p>
+                        <p className="text-xs text-default-400 mt-2">{t('login.qrAutoGenerateHint')}</p>
                       </div>
                     </div>
                   ) : qrStatus === 'loading' || isLoadingQR ? (
                     <div className="w-48 h-48 flex items-center justify-center bg-default-50 border-2 border-dashed border-default-300 rounded-lg">
                       <div className="text-center">
                         <Spinner size="lg" />
-                        <p className="text-sm text-default-500 mt-2">生成二维码中...</p>
+                        <p className="text-sm text-default-500 mt-2">{t('login.qrGenerating')}</p>
                       </div>
                     </div>
                   ) : qrStatus === 'active' ? (
                     <div className="relative">
                       <img
                         src={qrCodeUrl}
-                        alt="微信登录二维码"
+                        alt={t('login.qrAlt')}
                         className="w-48 h-48 border rounded-lg"
                       />
                       {isWechatBinding && (
                         <div className="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center rounded-lg">
                           <div className="text-center text-white">
                             <Spinner size="lg" color="white" />
-                            <p className="text-sm mt-2">登录中...</p>
+                            <p className="text-sm mt-2">{t('login.loggingIn')}</p>
                           </div>
                         </div>
                       )}
@@ -495,8 +497,8 @@ const LoginPage: React.FC = () => {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path>
                           </svg>
                         </div>
-                        <p className="text-sm text-green-600">扫码成功</p>
-                        <p className="text-xs text-green-500">正在登录中...</p>
+                        <p className="text-sm text-green-600">{t('login.scanSuccess')}</p>
+                        <p className="text-xs text-green-500">{t('login.loggingInProgress')}</p>
                       </div>
                     </div>
                   ) : (
@@ -505,7 +507,7 @@ const LoginPage: React.FC = () => {
                         <div className="w-12 h-12 bg-default-400 rounded-full flex items-center justify-center mx-auto mb-2">
                           <RotateCcw className="w-6 h-6 text-white" />
                         </div>
-                        <p className="text-sm text-default-500 mb-2">二维码已过期</p>
+                        <p className="text-sm text-default-500 mb-2">{t('login.qrExpired')}</p>
                         <Button
                           size="sm"
                           color="primary"
@@ -513,7 +515,7 @@ const LoginPage: React.FC = () => {
                           onClick={refreshQRCode}
                           disabled={isLoadingQR || (isAgreementRequired && !hasAgreedUserAgreement)}
                         >
-                          {isLoadingQR ? <Spinner size="sm" /> : '刷新二维码'}
+                          {isLoadingQR ? <Spinner size="sm" /> : t('login.refreshQr')}
                         </Button>
                       </div>
                     </div>
@@ -523,7 +525,7 @@ const LoginPage: React.FC = () => {
                 <div className="text-center space-y-2">
                   <div className="space-y-1">
                     <p className="text-xs text-default-400">
-                      若二维码过期或扫码后无反应请刷新！
+                      {t('login.qrRefreshHint')}
                     </p>
                   </div>
                   <Button
@@ -534,7 +536,7 @@ const LoginPage: React.FC = () => {
                     disabled={isLoadingQR || qrStatus === 'loading' || (isAgreementRequired && !hasAgreedUserAgreement)}
                     className="text-xs"
                   >
-                    {isLoadingQR ? <Spinner size="sm" /> : '刷新二维码'}
+                    {isLoadingQR ? <Spinner size="sm" /> : t('login.refreshQr')}
                   </Button>
                 </div>
 
@@ -552,11 +554,11 @@ const LoginPage: React.FC = () => {
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <Button color="primary" fullWidth onPress={() => handleLoginMethodChange('email')}>
-                    使用邮箱登录
+                    {t('login.useEmailLogin')}
                   </Button>
                   {enableRegister && (
                     <Button as={Link} to={`/register${location.search}`} variant="bordered" fullWidth>
-                      注册邮箱账号
+                      {t('login.registerEmail')}
                     </Button>
                   )}
                 </div>
@@ -571,8 +573,8 @@ const LoginPage: React.FC = () => {
                 <form onSubmit={handleEmailLogin} className="space-y-4">
                   <div>
                     <Input
-                      label="邮箱"
-                      placeholder="请输入您的邮箱"
+                      label={t('shared.emailLabel')}
+                      placeholder={t('login.emailPlaceholder')}
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
                       fullWidth
@@ -581,9 +583,9 @@ const LoginPage: React.FC = () => {
                   </div>
                   <div>
                     <Input
-                      label="密码"
+                      label={t('shared.passwordLabel')}
                       type={showPassword ? 'text' : 'password'}
-                      placeholder="请输入您的密码"
+                      placeholder={t('shared.passwordPlaceholder')}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       fullWidth
@@ -611,7 +613,7 @@ const LoginPage: React.FC = () => {
                     disabled={isLoggingIn || (isAgreementRequired && !hasAgreedUserAgreement)}
                     className="!mt-6"
                   >
-                    {isLoggingIn ? <Spinner size="sm" color="white" /> : '登录'}
+                    {isLoggingIn ? <Spinner size="sm" color="white" /> : t('login.submit')}
                   </Button>
                 </form>
 
@@ -622,16 +624,16 @@ const LoginPage: React.FC = () => {
                       to={`/forgot-password${location.search}`}
                       className="text-xs text-default-400 hover:text-primary-500 transition-colors"
                     >
-                      找回密码
+                      {t('login.forgotPassword')}
                     </Link>
                     {enableRegister && (
                       <Link
                         to={`/register${location.search}`}
                         className="text-sm text-primary-700 hover:text-primary-600 font-medium"
                       >
-                        还没有账户？
+                        {t('login.noAccount')}
                         <span className="ml-1 text-sm text-primary-600 hover:text-primary-700 underline underline-offset-2">
-                          立即注册
+                          {t('login.registerNow')}
                         </span>
                       </Link>
                     )}

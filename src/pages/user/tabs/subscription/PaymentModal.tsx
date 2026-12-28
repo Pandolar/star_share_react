@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Modal,
   ModalContent,
@@ -23,6 +24,8 @@ import { celebrateSuccess } from '../../../../utils/confetti';
 import { generateQRCodeDataUrl } from './qrCode';
 import { getCheckoutRemainingMs, formatCheckoutTime } from './checkoutExpiry';
 import { getDurationText, PackageInfo, OrderInfo } from './types';
+import i18n from '../../../../i18n';
+import { formatMoney } from '../../../../i18n/format';
 
 import { useWhiteLabel } from '../../../../contexts/WhiteLabelContext';
 import { useNavigate } from 'react-router-dom';
@@ -49,31 +52,33 @@ interface PaymentModalProps {
 }
 
 type PaymentStatus = 'pending' | 'checking' | 'success' | 'failed' | 'review';
-const getInvoiceUnavailableText = (reason?: string | null) => ({
-  invoice_disabled: '开票功能暂未开放',
-  below_threshold: '当前套餐金额未达到开票门槛',
-  email_unbound: '请先绑定邮箱后再开票',
-  email_not_allowed: '当前邮箱不符合开票要求，请联系客服',
-  billing_profile_missing: '请先完善开票主体信息',
-  non_self_site: '开票仅在自营站点可用',
-}[reason || 'invoice_disabled'] || '当前账户暂不满足开票条件');
+const INVOICE_UNAVAILABLE_KEYS: Record<string, string> = {
+  invoice_disabled: 'invoice.unavailable.invoice_disabled',
+  below_threshold: 'invoice.unavailable.below_threshold',
+  email_unbound: 'invoice.unavailable.email_unbound',
+  email_not_allowed: 'invoice.unavailable.email_not_allowed',
+  billing_profile_missing: 'invoice.unavailable.billing_profile_missing',
+  non_self_site: 'invoice.unavailable.non_self_site',
+};
+const getInvoiceUnavailableText = (reason?: string | null) =>
+  i18n.t(`user-sub:${INVOICE_UNAVAILABLE_KEYS[reason || 'invoice_disabled'] || 'invoice.unavailable.default'}`);
 
 const getInvoiceSwitchTooltip = (eligibility: InvoiceEligibility | null) => (
   eligibility?.reason === 'below_threshold'
-    ? `当前套餐金额未达到开票门槛。最低开票金额为 ${eligibility.min_package_amount} 元`
-    : '请选择是否开票，若未选择开票并完成支付，后续无法补开。'
+    ? i18n.t('user-sub:invoice.switchTooltipThreshold', { amount: eligibility.min_package_amount })
+    : i18n.t('user-sub:invoice.switchTooltip')
 );
 
 const getInvoiceProfileAction = (reason?: string | null) => {
-  if (reason === 'email_unbound') return { label: '去绑定邮箱', openEdit: 'email' };
-  if (reason === 'billing_profile_missing') return { label: '去完善开票信息', openEdit: 'billing_profile' };
+  if (reason === 'email_unbound') return { label: i18n.t('user-sub:invoice.actionBindEmail'), openEdit: 'email' };
+  if (reason === 'billing_profile_missing') return { label: i18n.t('user-sub:invoice.actionCompleteProfile'), openEdit: 'billing_profile' };
   return null;
 };
 
 const getInvoicePriceLabel = (surchargeRate?: string | number | null) => {
   const points = Number(surchargeRate) * 100;
-  if (!Number.isFinite(points)) return '开票价';
-  return `开票价(加${Number(points.toFixed(4))}个点)`;
+  if (!Number.isFinite(points)) return i18n.t('user-sub:invoice.priceLabel');
+  return i18n.t('user-sub:invoice.priceLabelWithPoints', { points: Number(points.toFixed(4)) });
 };
 
 export const PaymentModal: React.FC<PaymentModalProps> = ({
@@ -95,6 +100,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   onAgreementValueChange,
   onClose,
 }) => {
+  const { t } = useTranslation('user-sub');
   const { features, isAgentStorefront } = useWhiteLabel();
   const enablePromotionCode = features.promotion_code;
   const { isRequired: isAgreementRequired } = useUserAgreementRequirement();
@@ -266,9 +272,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         setInvoiceFeatureAvailable(Boolean(nextEligibility && nextEligibility.reason !== 'invoice_disabled' && nextEligibility.reason !== 'non_self_site'));
         return nextEligibility;
       }
-      toast.warning(response.msg || '无法查询开票资格');
+      toast.warning(response.msg || t('payment.invoiceQueryFailed'));
     } catch {
-      toast.error('无法查询开票资格，请稍后重试');
+      toast.error(t('payment.invoiceQueryFailedRetry'));
     } finally {
       setEligibilityLoading(false);
     }
@@ -284,7 +290,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
   const ensureAgreementAccepted = () => {
     if (isAgreementRequired && !agreementAccepted) {
-      toast.warning('请先勾选同意《用户协议》');
+      toast.warning(t('payment.agreementRequired'));
       return false;
     }
     return true;
@@ -342,7 +348,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     if (!ensureAgreementAccepted()) return;
     const code = promotionCodeInput.trim().toUpperCase();
     if (!code) {
-      toast.warning('请输入优惠码');
+      toast.warning(t('payment.promoEmpty'));
       return;
     }
     const nextOrder = await onApplyPromotionCode(code);
@@ -402,15 +408,15 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         setPaymentStatus('pending');
         setQrCodeExpired(true);
         cleanup();
-        toast.warning('本次结账已过期，旧二维码请勿继续支付。');
+        toast.warning(t('payment.expiredManual'));
       } else {
         setPaymentStatus('pending');
-        toast.warning('未检测到支付成功，请确认是否已完成付款。');
+        toast.warning(t('payment.notDetected'));
       }
     } catch {
       if (checkoutIdRef.current === requestedCheckoutId && isOpenRef.current) {
         setPaymentStatus('pending');
-        toast.error('查询失败，请稍后重试或联系客服。');
+        toast.error(t('payment.queryFailed'));
       }
     } finally {
       if (checkoutIdRef.current === requestedCheckoutId && isOpenRef.current) setManualCheckLoading(false);
@@ -433,10 +439,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     try {
       const response = await orderUserApi.cancelCheckout(checkoutId);
       if (checkoutIdRef.current !== checkoutId || !isOpenRef.current) return;
-      if (response.code !== 20000) toast.warning(response.msg || '取消失败，请核对支付结果');
+      if (response.code !== 20000) toast.warning(response.msg || t('payment.cancelFailed'));
       else closeModal();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : '取消失败，请稍后重试');
+      toast.error(error instanceof Error ? error.message : t('payment.cancelFailedRetry'));
     } finally { setBusy(false); }
   };
 
@@ -462,7 +468,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       <ModalContent>
         <ModalHeader className="flex items-start justify-between gap-3 pr-12">
           <div>
-            <h2 className="text-xl font-bold">完成支付</h2>
+            <h2 className="text-xl font-bold">{t('payment.title')}</h2>
             {selectedPackage && <p className="mt-1 text-sm text-default-500">{selectedPackage.package_name} · {getDurationText(selectedPackage.duration)}</p>}
           </div>
           {enablePromotionCode && paymentStatus === 'pending' && !qrCodeExpired && (
@@ -473,40 +479,40 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               startContent={<TicketPercent className="h-4 w-4" />}
               onPress={() => setPromotionPanelOpen((current) => !current)}
               isDisabled={actionsDisabled}
-              aria-label="使用优惠码"
+              aria-label={t('payment.usePromoCode')}
             >
-              {activePromotion ? `已优惠 ¥${activePromotion.discount_amount}` : '使用优惠码'}
+              {activePromotion ? t('payment.promoApplied', { amount: formatMoney(activePromotion.discount_amount) }) : t('payment.usePromoCode')}
             </Button>
           )}
         </ModalHeader>
         <ModalBody>
-          {!priceReady && <Card shadow="none" className="border border-warning-200 bg-warning-50"><CardBody className="gap-3"><p className="font-medium">套餐售价已更新</p><p className="text-sm">页面展示 ¥{selectedPackage?.price}，当前订单套餐价 ¥{baseAmount}。请确认新价格后再支付。</p><Button color="warning" onPress={() => setAcceptedBaseAmount(baseAmount)}>确认当前价格</Button></CardBody></Card>}
+          {!priceReady && <Card shadow="none" className="border border-warning-200 bg-warning-50"><CardBody className="gap-3"><p className="font-medium">{t('payment.priceUpdated')}</p><p className="text-sm">{t('payment.priceMismatch', { price: selectedPackage?.price, base: baseAmount })}</p><Button color="warning" onPress={() => setAcceptedBaseAmount(baseAmount)}>{t('payment.confirmCurrentPrice')}</Button></CardBody></Card>}
           {promotionPanelOpen && enablePromotionCode && paymentStatus === 'pending' && !qrCodeExpired && (
             <Card shadow="none" className="w-full min-w-0 shrink-0 border border-secondary-200 bg-secondary-50/40">
               <CardBody className="w-full min-w-0 gap-3 p-3">
                 <div className="flex items-center gap-2 text-sm font-medium text-secondary-700">
                   <TicketPercent className="h-4 w-4 shrink-0" />
-                  使用优惠码
+                  {t('payment.usePromoCode')}
                 </div>
                 <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row sm:items-start">
                   <Input
                     size="sm"
-                    label="优惠码"
-                    placeholder="请输入优惠码"
+                    label={t('payment.promoLabel')}
+                    placeholder={t('payment.promoPlaceholder')}
                     value={promotionCodeInput}
                     onValueChange={(value) => setPromotionCodeInput(value.toUpperCase())}
                     onKeyDown={(event) => event.key === 'Enter' && void handleApplyPromotion()}
                     className="min-w-0 flex-1"
-                    description="使用成功后会按优惠价生成新的5分钟支付二维码"
+                    description={t('payment.promoDescription')}
                   />
                   <div className="flex shrink-0 gap-2 sm:pt-1">
                     {activePromotion && (
                       <Button size="sm" variant="light" onPress={handleRemovePromotion} isDisabled={actionsDisabled}>
-                        不使用优惠
+                        {t('payment.removePromo')}
                       </Button>
                     )}
                     <Button size="sm" color="secondary" onPress={handleApplyPromotion} isLoading={promotionActionLoading} isDisabled={switchingPaymentMethod}>
-                      使用
+                      {t('payment.applyPromo')}
                     </Button>
                   </div>
                 </div>
@@ -518,13 +524,13 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             <Card shadow="none" className="border border-success-200 bg-success-50/40">
               <CardBody className="gap-2 p-3 sm:gap-3 sm:p-4">
                 <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-start gap-2"><WalletCards className="mt-0.5 h-4 w-4 text-success" /><div><p className="text-sm font-medium">返现余额抵扣</p><p className="text-xs text-default-500">可用余额 ¥{cashbackCredit.available_amount}，开启后自动最大抵扣{Number(cashbackCredit.min_payable_amount || 0) > 0 ? `，保留现金 ¥${Number(cashbackCredit.min_payable_amount).toFixed(2)}` : ''}</p></div></div>
-                  <Switch aria-label="使用返现余额抵扣" isSelected={cashbackSelected} onValueChange={handleCashbackSwitch} isDisabled={actionsDisabled || invoiceSelected} />
+                  <div className="flex items-start gap-2"><WalletCards className="mt-0.5 h-4 w-4 text-success" /><div><p className="text-sm font-medium">{t('payment.cashbackTitle')}</p><p className="text-xs text-default-500">{t('payment.cashbackDescription', { amount: formatMoney(cashbackCredit.available_amount) })}{Number(cashbackCredit.min_payable_amount || 0) > 0 ? t('payment.cashbackReserve', { amount: formatMoney(Number(cashbackCredit.min_payable_amount)) }) : ''}</p></div></div>
+                  <Switch aria-label={t('payment.cashbackSwitchAria')} isSelected={cashbackSelected} onValueChange={handleCashbackSwitch} isDisabled={actionsDisabled || invoiceSelected} />
                 </div>
                 {invoiceSelected && (
-                  <p className="text-xs text-warning">已选择开票，返现抵扣与开票不可同时使用；取消开票后即可启用返现抵扣。</p>
+                  <p className="text-xs text-warning">{t('payment.cashbackInvoiceConflict')}</p>
                 )}
-                <p className="text-xs text-danger">成功购买后，返现余额抵扣部分不支持退回。</p>
+                <p className="text-xs text-danger">{t('payment.cashbackNonRefundable')}</p>
               </CardBody>
             </Card>
           )}
@@ -534,16 +540,16 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               {paymentReady && (
                 <Card>
                   <CardBody className="space-y-1 p-3 sm:space-y-3 sm:p-4">
-                    <div className="flex items-center justify-between gap-2"><span className="shrink-0 text-default-500">订单号</span><code className="break-all rounded bg-default-100 px-2 py-1 font-mono text-xs">{activeOrder.order_id}</code></div>
+                    <div className="flex items-center justify-between gap-2"><span className="shrink-0 text-default-500">{t('payment.orderId')}</span><code className="break-all rounded bg-default-100 px-2 py-1 font-mono text-xs">{activeOrder.order_id}</code></div>
                     {activePromotion && (
                       <>
-                        <div className="flex items-center justify-between text-sm"><span className="text-default-500">套餐原价</span><span className="text-default-400 line-through">¥{activePromotion.original_amount}</span></div>
-                        <div className="flex items-center justify-between text-sm"><span className="flex items-center gap-2 text-default-500">优惠码 <Chip size="sm" color="success" variant="flat">{activePromotion.code}</Chip></span><span className="font-medium text-success">-¥{activePromotion.discount_amount}</span></div>
+                        <div className="flex items-center justify-between text-sm"><span className="text-default-500">{t('payment.packageOriginalPrice')}</span><span className="text-default-400 line-through">{formatMoney(activePromotion.original_amount)}</span></div>
+                        <div className="flex items-center justify-between text-sm"><span className="flex items-center gap-2 text-default-500">{t('payment.promoCode')} <Chip size="sm" color="success" variant="flat">{activePromotion.code}</Chip></span><span className="font-medium text-success">-{formatMoney(activePromotion.discount_amount)}</span></div>
                       </>
                     )}
-                    {cashbackSelected && <div className="flex items-center justify-between text-sm"><span className="text-default-500">返现余额抵扣</span><span className="font-medium text-success">-¥{ordinaryOrder?.cashback_credit_amount}</span></div>}
-                    <div className="flex items-center justify-between"><span className="text-default-500">{activeOrder.invoice_requested ? getInvoicePriceLabel(activeOrder.invoice_snapshot?.surcharge_rate || eligibility?.surcharge_rate) : '现金支付金额'}</span><span className="text-2xl font-bold text-primary">¥{activeOrder.payable_amount || selectedPackage?.price}</span></div>
-                    <div className="flex items-center justify-between"><span className="text-default-500">套餐时长</span><span className="font-medium">{selectedPackage ? getDurationText(selectedPackage.duration) : ''}</span></div>
+                    {cashbackSelected && <div className="flex items-center justify-between text-sm"><span className="text-default-500">{t('payment.cashbackTitle')}</span><span className="font-medium text-success">-{formatMoney(ordinaryOrder?.cashback_credit_amount ?? 0)}</span></div>}
+                    <div className="flex items-center justify-between"><span className="text-default-500">{activeOrder.invoice_requested ? getInvoicePriceLabel(activeOrder.invoice_snapshot?.surcharge_rate || eligibility?.surcharge_rate) : t('payment.cashPayment')}</span><span className="text-2xl font-bold text-primary">{formatMoney(activeOrder.payable_amount || selectedPackage?.price || 0)}</span></div>
+                    <div className="flex items-center justify-between"><span className="text-default-500">{t('payment.packageDuration')}</span><span className="font-medium">{selectedPackage ? getDurationText(selectedPackage.duration) : ''}</span></div>
                   </CardBody>
                 </Card>
               )}
@@ -552,11 +558,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                 {paymentStatus === 'pending' && !qrCodeExpired && !activeOrder.settled && (
                   <div className="space-y-2 sm:space-y-4">
                     <PaymentMethodSelector methods={methods} value={paymentMethod} onChange={handlePaymentMethodChange} isDisabled={actionsDisabled} isLoading={switchingPaymentMethod} />
-                    {!activeMethodEnabled && <p className="rounded-lg bg-warning-50 px-4 py-3 text-sm text-warning-700">当前支付方式已关闭，请选择其他可用方式。</p>}
+                    {!activeMethodEnabled && <p className="rounded-lg bg-warning-50 px-4 py-3 text-sm text-warning-700">{t('payment.closedMethod')}</p>}
                     {paymentReady && activeMethodEnabled && !actionsDisabled && <>
-                      <p className="text-sm text-default-500">请在 {formatCheckoutTime(remainingMs)} 内完成支付；超时后请勿再扫旧码</p>
-                      {qrImage && <div className="flex justify-center"><Card className="relative p-3 shadow-sm sm:p-6"><motion.img key={activeOrder.order_id} src={qrImage} alt={`${paymentMethodLabel(activeOrder.pay_type)}支付二维码`} className="h-44 w-44 sm:h-52 sm:w-52" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} /></Card></div>}
-                      {activeOrder.payment_url && <a href={activeOrder.payment_url} target="_blank" rel="noopener noreferrer"><Button variant="flat" color="primary" endContent={<ExternalLink className="h-4 w-4" />}>打开{activeOrder.pay_type === 'alipay' ? '支付宝' : '微信'}支付页面</Button></a>}
+                      <p className="text-sm text-default-500">{t('payment.completeWithin', { time: formatCheckoutTime(remainingMs) })}</p>
+                      {qrImage && <div className="flex justify-center"><Card className="relative p-3 shadow-sm sm:p-6"><motion.img key={activeOrder.order_id} src={qrImage} alt={t('payment.qrAlt', { method: paymentMethodLabel(activeOrder.pay_type) })} className="h-44 w-44 sm:h-52 sm:w-52" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} /></Card></div>}
+                      {activeOrder.payment_url && <a href={activeOrder.payment_url} target="_blank" rel="noopener noreferrer"><Button variant="flat" color="primary" endContent={<ExternalLink className="h-4 w-4" />}>{t('payment.openPayPage', { method: activeOrder.pay_type === 'alipay' ? t('payment.alipay') : t('payment.wechat') })}</Button></a>}
                     </>}
                   </div>
                 )}
@@ -566,27 +572,27 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   </div>
                 )}
                 {paymentStatus === 'pending' && !qrCodeExpired && !agreementReady && (
-                  <p className="rounded-lg bg-warning-50 px-4 py-3 text-sm text-warning-700">勾选同意《用户协议》后显示支付二维码</p>
+                  <p className="rounded-lg bg-warning-50 px-4 py-3 text-sm text-warning-700">{t('payment.agreementQrHint')}</p>
                 )}
 
                 {paymentStatus === 'pending' && !qrCodeExpired && invoiceFeatureAvailable && invoiceSelected && (
                   <div ref={invoicePanelRef} className="mt-5 rounded-lg border border-divider bg-default-50 p-3 text-left">
                     {eligibilityLoading && (
                       <div className="flex items-center gap-2 text-sm text-default-500">
-                        <Spinner size="sm" />正在检查开票条件...
+                        <Spinner size="sm" />{t('invoice.checking')}
                       </div>
                     )}
                     {!eligibilityLoading && !eligibility && (
                       <div className="flex items-start gap-2 text-sm text-warning-700">
                         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                        <span>暂时无法查询开票资格，请关闭开关后重试。</span>
+                        <span>{t('invoice.queryUnavailable')}</span>
                       </div>
                     )}
                     {!eligibilityLoading && eligibility && !eligibility.eligible && (
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex items-start gap-2 text-sm text-warning-700">
                           <UserRoundCog className="mt-0.5 h-4 w-4 shrink-0" />
-                          <span>{getInvoiceUnavailableText(eligibility.reason)}{invoiceProfileAction ? '，完善后返回即可开票。' : '。'}</span>
+                          <span>{getInvoiceUnavailableText(eligibility.reason)}{invoiceProfileAction ? t('invoice.afterFixSuffix') : t('invoice.period')}</span>
                         </div>
                         {invoiceProfileAction && (
                           <Button size="sm" color="warning" variant="flat" onPress={() => goToInvoiceProfile(invoiceProfileAction.openEdit as 'email' | 'billing_profile')}>
@@ -600,72 +606,72 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                         <div className="flex items-start gap-2">
                           <ReceiptText className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                           <div>
-                            <p className="text-sm font-medium text-default-700">开票信息</p>
-                            <p className="text-xs text-default-500">{getInvoicePriceLabel(eligibility.surcharge_rate)}：¥{eligibility.payable_amount}，预计 {eligibility.delivery_workdays} 个工作日内发送至邮箱</p>
+                            <p className="text-sm font-medium text-default-700">{t('invoice.sectionTitle')}</p>
+                            <p className="text-xs text-default-500">{t('invoice.summary', { label: getInvoicePriceLabel(eligibility.surcharge_rate), amount: eligibility.payable_amount, days: eligibility.delivery_workdays })}</p>
                           </div>
                         </div>
                         {invoiceOrder ? (
                           <div className="space-y-1 rounded-lg bg-primary/5 p-3 text-sm">
-                            <p>套餐原价：¥{invoiceOrder.base_amount}</p>
-                            {invoiceOrder.promotion_snapshot && <p className="text-success">优惠码 {invoiceOrder.promotion_snapshot.code}：-¥{invoiceOrder.promotion_snapshot.discount_amount}</p>}
-                            {invoiceOrder.invoice_snapshot?.base_amount && invoiceOrder.promotion_snapshot && <p>优惠后金额：¥{invoiceOrder.invoice_snapshot.base_amount}</p>}
-                            <p className="font-medium text-primary">{getInvoicePriceLabel(invoiceOrder.invoice_snapshot?.surcharge_rate || eligibility.surcharge_rate)}：¥{invoiceOrder.payable_amount}</p>
-                            <p>抬头：{invoiceOrder.invoice_snapshot?.title}</p>
-                            <p>税号：{invoiceOrder.invoice_snapshot?.tax_number}</p>
-                            <p>接收邮箱：{invoiceOrder.invoice_snapshot?.email}</p>
+                            <p>{t('invoice.baseAmount', { amount: invoiceOrder.base_amount })}</p>
+                            {invoiceOrder.promotion_snapshot && <p className="text-success">{t('invoice.promotionLine', { code: invoiceOrder.promotion_snapshot.code, amount: invoiceOrder.promotion_snapshot.discount_amount })}</p>}
+                            {invoiceOrder.invoice_snapshot?.base_amount && invoiceOrder.promotion_snapshot && <p>{t('invoice.discountedAmount', { amount: invoiceOrder.invoice_snapshot.base_amount })}</p>}
+                            <p className="font-medium text-primary">{t('invoice.priceLine', { label: getInvoicePriceLabel(invoiceOrder.invoice_snapshot?.surcharge_rate || eligibility.surcharge_rate), amount: invoiceOrder.payable_amount })}</p>
+                            <p>{t('invoice.titleLine', { title: invoiceOrder.invoice_snapshot?.title })}</p>
+                            <p>{t('invoice.taxNumberLine', { taxNumber: invoiceOrder.invoice_snapshot?.tax_number })}</p>
+                            <p>{t('invoice.emailLine', { email: invoiceOrder.invoice_snapshot?.email })}</p>
                           </div>
                         ) : invoiceCreationFailed ? (
                           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                             <div className="flex items-start gap-2 text-sm text-warning-700">
                               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                              <span>开票订单生成失败，请重试。</span>
+                              <span>{t('invoice.createFailed')}</span>
                             </div>
-                            <Button size="sm" color="warning" variant="flat" onPress={() => void handleInvoiceSwitch(true)}>重试</Button>
+                            <Button size="sm" color="warning" variant="flat" onPress={() => void handleInvoiceSwitch(true)}>{t('tab.retry')}</Button>
                           </div>
                         ) : (
                           <div className="flex items-center gap-2 text-sm text-default-500">
-                            <Spinner size="sm" />{creatingInvoiceOrder ? '正在生成开票二维码...' : '正在准备开票二维码...'}
+                            <Spinner size="sm" />{creatingInvoiceOrder ? t('invoice.generating') : t('invoice.preparing')}
                           </div>
                         )}
                       </div>
                     )}
                   </div>
                 )}
-                {paymentStatus === 'checking' && <Spinner label="正在确认支付结果" />}
+                {paymentStatus === 'checking' && <Spinner label={t('payment.checking')} />}
                 {paymentStatus === 'pending' && qrCodeExpired && (
                   <div className="space-y-4">
                     <AlertCircle className="mx-auto h-12 w-12 text-warning" />
-                    <p className="font-medium">本次结账已超时，请勿再扫旧码</p>
-                    <p className="text-sm text-default-500">已付款请先查询；重新生成将按当前价格结账。</p>
+                    <p className="font-medium">{t('payment.expiredTitle')}</p>
+                    <p className="text-sm text-default-500">{t('payment.expiredDescription')}</p>
                     <div className="flex flex-wrap justify-center gap-2">
-                      <Button color="primary" onPress={handleManualCheck} isDisabled={busy}>查询支付结果</Button>
-                      <Button variant="flat" onPress={refresh} isLoading={busy}>重新生成</Button>
+                      <Button color="primary" onPress={handleManualCheck} isDisabled={busy}>{t('payment.checkPayment')}</Button>
+                      <Button variant="flat" onPress={refresh} isLoading={busy}>{t('payment.regenerate')}</Button>
                     </div>
                   </div>
                 )}
                 {paymentStatus === 'review' && (
                   <div className="space-y-4">
                     <AlertCircle className="mx-auto h-12 w-12 text-warning" />
-                    <p>{refund === 'pending' ? '已到账，等待人工退款' : refund === 'refunded' ? '该笔付款已退款' : '已收到付款，正在核对'}</p>
-                    <p className="text-sm text-default-500">请勿重复付款，可在订单记录中查看进度。</p>
+                    <p>{refund === 'pending' ? t('payment.reviewPendingRefund') : refund === 'refunded' ? t('payment.reviewRefunded') : t('payment.reviewChecking')}</p>
+                    <p className="text-sm text-default-500">{t('payment.reviewHint')}</p>
                   </div>
                 )}
                 {paymentStatus === 'success' && (
                   <div className="space-y-6">
                     <CheckCircle className="mx-auto h-20 w-20 text-success" />
                     <div>
-                      <h3 className="mb-2 text-2xl font-bold text-success">支付成功！</h3>
-                      <p className="text-default-500">套餐已更新，可以继续使用服务。</p>
+                      <h3 className="mb-2 text-2xl font-bold text-success">{t('payment.successTitle')}</h3>
+                      <p className="text-default-500">{t('payment.successDescription')}</p>
                     </div>
                     <div className="flex flex-wrap justify-center gap-2">
                       <Button color="primary" onPress={() => { closeModal(); navigate('/jumpns'); }}>
-                        {isAgentStorefront ? '进入服务' : '回到聊天页面'}
+                        {isAgentStorefront ? t('payment.enterService') : t('payment.backToChat')}
                       </Button>
-                      <Button variant="light" onPress={closeModal}>留在此页</Button>
+                      <Button variant="light" onPress={closeModal}>{t('payment.stayHere')}</Button>
                     </div>
                   </div>
                 )}
-                {paymentStatus === 'failed' && <div className="space-y-4"><AlertCircle className="mx-auto h-12 w-12 text-danger" /><p>支付异常，请联系客服处理</p></div>}
+                {paymentStatus === 'failed' && <div className="space-y-4"><AlertCircle className="mx-auto h-12 w-12 text-danger" /><p>{t('payment.failed')}</p></div>}
               </div>
             </div>
           )}
@@ -685,19 +691,19 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                         isSelected={invoiceSelected}
                         isDisabled={!agreementReady || actionsDisabled || eligibilityLoading || eligibility?.reason === 'below_threshold'}
                         onValueChange={handleInvoiceSwitch}
-                        aria-label="是否开票"
+                        aria-label={t('invoice.switchLabel')}
                         classNames={{ label: 'text-xs text-default-500' }}
                       >
-                        是否开票
+                        {t('invoice.switchLabel')}
                       </Switch>
                     </span>
                   </Tooltip>
                 )}
               </div>
               <div className="ml-auto flex flex-wrap justify-end gap-1">
-                {(activePromotion || cashbackSelected) && <Button size="sm" variant="light" color="danger" onPress={cancelCheckout} isDisabled={actionsDisabled}>取消支付</Button>}
-                <Button size="sm" variant="light" onPress={closeModal}>稍后支付</Button>
-                <Button size="sm" color="success" onPress={handleManualCheck} isLoading={manualCheckLoading} isDisabled={!paymentReady || actionsDisabled}>我已完成支付</Button>
+                {(activePromotion || cashbackSelected) && <Button size="sm" variant="light" color="danger" onPress={cancelCheckout} isDisabled={actionsDisabled}>{t('payment.cancelPayment')}</Button>}
+                <Button size="sm" variant="light" onPress={closeModal}>{t('payment.payLater')}</Button>
+                <Button size="sm" color="success" onPress={handleManualCheck} isLoading={manualCheckLoading} isDisabled={!paymentReady || actionsDisabled}>{t('payment.paid')}</Button>
               </div>
             </div>
           )}

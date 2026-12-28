@@ -1,0 +1,287 @@
+{
+  "status": {
+    "active": "活跃",
+    "inactive": "停用",
+    "normal": "正常",
+    "bound": "已绑定",
+    "unbound": "未绑定",
+    "unset": "未设置"
+  },
+  "account": {
+    "deleted": "账号已注销"
+  },
+  "actions": {
+    "retry": "重试",
+    "close": "关闭",
+    "cancel": "取消",
+    "save": "保存修改",
+    "gotIt": "我知道了",
+    "sendCode": "发送验证码"
+  },
+  "countdown": "{{seconds}}s",
+  "errors": {
+    "fetchInfoFailed": "获取用户信息失败",
+    "network": "网络错误",
+    "loadFailed": "加载失败"
+  },
+  "loading": {
+    "loading": "加载中...",
+    "siteMode": "正在确认站点模式...",
+    "account": "加载账号信息…"
+  },
+  "header": {
+    "title": "个人主页",
+    "subtitle": "查看您的个人信息和账户状态"
+  },
+  "rows": {
+    "username": "用户名",
+    "email": "登录邮箱",
+    "password": "登录密码",
+    "passwordStatus": "修改或邮箱重置",
+    "wechat": "微信",
+    "bindWechat": "去绑定",
+    "payment": "收款资料",
+    "paymentMethod": "收款方式",
+    "paymentStatusSet": "已设置 · {{value}}",
+    "billing": "开票资料",
+    "billingEntity": "开票主体",
+    "billingStatusSet": "已设置 · {{value}}",
+    "deleteIrreversible": "不可恢复"
+  },
+  "manage": {
+    "title": "账号管理",
+    "subtitle": "安全设置、收款方式、开票主体与账号注销",
+    "collapse": "收起",
+    "expand": "展开"
+  },
+  "payment": {
+    "detail": "支付宝收款：{{name}} · {{account}}，用于邀请返利等收款；修改后即时生效。",
+    "empty": "还未设置收款账号，返利到账前请先设置。",
+    "edit": "修改收款方式",
+    "setup": "设置收款方式"
+  },
+  "billing": {
+    "warning": "开票只能在购买时勾选，无法后补、无法后开；如需开票请在购买时勾选。",
+    "detail": "抬头：{{title}}；税号：{{taxNumber}}。历史订单保留提交时的资料，修改只影响之后的新订单。",
+    "empty": "设置后下单可直接申请开票，历史订单不受后续修改影响。",
+    "edit": "修改开票主体",
+    "setup": "设置开票主体"
+  },
+  "delete": {
+    "title": "注销账号",
+    "warning": "注销后账号不可恢复，已购权益失效且不退款；该邮箱将被平台拉黑，永久无法再次注册，如需继续使用平台只能更换邮箱。",
+    "loadFailed": "无法加载注销条件",
+    "sendCodeFailed": "发送验证码失败",
+    "fetchQrFailed": "获取微信二维码失败",
+    "wechatInvalid": "微信验证已失效，请重新获取二维码",
+    "wechatFailed": "微信验证失败，请重新获取二维码",
+    "submitFailed": "注销失败，请检查后重试",
+    "loading": "正在加载注销条件...",
+    "irreversibleTitle": "此操作不可撤销",
+    "irreversibleDesc": "账号不可恢复，已购权益失效且不退款。注销后该邮箱将被平台拉黑，永久无法再次注册；如需继续使用平台，只能更换其他邮箱注册。",
+    "impactTitle": "注销将影响",
+    "impactPackages": "套餐：{{value}}",
+    "impactTeamMemberships": "团队成员身份：{{value}}",
+    "impactOwnedTeams": "拥有的团队：{{value}}",
+    "impactPendingOrders": "待处理订单：{{value}}",
+    "impactCashback": "可用返现：{{value}}",
+    "blockedTitle": "暂时无法注销",
+    "verifyTitle": "二次验证",
+    "methodPassword": "当前密码",
+    "methodEmail": "邮箱验证码",
+    "methodEmailWith": "邮箱验证码（{{email}}）",
+    "methodWechat": "微信扫码验证",
+    "currentPassword": "当前密码",
+    "emailCode": "邮箱验证码",
+    "wechatScanHint": "请使用当前已绑定的微信扫码确认。",
+    "wechatQrAlt": "微信注销验证二维码",
+    "wechatVerified": "微信验证成功",
+    "riskCheckbox": "我已理解注销后无法恢复及上述全部影响",
+    "confirmLabel": "请输入“永久注销”确认",
+    "submit": "永久注销账号"
+  },
+  "profile": {
+    "emailUnbound": "未绑定邮箱",
+    "bindNow": "立即绑定",
+    "registeredAt": "注册时间：{{date}}",
+    "inviter": "邀请人：{{inviter}}",
+    "wechatLabel": "微信：",
+    "wechatBound": "已绑定微信"
+  },
+  "compensation": {
+    "title": "补偿福利",
+    "prefix": "补偿",
+    "levelMember": "「{{level}}」会员",
+    "followLevel": "（跟随您的最高有效等级）",
+    "claimNow": "立即领取",
+    "unavailable": "不可领取",
+    "claimFailed": "领取失败",
+    "claimFailedRetry": "领取失败，请稍后重试"
+  },
+  "package": {
+    "activeAria": "生效套餐",
+    "current": "当前套餐",
+    "viewFrozen": "查看已冻结套餐",
+    "frozenRemaining": "冻结剩余：{{value}}",
+    "expiry": "到期时间：{{value}}",
+    "quotaRule": "配额规则：{{rule}}",
+    "free": "免费版",
+    "freeDesc": "您当前为免费用户，升级套餐可享受更多功能",
+    "upgrade": "升级套餐",
+    "freeLevel": "Free"
+  },
+  "stats": {
+    "level": "会员等级",
+    "accountStatus": "账户状态",
+    "registeredDays": "已注册天数"
+  },
+  "frozen": {
+    "title": "已冻结套餐",
+    "whatTitle": "什么是冻结套餐？",
+    "what1": "1. 冻结套餐不会失效或者消失，它会在高等级套餐或者其他同等级套餐消耗完毕后自动解冻，优先自动使用高等级套餐；",
+    "what2": "2. 低等级套餐使用过程中购买高等级套餐后，剩余的低等级套餐会被冻结；",
+    "what3": "3. 在某些情况下奖励的额度也存在于冻结套餐中。",
+    "remaining": "剩余时长：",
+    "frozenAt": "冻结时间：",
+    "empty": "暂无冻结套餐"
+  },
+  "claimSuccess": {
+    "title": "领取成功",
+    "message": "「{{title}}」已为您增加<days>{{days}}</days>会员时长",
+    "messageWithLevel": "「{{title}}」已为您增加<days>{{days}}</days>「{{level}}」会员时长",
+    "hint": "补偿时长已追加到您的套餐，可在「当前套餐」处查看更新后的到期时间"
+  },
+  "edit": {
+    "titles": {
+      "username": "修改用户名",
+      "email": "登录邮箱",
+      "password": "修改密码",
+      "payment_info": "编辑收款方式",
+      "billing_profile": "编辑开票主体",
+      "bindEmail": "绑定邮箱"
+    },
+    "username": {
+      "current": "当前用户名",
+      "new": "新用户名",
+      "placeholder": "请输入新用户名"
+    },
+    "email": {
+      "current": "当前邮箱",
+      "notEditable": "邮箱不支持修改",
+      "new": "新邮箱地址",
+      "placeholder": "请输入新邮箱地址",
+      "codeSent": "验证码已发送至您的邮箱，请查收",
+      "cannotEditTitle": "登录邮箱不可修改",
+      "cannotEditDesc": "为保障账号安全，已绑定的真实邮箱仅供查看。",
+      "codeLabel": "邮箱验证码",
+      "optionalPassword": "设置登录密码（可选，至少8位）",
+      "passwordPlaceholder": "请输入新密码",
+      "passwordHint": "建议同时设置密码，便于邮箱+密码登录"
+    },
+    "codePlaceholder": "请输入数字验证码",
+    "password": {
+      "emailModeHint": "通过已绑定邮箱验证来重置密码。",
+      "currentModeHint": "请输入当前密码以修改登录密码。",
+      "useCurrent": "使用当前密码",
+      "useEmail": "未设置或忘记当前密码？通过邮箱验证",
+      "current": "当前密码",
+      "bindRealTitle": "请先绑定真实邮箱",
+      "bindRealDesc": "请先从账号与安全中的“绑定邮箱”入口绑定真实邮箱，再使用邮箱验证。",
+      "codeSent": "验证码已发送至当前绑定邮箱",
+      "new": "新密码",
+      "placeholder": "至少8位",
+      "confirm": "确认新密码"
+    },
+    "payment": {
+      "infoTitle": "支付宝收款信息",
+      "infoDesc": "用于邀请返利等收款场景",
+      "currentSet": "✓ 当前已设置收款方式",
+      "realNameLine": "真实姓名: {{name}}",
+      "accountLine": "收款账号: {{account}}",
+      "realName": "真实姓名",
+      "realNamePlaceholder": "请输入支付宝实名姓名",
+      "realNameHint": "请填写支付宝账号的实名姓名",
+      "account": "收款账号",
+      "accountPlaceholder": "请输入支付宝手机号或邮箱",
+      "accountHint": "仅支持手机号（11位）或邮箱格式",
+      "warning": "⚠️ 请确保填写的信息准确无误，以免影响收款，且支付宝必须打开手机或邮箱收款，务必确认！否则无法收到款项"
+    },
+    "billing": {
+      "warnTitle": "开票只能在购买时勾选，无法后补！无法后开！",
+      "warnDesc": "如需开票，请务必在购买套餐时勾选「是否开票」并确认开票资料。购买完成后再填写开票信息也无法补开发票。",
+      "editTitle": "您正在修改已保存的开票主体",
+      "editDesc": "新资料只用于之后创建的开票订单，历史订单仍保留提交时的抬头和税号。请再次核对后保存。",
+      "setupTitle": "设置开票主体",
+      "setupDesc": "提交订单时会保存当前资料快照，后续修改不会影响历史订单。",
+      "titleLabel": "发票抬头",
+      "titlePlaceholder": "请输入公司或组织全称",
+      "taxLabel": "税号",
+      "taxPlaceholder": "统一社会信用代码或旧税号",
+      "confirmCheckbox": "我已核对并确认主体名称和税号准确无误"
+    },
+    "specialTax": {
+      "title": "请确认税号",
+      "message": "您的税号格式非常规税号，请仔细核对确认无误后再保存！",
+      "back": "返回修改",
+      "confirm": "确认保存"
+    }
+  },
+  "validation": {
+    "emailRequired": "请输入新邮箱地址",
+    "emailInvalid": "邮箱格式不正确，请检查后重新输入",
+    "sendCodeFailedRetry": "发送验证码失败，请稍后重试",
+    "sendCodeFailedNetwork": "发送验证码失败，请检查网络后重试",
+    "bindEmailBeforeReset": "请先绑定非默认邮箱再重置密码",
+    "sendCodeFailed": "发送验证码失败",
+    "usernameRequired": "用户名不能为空",
+    "changeUsernameFailed": "修改用户名失败",
+    "emailNotDefault": "当前邮箱不是@default.com结尾，无法修改",
+    "emailCodeRequired": "请输入邮箱验证码",
+    "codeNumeric": "验证码只能是数字，请重新输入",
+    "passwordMin8": "密码长度至少为8位",
+    "changeEmailFailed": "修改邮箱失败，请重试",
+    "newPasswordMin8": "新密码长度至少为8位",
+    "passwordMismatch": "两次输入的密码不一致，请重新输入",
+    "bindRealEmailForReset": "请先绑定真实邮箱再通过邮箱验证重置密码",
+    "numericEmailCode": "请输入数字邮箱验证码",
+    "currentPasswordRequired": "请输入当前密码",
+    "changePasswordFailed": "修改密码失败",
+    "realNameRequired": "请输入真实姓名",
+    "accountRequired": "请输入收款账号",
+    "accountInvalid": "收款账号格式不正确，请输入有效的手机号或邮箱",
+    "changePaymentFailed": "修改收款方式失败",
+    "billingTitleRequired": "请输入完整的发票抬头",
+    "taxNumberRequired": "请输入税号",
+    "billingConfirmRequired": "请确认主体信息准确无误",
+    "saveBillingFailed": "保存开票主体失败",
+    "operationFailed": "操作失败"
+  },
+  "wechat": {
+    "title": "微信绑定",
+    "userInfoFailed": "用户信息获取失败",
+    "bindFailed": "微信绑定失败",
+    "alreadyRegisteredCannotBind": "该微信已注册，无法绑定",
+    "fetchQrFailed": "获取微信二维码失败，请重试",
+    "scanHint": "使用微信扫描下方二维码完成绑定",
+    "generating": "生成二维码中...",
+    "qrAlt": "微信绑定二维码",
+    "binding": "绑定中...",
+    "scanned": "扫码成功",
+    "waitingConfirm": "等待确认...",
+    "bindingProgress": "正在绑定中...",
+    "registeredTitle": "该微信已注册",
+    "registeredDesc": "此微信号已绑定其他账户，无法重复绑定",
+    "refetchQr": "重新获取二维码",
+    "expired": "二维码已过期",
+    "refreshQr": "刷新二维码",
+    "footerHint": "使用手机微信扫描二维码",
+    "warning": "注意：如果被绑定的微信号之前注册过本平台，绑定后，之前微信注册的账号将无法登录！",
+    "confirmTitle": "确认绑定已注册微信",
+    "confirmDesc1": "检测到该微信号已在本平台注册并绑定过其他账户。",
+    "confirmDesc2": "继续绑定后：",
+    "confirmLi1": "该微信将与当前登录的邮箱账户绑定。",
+    "confirmLi2": "之前绑定该微信的账户将无法再使用微信登录。",
+    "confirmDesc3": "请确认是否继续操作。",
+    "continueBind": "继续绑定"
+  }
+}

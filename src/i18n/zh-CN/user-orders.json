@@ -1,0 +1,176 @@
+{
+  "actions": {
+    "applyFilters": "应用筛选",
+    "clearAll": "清除全部",
+    "clearFilters": "清除筛选条件",
+    "close": "关闭",
+    "copy": "复制",
+    "refresh": "刷新",
+    "reset": "重置",
+    "retry": "重试"
+  },
+  "errors": {
+    "fetchOrders": "获取订单记录失败",
+    "network": "网络错误"
+  },
+  "status": {
+    "all": "全部",
+    "allOrders": "全部订单",
+    "cancelled": "已取消",
+    "completed": "已完成",
+    "ended": "已结束",
+    "pending": "待支付",
+    "reconciling": "已到账，正在核对",
+    "redeemed": "已兑换",
+    "refundPending": "待退款",
+    "refunded": "已退款",
+    "unknown": "未知状态"
+  },
+  "invoiceStatus": {
+    "awaiting_payment": "开票待支付",
+    "pending_issue": "待开票",
+    "processing": "开票中",
+    "on_hold": "暂缓开票",
+    "issued": "已开票",
+    "cancelled": "开票已取消",
+    "payment_exception": "开票异常到账",
+    "notRequested": "未选择开票，无法后补",
+    "unknown": "开票状态未知"
+  },
+  "history": {
+    "title": "订单记录",
+    "subtitle": "查看您的历史订单和交易记录",
+    "searchPlaceholder": "搜索订单号、套餐名称...",
+    "filterStatusPlaceholder": "筛选状态",
+    "currentFilters": "当前筛选:",
+    "searchChip": "搜索: {{query}}",
+    "statusChip": "状态: {{status}}",
+    "resultCount_one": "共找到 {{count}} 条订单",
+    "resultCount_other": "共找到 {{count}} 条订单",
+    "resultFiltered": " (从 {{total}} 条中筛选)",
+    "pageInfo": "第 {{page}} 页，共 {{totalPages}} 页",
+    "noMatch": "没有找到匹配的订单",
+    "empty": "暂无订单记录",
+    "invoiceEmailTip": "已发送到邮箱，请注意查收，若未收到可以查看垃圾箱或联系客服"
+  },
+  "stats": {
+    "total": "总订单数"
+  },
+  "state": {
+    "loading": "加载中...",
+    "loadFailed": "加载失败"
+  },
+  "order": {
+    "cdkRedeem": "激活码兑换",
+    "paidAmount": "实付金额：{{amount}}",
+    "amountPaid": "实付",
+    "amountPayable": "应付",
+    "detailTitle": "订单详情",
+    "backToList": "返回订单列表",
+    "redeemTime": "兑换时间",
+    "orderTime": "下单时间",
+    "unknownTime": "时间未知",
+    "type": "订单类型",
+    "orderId": "订单号",
+    "copyOrderIdAria": "复制订单号",
+    "copySuccess": "订单号已复制",
+    "copyFailed": "复制失败，请长按订单号手动复制"
+  },
+  "invoice": {
+    "title": "发票状态"
+  },
+  "invoiceNote": {
+    "issued": "发票已发送至开票邮箱，请注意查收。",
+    "onHold": "开票申请已保留，如需恢复开票请联系客服。",
+    "deliveryEstimate": "预计 {{days}} 个工作日内开出，并发送到开票邮箱，请注意查收。",
+    "deliveryEstimateShort": "预计 {{days}} 个工作日内开出，并发送至开票邮箱。"
+  },
+  "filters": {
+    "title": "筛选订单",
+    "queryLabel": "订单号或订单名称",
+    "startDate": "开始日期",
+    "endDate": "结束日期",
+    "allStatsTitle": "全部订单统计",
+    "paidTotal": "已记录实付合计 <strong>{{amount}}</strong>"
+  },
+  "mobile": {
+    "refreshAria": "刷新订单",
+    "filter": "筛选",
+    "filtered": "已筛选",
+    "statusFilterAria": "订单状态筛选",
+    "loading": "正在加载订单…",
+    "filterResults": "筛选结果",
+    "recentOrders": "最近订单",
+    "loadMore": "加载更多",
+    "clearFilters": "清除筛选"
+  },
+  "usage": {
+    "title": "使用额度",
+    "resetQuota": "{{price}} 重置配额",
+    "empty": "当前套餐暂无额度限制信息"
+  },
+  "quota": {
+    "today": "今天",
+    "status": {
+      "unsupported": "当前套餐不支持",
+      "empty": "本轮额度已用完",
+      "low": "即将用完",
+      "sufficient": "额度充足",
+      "normal": "可正常使用"
+    },
+    "name": {
+      "allModels": "各模型使用情况",
+      "otherModels": "其他模型"
+    },
+    "unit": {
+      "point_one": "点",
+      "point_other": "点",
+      "use_one": "次",
+      "use_other": "次"
+    },
+    "rule": {
+      "sliding": "最近 {{window}} 最多 {{limit}} {{unit}}",
+      "fixed": "每 {{window}} 共 {{limit}} {{unit}}"
+    },
+    "remaining": {
+      "low": "仅剩<strong>{{remaining}}</strong>{{unit}}",
+      "normal": "剩余<strong>{{remaining}}</strong>{{unit}}"
+    },
+    "used": "已用 {{used}} / {{limit}} {{unit}}",
+    "remainingAria": "{{name}}剩余额度",
+    "remainingValueText": "剩余 {{remaining}} {{unit}}",
+    "refresh": "刷新额度",
+    "activeNotice": "套餐仍有效，无需续费，等待恢复即可。",
+    "models": {
+      "shared_one": "查看共用额度的 {{count}} 个模型",
+      "shared_other": "查看共用额度的 {{count}} 个模型",
+      "info": "查看模型说明"
+    },
+    "model": {
+      "cost": "每次消耗 {{cost}} {{unit}}",
+      "insufficient": "额度不足",
+      "maxRuns_one": "最多 {{count}} 次",
+      "maxRuns_other": "最多 {{count}} 次"
+    },
+    "recovery": {
+      "expectedSliding": "预计{{when}} 开始逐步恢复",
+      "expectedRestore": "预计{{when}} 恢复至 {{limit}} {{unit}}",
+      "unavailable": "恢复时间暂不可用",
+      "afterUse": "使用后按时间逐步恢复",
+      "firstUse": "首次使用后开始计时",
+      "updating": "正在更新额度…",
+      "startsIn": "{{time}}后开始恢复",
+      "autoRestoresIn": "{{time}}后自动恢复",
+      "expectedSlidingDetail": "预计{{when}} 起按使用时间逐步恢复。",
+      "expectedRestoreDetail": "预计{{when}} 恢复至 {{limit}} {{unit}}。"
+    },
+    "plan": {
+      "promptBoth": "不想等待？续费或升级套餐可立即恢复额度。",
+      "promptRenew": "续费当前套餐可立即恢复额度。",
+      "promptUpgrade": "升级套餐可立即恢复额度。",
+      "upgradeMore": "如需更多次数，可升级到更高等级的套餐。",
+      "renew": "续费套餐",
+      "upgrade": "升级套餐"
+    }
+  }
+}

@@ -1,0 +1,287 @@
+{
+  "status": {
+    "active": "Active",
+    "inactive": "Inactive",
+    "normal": "Active",
+    "bound": "Bound",
+    "unbound": "Unbound",
+    "unset": "Not Set"
+  },
+  "account": {
+    "deleted": "Account deleted"
+  },
+  "actions": {
+    "retry": "Retry",
+    "close": "Close",
+    "cancel": "Cancel",
+    "save": "Save Changes",
+    "gotIt": "Got It",
+    "sendCode": "Send Code"
+  },
+  "countdown": "{{seconds}}s",
+  "errors": {
+    "fetchInfoFailed": "Failed to fetch user information",
+    "network": "Network error",
+    "loadFailed": "Failed to Load"
+  },
+  "loading": {
+    "loading": "Loading...",
+    "siteMode": "Checking site mode...",
+    "account": "Loading account information..."
+  },
+  "header": {
+    "title": "Profile",
+    "subtitle": "View your personal information and account status"
+  },
+  "rows": {
+    "username": "Username",
+    "email": "Login Email",
+    "password": "Login Password",
+    "passwordStatus": "Change or reset via email",
+    "wechat": "WeChat",
+    "bindWechat": "Link",
+    "payment": "Payment Info",
+    "paymentMethod": "Payment Method",
+    "paymentStatusSet": "Configured · {{value}}",
+    "billing": "Billing Info",
+    "billingEntity": "Billing Entity",
+    "billingStatusSet": "Configured · {{value}}",
+    "deleteIrreversible": "Irreversible"
+  },
+  "manage": {
+    "title": "Account Management",
+    "subtitle": "Security settings, payment methods, billing entity, and account deletion",
+    "collapse": "Collapse",
+    "expand": "Expand"
+  },
+  "payment": {
+    "detail": "Alipay payments: {{name}} · {{account}}, used for invite rebates and other payments. Changes take effect immediately.",
+    "empty": "No payment account set yet. Please set one before rebates arrive.",
+    "edit": "Edit Payment Method",
+    "setup": "Set Payment Method"
+  },
+  "billing": {
+    "warning": "Invoices can only be requested at checkout and cannot be added later. Please select it when purchasing.",
+    "detail": "Title: {{title}}; Tax number: {{taxNumber}}. Historical orders retain the details submitted at the time; changes only affect future orders.",
+    "empty": "Once set, you can request an invoice directly at checkout. Historical orders are not affected by later changes.",
+    "edit": "Edit Billing Entity",
+    "setup": "Set Billing Entity"
+  },
+  "delete": {
+    "title": "Delete Account",
+    "warning": "Once deleted, the account cannot be recovered, and purchased benefits become invalid without refund. This email will be blocked by the platform and can never be registered again; to keep using the platform, you must use a different email.",
+    "loadFailed": "Failed to load deletion conditions",
+    "sendCodeFailed": "Failed to send verification code",
+    "fetchQrFailed": "Failed to get WeChat QR code",
+    "wechatInvalid": "WeChat verification expired, please get a new QR code",
+    "wechatFailed": "WeChat verification failed, please get a new QR code",
+    "submitFailed": "Failed to delete account, please check and try again",
+    "loading": "Loading deletion conditions...",
+    "irreversibleTitle": "This Action Cannot Be Undone",
+    "irreversibleDesc": "The account cannot be recovered, and purchased benefits become invalid without refund. After deletion, this email will be blocked by the platform and can never be registered again; to keep using the platform, you must register with a different email.",
+    "impactTitle": "Deletion Will Affect",
+    "impactPackages": "Packages: {{value}}",
+    "impactTeamMemberships": "Team Memberships: {{value}}",
+    "impactOwnedTeams": "Owned Teams: {{value}}",
+    "impactPendingOrders": "Pending Orders: {{value}}",
+    "impactCashback": "Available Cashback: {{value}}",
+    "blockedTitle": "Unable to Delete Account",
+    "verifyTitle": "Verification",
+    "methodPassword": "Current Password",
+    "methodEmail": "Email Verification Code",
+    "methodEmailWith": "Email Verification Code ({{email}})",
+    "methodWechat": "WeChat QR Verification",
+    "currentPassword": "Current Password",
+    "emailCode": "Email Verification Code",
+    "wechatScanHint": "Scan with the currently bound WeChat to confirm.",
+    "wechatQrAlt": "WeChat deletion verification QR code",
+    "wechatVerified": "WeChat Verified",
+    "riskCheckbox": "I understand that the account cannot be recovered after deletion and accept all the effects above",
+    "confirmLabel": "Type \"永久注销\" to confirm",
+    "submit": "Delete Account Permanently"
+  },
+  "profile": {
+    "emailUnbound": "Email Not Bound",
+    "bindNow": "Bind Now",
+    "registeredAt": "Registered: {{date}}",
+    "inviter": "Inviter: {{inviter}}",
+    "wechatLabel": "WeChat: ",
+    "wechatBound": "WeChat Bound"
+  },
+  "compensation": {
+    "title": "Compensation Benefits",
+    "prefix": "Compensation",
+    "levelMember": "{{level}} Membership",
+    "followLevel": "(Follows your highest active level)",
+    "claimNow": "Claim Now",
+    "unavailable": "Unavailable",
+    "claimFailed": "Claim failed",
+    "claimFailedRetry": "Claim failed, please try again later"
+  },
+  "package": {
+    "activeAria": "Active Package",
+    "current": "Current Package",
+    "viewFrozen": "View Frozen Packages",
+    "frozenRemaining": "Frozen Remaining: {{value}}",
+    "expiry": "Expires: {{value}}",
+    "quotaRule": "Quota Rule: {{rule}}",
+    "free": "Free",
+    "freeDesc": "You are currently a free user. Upgrade to enjoy more features",
+    "upgrade": "Upgrade Package",
+    "freeLevel": "Free"
+  },
+  "stats": {
+    "level": "Membership Level",
+    "accountStatus": "Account Status",
+    "registeredDays": "Days Registered"
+  },
+  "frozen": {
+    "title": "Frozen Packages",
+    "whatTitle": "What Are Frozen Packages?",
+    "what1": "1. Frozen packages do not expire or disappear. They are automatically unfrozen after higher-level or other same-level packages are used up, with higher-level packages used first;",
+    "what2": "2. If you purchase a higher-level package while using a lower-level package, the remaining lower-level package will be frozen;",
+    "what3": "3. In some cases, rewarded quota also resides in frozen packages.",
+    "remaining": "Remaining Duration: ",
+    "frozenAt": "Frozen At: ",
+    "empty": "No frozen packages"
+  },
+  "claimSuccess": {
+    "title": "Claim Successful",
+    "message": "\"{{title}}\" has added <days>{{days}}</days> of membership",
+    "messageWithLevel": "\"{{title}}\" has added <days>{{days}}</days> of \"{{level}}\" membership",
+    "hint": "The compensation duration has been added to your package. Check the updated expiry in \"Current Package\"."
+  },
+  "edit": {
+    "titles": {
+      "username": "Change Username",
+      "email": "Login Email",
+      "password": "Change Password",
+      "payment_info": "Edit Payment Method",
+      "billing_profile": "Edit Billing Entity",
+      "bindEmail": "Bind Email"
+    },
+    "username": {
+      "current": "Current Username",
+      "new": "New Username",
+      "placeholder": "Enter new username"
+    },
+    "email": {
+      "current": "Current Email",
+      "notEditable": "Email cannot be changed",
+      "new": "New Email Address",
+      "placeholder": "Enter new email address",
+      "codeSent": "Verification code sent to your email, please check",
+      "cannotEditTitle": "Login Email Cannot Be Changed",
+      "cannotEditDesc": "To protect account security, your bound email is view-only.",
+      "codeLabel": "Email Verification Code",
+      "optionalPassword": "Set Login Password (Optional, at least 8 characters)",
+      "passwordPlaceholder": "Enter new password",
+      "passwordHint": "We recommend setting a password for email + password login"
+    },
+    "codePlaceholder": "Enter numeric verification code",
+    "password": {
+      "emailModeHint": "Reset your password by verifying your bound email.",
+      "currentModeHint": "Enter your current password to change your login password.",
+      "useCurrent": "Use Current Password",
+      "useEmail": "No current password or forgot it? Verify by email",
+      "current": "Current Password",
+      "bindRealTitle": "Bind a Real Email First",
+      "bindRealDesc": "Please bind a real email from the \"Bind Email\" entry in Account & Security before using email verification.",
+      "codeSent": "Verification code sent to your bound email",
+      "new": "New Password",
+      "placeholder": "At least 8 characters",
+      "confirm": "Confirm New Password"
+    },
+    "payment": {
+      "infoTitle": "Alipay Payment Information",
+      "infoDesc": "Used for invite rebates and other payments",
+      "currentSet": "✓ Payment method currently set",
+      "realNameLine": "Real Name: {{name}}",
+      "accountLine": "Payment Account: {{account}}",
+      "realName": "Real Name",
+      "realNamePlaceholder": "Enter your real name on Alipay",
+      "realNameHint": "Enter the real name registered on your Alipay account",
+      "account": "Payment Account",
+      "accountPlaceholder": "Enter your Alipay phone number or email",
+      "accountHint": "Only 11-digit phone numbers or email addresses are supported",
+      "warning": "⚠️ Please make sure the information is accurate to avoid affecting payments. Alipay must have phone or email payments enabled. Please confirm, otherwise payment cannot be received"
+    },
+    "billing": {
+      "warnTitle": "Invoices Can Only Be Requested at Checkout and Cannot Be Added Later!",
+      "warnDesc": "To request an invoice, be sure to check \"Request Invoice\" and confirm your billing details when purchasing a package. Entering billing information after purchase will not allow an invoice to be issued.",
+      "editTitle": "You Are Editing a Saved Billing Entity",
+      "editDesc": "New details apply only to invoices created afterward. Historical orders retain the title and tax number submitted at the time. Please verify again before saving.",
+      "setupTitle": "Set Billing Entity",
+      "setupDesc": "A snapshot of the current details is saved when an order is submitted. Later changes do not affect historical orders.",
+      "titleLabel": "Invoice Title",
+      "titlePlaceholder": "Enter the full company or organization name",
+      "taxLabel": "Tax Number",
+      "taxPlaceholder": "Unified Social Credit Code or Legacy Tax Number",
+      "confirmCheckbox": "I have verified and confirmed that the entity name and tax number are correct"
+    },
+    "specialTax": {
+      "title": "Confirm Tax Number",
+      "message": "Your tax number is not in the standard format. Please carefully verify it before saving!",
+      "back": "Back to Edit",
+      "confirm": "Confirm and Save"
+    }
+  },
+  "validation": {
+    "emailRequired": "Enter a new email address",
+    "emailInvalid": "Invalid email format. Please check and re-enter",
+    "sendCodeFailedRetry": "Failed to send verification code, please try again later",
+    "sendCodeFailedNetwork": "Failed to send verification code, please check your network and try again",
+    "bindEmailBeforeReset": "Bind a non-default email before resetting your password",
+    "sendCodeFailed": "Failed to send verification code",
+    "usernameRequired": "Username cannot be empty",
+    "changeUsernameFailed": "Failed to change username",
+    "emailNotDefault": "Current email does not end with @default.com and cannot be changed",
+    "emailCodeRequired": "Enter the email verification code",
+    "codeNumeric": "Verification code must contain digits only, please re-enter",
+    "passwordMin8": "Password must be at least 8 characters",
+    "changeEmailFailed": "Failed to change email, please try again",
+    "newPasswordMin8": "New password must be at least 8 characters",
+    "passwordMismatch": "The passwords entered do not match, please re-enter",
+    "bindRealEmailForReset": "Bind a real email before resetting your password via email verification",
+    "numericEmailCode": "Enter the numeric email verification code",
+    "currentPasswordRequired": "Enter your current password",
+    "changePasswordFailed": "Failed to change password",
+    "realNameRequired": "Enter your real name",
+    "accountRequired": "Enter a payment account",
+    "accountInvalid": "Invalid payment account format. Enter a valid phone number or email",
+    "changePaymentFailed": "Failed to change payment method",
+    "billingTitleRequired": "Enter the complete invoice title",
+    "taxNumberRequired": "Enter the tax number",
+    "billingConfirmRequired": "Please confirm that the entity information is correct",
+    "saveBillingFailed": "Failed to save billing entity",
+    "operationFailed": "Operation failed"
+  },
+  "wechat": {
+    "title": "Bind WeChat",
+    "userInfoFailed": "Failed to get user information",
+    "bindFailed": "Failed to bind WeChat",
+    "alreadyRegisteredCannotBind": "This WeChat is already registered and cannot be bound",
+    "fetchQrFailed": "Failed to get WeChat QR code, please try again",
+    "scanHint": "Scan the QR code below with WeChat to complete binding",
+    "generating": "Generating QR code...",
+    "qrAlt": "WeChat binding QR code",
+    "binding": "Binding...",
+    "scanned": "Scanned",
+    "waitingConfirm": "Waiting for confirmation...",
+    "bindingProgress": "Binding...",
+    "registeredTitle": "This WeChat Is Registered",
+    "registeredDesc": "This WeChat account is already bound to another account and cannot be bound again",
+    "refetchQr": "Get New QR Code",
+    "expired": "QR code expired",
+    "refreshQr": "Refresh QR Code",
+    "footerHint": "Scan the QR code with mobile WeChat",
+    "warning": "Note: If the WeChat account being bound has previously registered on this platform, the account previously registered with WeChat will no longer be able to log in after binding!",
+    "confirmTitle": "Confirm Binding a Registered WeChat",
+    "confirmDesc1": "This WeChat account is detected as already registered on this platform and bound to another account.",
+    "confirmDesc2": "After continuing to bind:",
+    "confirmLi1": "This WeChat will be bound to the currently logged-in email account.",
+    "confirmLi2": "The account previously bound to this WeChat will no longer be able to log in with WeChat.",
+    "confirmDesc3": "Please confirm whether to continue.",
+    "continueBind": "Continue Binding"
+  }
+}

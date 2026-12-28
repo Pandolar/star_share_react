@@ -1,0 +1,388 @@
+{
+  "seats": {
+    "count_one": "{{count}} seat",
+    "count_other": "{{count}} seats"
+  },
+  "teamTab": {
+    "status": {
+      "active": "Active",
+      "pending": "Awaiting Payment",
+      "expired": "Expired",
+      "cancelled": "Closed",
+      "unknown": "Unknown"
+    },
+    "memberStatus": {
+      "active": "Active",
+      "suspended": "Suspended"
+    },
+    "userFallback": "User #{{id}}",
+    "planFallback": "Plan #{{id}}",
+    "loading": "Loading team...",
+    "loadFailedTitle": "Failed to Load Team",
+    "reload": "Reload",
+    "heading": "Teams",
+    "refresh": "Refresh team information",
+    "paymentsClosedTitle": "Online Payment Unavailable",
+    "paymentsClosedDesc": "You can still view and manage teams, members, and invitations, but you cannot create, adjust, or renew a team subscription.",
+    "defaultTeamName": "{{email}}'s Team 1",
+    "ownerBadge": "Owner",
+    "invite": {
+      "defaultTeamName": "Team Invitation",
+      "invited": "Invited {{name}}",
+      "from": "Invited by {{name}}",
+      "expires": "Expires {{date}}",
+      "revoke": "Revoke Invite",
+      "reject": "Decline",
+      "accept": "Accept",
+      "title": "Invite Members",
+      "desc": "Enter their registered email. The invitation reserves a seat and must be accepted in \"Teams\" within 7 days.",
+      "emailLabel": "Member Email",
+      "emailPlaceholder": "name@example.com",
+      "send": "Send Invite",
+      "pendingSeatNote": "A change to {{seats}} takes effect next cycle; all available seats are currently occupied or reserved.",
+      "noSeats": "No seats are available. Add seats before inviting."
+    },
+    "errors": {
+      "loadTeam": "Failed to load team information",
+      "expansionQuote": "Unable to get the seat expansion quote right now",
+      "cancelTeam": "Failed to cancel team",
+      "createOrder": "Failed to create payment order",
+      "createInvoiceOrder": "Failed to create invoice order",
+      "inviteFailed": "Invite failed",
+      "actionFailed": "Operation failed"
+    },
+    "toast": {
+      "pendingMissingActionPay": "This pending order is missing an action type. Regenerate the order before paying",
+      "pendingMissingAction": "This pending order is missing an action type. Please regenerate the order",
+      "cancelSuccess": "Team creation cancelled. You can choose a plan again",
+      "paymentsUnavailable": "Online payment is currently unavailable",
+      "selectPlan": "Please select a team plan",
+      "enterTeamName": "Please enter a team name",
+      "noChange": "The plan and seats have not changed. To extend the validity period, choose Renew Team",
+      "waitExpansionQuote": "Please wait for a valid seat expansion quote before creating an order",
+      "agreementRequired": "Please agree to the User Agreement first",
+      "orderRecovered": "Order created. Payment page restored",
+      "orderPending": "The order is still being confirmed. Refresh and continue payment later",
+      "invoiceMissingAction": "The order is missing an action type and cannot safely create an invoice order",
+      "inviteSent": "Team invitation sent",
+      "acceptSuccess": "Joined team",
+      "rejectSuccess": "Invitation declined",
+      "revokeSuccess": "Invitation revoked",
+      "memberUpdated": "Member status updated",
+      "disbanded": "Team disbanded",
+      "left": "Left team"
+    },
+    "pendingInvites": {
+      "title": "Pending Invitations",
+      "incomingNote": "After accepting, you use your own account and quota without paying. You can join only one team at a time, and other invitations will expire once you accept.",
+      "outgoingNote": "Each invitation reserves one seat, which is released automatically if revoked or expired."
+    },
+    "intro": {
+      "title": "What Is a Team Plan?",
+      "desc": "One person purchases and renews; others simply accept an invitation to use it without paying.",
+      "accountsTitle": "Separate Accounts",
+      "accountsDesc": "Everyone logs in separately; passwords are never shared",
+      "quotaTitle": "Separate Quotas",
+      "quotaDesc": "Usage is counted per person and never shared",
+      "chatTitle": "Private Chats",
+      "chatDesc": "Chat content is not visible on the team page",
+      "replaceTitle": "Flexible Members",
+      "replaceDesc": "Remove a member and invite someone new",
+      "example": "For example, a plan for {{seats}} people includes you and lets you invite {{invitees}} more. Everyone's plan expires on the same day.",
+      "personalPlanNote": "Have a personal plan? Use up its remaining time before creating or joining a team.",
+      "chooseSeats": "Choose Seats & View Pricing",
+      "createClosed": "Creating new teams is currently unavailable"
+    },
+    "pending": {
+      "title": "Team Not Active Yet",
+      "recoverableDesc": "The first team order is awaiting payment. Once paid, team benefits and member management will be enabled automatically.",
+      "missingDesc": "The first payment order does not exist or has expired. Please regenerate the payment order."
+    },
+    "pendingCheckout": {
+      "title": "You have a pending {{action}} order",
+      "action": {
+        "expand": "seat expansion",
+        "change": "plan or seat change",
+        "renewal": "renewal",
+        "initial": "team creation"
+      },
+      "desc": "{{package}} · {{seats}} · {{amount}}",
+      "seatBreakdown": "{{old}} + {{added}} = {{seats}}"
+    },
+    "expired": {
+      "title": "Team Subscription Expired",
+      "ownerDesc": "Team benefits have stopped. Renewing restores service immediately; if you no longer need it, you can disband the team and release all seats.",
+      "memberDesc": "Team benefits have stopped. After leaving, you can buy a personal plan or accept another team invitation."
+    },
+    "actions": {
+      "cancel": "Cancel",
+      "cancelCreate": "Cancel Creation",
+      "replaceOrder": "Replace Order",
+      "continuePay": "Continue Payment",
+      "regenerate": "Regenerate",
+      "disband": "Disband Team",
+      "leave": "Leave Team",
+      "expand": "Add Seats",
+      "change": "Change Plan or Reduce Seats",
+      "renew": "Renew Team",
+      "enterService": "Open Service",
+      "enterChat": "Open Chat",
+      "viewQuota": "View My Quota"
+    },
+    "teamInfo": {
+      "inviteSummary_one": "{{count}} invite left · {{pending}} awaiting response",
+      "inviteSummary_other": "{{count}} invites left · {{pending}} awaiting response",
+      "suspended": "Your team access has been suspended. Contact the creator to restore it.",
+      "member": "You have joined the team. Usage is counted on your own account. The creator handles renewal; you do not pay separately."
+    },
+    "facts": {
+      "currentPlan": "Current Team Plan",
+      "usedSeats": "Used & Reserved Seats",
+      "members": "Team Members",
+      "seatUsage": "{{used}} / {{total}} seats",
+      "expiresAt": "Valid Until"
+    },
+    "pendingChange": {
+      "title": "Scheduled Change for Next Cycle",
+      "desc": "{{package}} · {{seats}}, effective {{date}}"
+    },
+    "members": {
+      "title": "Team Members",
+      "count_one": "{{count}} member",
+      "count_other": "{{count}} members",
+      "ownerHint": " · Suspending keeps the seat; removing frees it",
+      "memberHint": " · Only the creator can invite new members",
+      "seatsLeft_one": "{{count}} seat left",
+      "seatsLeft_other": "{{count}} seats left",
+      "joinedAt": "Joined {{date}}",
+      "resume": "Resume",
+      "pause": "Suspend",
+      "remove": "Remove"
+    },
+    "cancelModal": {
+      "title": "Cancel Team Creation",
+      "desc": "Once cancelled, the current payment QR code expires immediately and the team will not activate. You can create it again later and choose different plans or seats.",
+      "back": "Back",
+      "confirm": "Confirm Cancellation"
+    },
+    "exitModal": {
+      "disbandDesc": "After disbanding, \"{{team}}\" will close immediately. All members' seats (including yours) will be released and cannot be restored. Members can then buy a personal plan or join another team. Are you sure?",
+      "leaveDesc": "After leaving, you will lose your team benefits for \"{{team}}\". You can then buy a personal plan or accept another team invitation. Are you sure?",
+      "confirmDisband": "Confirm Disband",
+      "confirmLeave": "Confirm Leave"
+    }
+  },
+  "orders": {
+    "regenerateOrder": "Regenerate Payment Order",
+    "createTeam": "Create Team",
+    "teamNameLabel": "Team Name",
+    "teamNameDesc": "This name identifies the team in your team overview",
+    "planLabel": "Team Plan",
+    "planValue": "{{name}} · {{duration}}",
+    "planMeta": "{{duration}} · {{min}}–{{max}} people",
+    "perPerson": "{{price}}/person",
+    "addSeatsLabel": "Seats to Add",
+    "addSeatsDesc": "Enter the number of seats to add, not the total team seats. For example, if you already have 3 seats, entering 2 gives 5 seats total.",
+    "seatsLabel": "Number of People",
+    "seatsInitialDesc_one": "Includes you; you can invite {{count}} more member",
+    "seatsInitialDesc_other": "Includes you; you can invite {{count}} more members",
+    "seatsChangeDesc": "Includes the creator; at least {{count}} occupied and reserved seats must be kept.",
+    "expand": {
+      "currentSeats": "Current Seats",
+      "added": "Added This Time",
+      "addedValue": "+{{seats}}",
+      "total": "Total After Change",
+      "cycleValidity": "Cycle Validity",
+      "validUntil": "Valid until {{date}}",
+      "proratedLabel": "Prorated for the Remaining Cycle",
+      "loadingQuote": "Getting quote..."
+    },
+    "quote": {
+      "perPerson": "About {{price}} per person / {{duration}}",
+      "teamDiscount": "Team {{discount}}",
+      "saved_one": "Saves {{amount}} compared with buying separately for {{count}} person",
+      "saved_other": "Saves {{amount}} compared with buying separately for {{count}} people",
+      "total_one": "{{count}} person total",
+      "total_other": "{{count}} people total"
+    },
+    "expansionErrorTitle": "Unable to Get Seat Expansion Quote",
+    "renewal": {
+      "expiredTitle": "Renew After Expiry",
+      "title": "Renewal Validity",
+      "expiredDesc": "Service is restored immediately after payment, and a new plan cycle starts from the payment time.",
+      "desc": "Beijing Time {{from}} → {{to}} (estimated); renewal does not change the current seats."
+    },
+    "changeNote": "Reducing seats or downgrading takes effect next cycle; other plan changes take effect immediately after payment, and validity is recalculated from the payment time.",
+    "noop": {
+      "title": "No Changes",
+      "desc": "Reduce seats or change the plan; to extend validity only, use \"Renew Team\".",
+      "switchToRenew": "Switch to Renewal"
+    },
+    "submit": {
+      "expand": "Confirm Seats & Place Order",
+      "renew": "Confirm Renewal & Place Order",
+      "initial": "Create Team & Pay",
+      "default": "Create Payment Order"
+    }
+  },
+  "payment": {
+    "action": {
+      "initial": "Create Team",
+      "change": "Change Plan or Reduce Seats",
+      "renewal": "Renew Team",
+      "expand": "Add Seats",
+      "default": "Team Subscription Order"
+    },
+    "invoiceReason": {
+      "invoiceDisabled": "Invoicing is currently unavailable",
+      "belowThreshold": "The current team order amount has not reached the invoicing threshold",
+      "emailUnbound": "Please bind an email before requesting an invoice",
+      "emailNotAllowed": "This email is not eligible for invoicing. Contact support",
+      "billingProfileMissing": "Please complete your invoice entity information first",
+      "nonSelfSite": "Invoicing is only available on the official site",
+      "default": "This order cannot be invoiced"
+    },
+    "errors": {
+      "switchMethod": "Failed to switch payment method",
+      "checkStatus": "Failed to check payment status"
+    },
+    "header": {
+      "title": "Team Subscription Payment",
+      "invoiceBadge": "Invoice Order"
+    },
+    "seatBreakdown": "{{old}} + {{added}} = {{seats}}",
+    "success": {
+      "title": "Payment Successful",
+      "desc": "Team subscription status updated",
+      "backToChat": "Back to Chat"
+    },
+    "review": {
+      "title": "Payment Under Review",
+      "desc": "Payment received and under review. Please do not pay again.",
+      "orderId": "Order ID: {{id}}"
+    },
+    "expired": {
+      "title": "Payment Timed Out",
+      "desc": "Close this window to generate a new 10-minute payment order. Do not pay the old QR code"
+    },
+    "methodClosed": "This payment method is closed. Please choose another available method.",
+    "switchingMethod": "Switching payment method...",
+    "summary": {
+      "plan": "Team Plan",
+      "seatChange": "Seat Change",
+      "seatCount": "Seats",
+      "invoicePrice": "Invoice price (+{{points}} points)",
+      "payable": "Amount Due",
+      "expandProrated": "Prorated for the remaining time on the added seats",
+      "expandExpiry": "Expiry unchanged: {{date}} (Beijing Time)",
+      "renewalValidity": "Renewal Validity",
+      "renewalNote": "If not expired, extension starts from the current expiry date; if expired, it starts from the payment time"
+    },
+    "invoice": {
+      "title": "Invoice Details",
+      "baseAmount": "Discounted team amount: {{amount}}",
+      "expandSurcharge": "Prorated seat expansion amount: {{amount}}",
+      "invoiceSurcharge": "Invoice surcharge: {{amount}}",
+      "titleLabel": "Invoice Title: {{title}}",
+      "taxNumber": "Tax ID: {{tax}}",
+      "emailLine_one": "Receiving email: {{email}} · Expected to send within {{count}} business day after payment",
+      "emailLine_other": "Receiving email: {{email}} · Expected to send within {{count}} business days after payment",
+      "checking": "Checking invoice entity information...",
+      "confirmed_one": "Invoice entity confirmed: {{title}}, Tax ID: {{tax}}, sent within {{count}} business day after payment.",
+      "confirmed_other": "Invoice entity confirmed: {{title}}, Tax ID: {{tax}}, sent within {{count}} business days after payment.",
+      "bindEmail": "Bind Email",
+      "completeBilling": "Complete Invoice Info",
+      "createFailed": "Failed to create the invoice order. Please close and try again.",
+      "eligibilityFailed": "Failed to check invoice eligibility. Please try again later.",
+      "tooltip": "Invoices cannot be requested after paying without selecting the invoice option",
+      "switch": "Request Invoice"
+    },
+    "qr": {
+      "alt": "{{method}} team subscription payment QR code",
+      "unavailable": "Payment link unavailable",
+      "regenerateHint": "Close and regenerate",
+      "countdown": "Please complete payment within {{time}}",
+      "checkFailed": "Check failed. You can retry",
+      "progressAria": "Remaining payment time"
+    },
+    "jump": {
+      "alipay": "Open Alipay Payment Page",
+      "wechat": "Open WeChat Pay Page"
+    },
+    "footer": {
+      "payLater": "Pay Later",
+      "done": "Done",
+      "completed": "I've Paid"
+    }
+  },
+  "faq": {
+    "beforeBuyingTitle": "Common Questions Before Buying",
+    "managingTitle": "Team Management Tips",
+    "more": "View More Questions",
+    "less": "Show Fewer Questions",
+    "beforeBuying": {
+      "diffPersonal": {
+        "q": "How is this different from buying a plan for myself?",
+        "a": "The creator handles payment and renewal, while others simply accept an invitation and use it without paying again. Choose a plan and team size to see the per-person and total cost."
+      },
+      "credentials": {
+        "q": "Do I need to give someone my account password?",
+        "a": "No. Everyone registers and logs in with their own email. The creator only needs each member's registered email."
+      },
+      "quotaExhausted": {
+        "q": "If someone uses up their quota, can I still use mine?",
+        "a": "Yes. Usage is counted per account. For example, if a plan gives each person 30 uses over 3 hours, everyone gets their own 30 uses rather than sharing 30 across the team."
+      },
+      "chatPrivacy": {
+        "q": "Can the creator see my chat history?",
+        "a": "The team management page only shows members and plan details. It does not provide access to other members' chats."
+      },
+      "ownerCounts": {
+        "q": "Does the creator count as a member?",
+        "a": "Yes. The total number of people includes the creator. You do not have to invite everyone at once; members who join later still expire on the team's shared expiry date."
+      },
+      "invite": {
+        "q": "How do I invite someone?",
+        "a": "After paying, enter their registered email under \"Invite Members\". They can accept the invitation in \"Teams\". Each account can belong to only one team at a time."
+      },
+      "replaceMember": {
+        "q": "Someone no longer needs it. Can I replace them?",
+        "a": "Yes. After the creator removes the original member, the freed seat can be used to invite someone new without buying again."
+      },
+      "addMidTerm": {
+        "q": "If I want to add someone mid-term, do I have to buy a full cycle?",
+        "a": "No. When the plan allows it, click \"Add Seats\" and pay only for the added seats for the remaining time in the current cycle. The expiry date stays the same."
+      },
+      "personalActive": {
+        "q": "Can I join while my personal plan is still active?",
+        "a": "Not for now. Finish your personal plan first, including any time spent queued for activation, before creating or joining a team. While in a team, you cannot buy or redeem a personal plan."
+      },
+      "afterExpiry": {
+        "q": "What happens after the team expires or I leave?",
+        "a": "After expiry, the creator renews for the whole team. Regular members can leave at any time, and the creator can disband the team after expiry. After leaving, you can buy a personal plan or join another team."
+      }
+    },
+    "managing": {
+      "inviteReplace": {
+        "q": "How do I invite or replace members?",
+        "a": "Enter the member's registered email to send an invitation. To replace someone, remove the original member first and then invite someone new. New members use the team until the end of the current cycle."
+      },
+      "suspendVsRemove": {
+        "q": "What is the difference between suspending and removing?",
+        "a": "Suspending keeps the seat, and the member can use it again once restored. Removing frees the seat, and the member must accept a new invitation to return."
+      },
+      "seatsUnavailable": {
+        "q": "Why can't I invite someone even though there are open seats?",
+        "a": "Pending invitations reserve seats, and suspended members also occupy seats. If the next cycle has a reduced seat count, invitations are calculated based on the smaller number. You can revoke invitations you no longer need."
+      },
+      "changeSeats": {
+        "q": "How do I add or reduce the number of seats?",
+        "a": "\"Add Seats\" only charges for the remaining time in the current cycle. To reduce seats, choose \"Change Plan or Reduce Seats\", which takes effect next cycle; the seat count cannot be less than the sum of current members and reserved seats."
+      },
+      "renew": {
+        "q": "How do I keep using the team after expiry?",
+        "a": "Click \"Renew Team\" to pay once for everyone; members do not need to buy separately. Early renewal extends from the current expiry date, while renewal after expiry starts from the payment time."
+      }
+    }
+  }
+}

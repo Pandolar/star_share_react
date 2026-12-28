@@ -1,15 +1,17 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { useTranslation, Trans } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Button, Chip, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Spinner } from '@heroui/react';
 import { ArrowLeft, ChevronRight, FileText, Filter, RefreshCw } from 'lucide-react';
 import { getInvoiceStatusConfig, getOrderStatusConfig, matchesOrder, type OrderInfo, type OrderStatus, type OrderStatusConfig } from './orderHistory';
+import { formatMoney } from '../../../i18n/format';
 
 const PAGE_SIZE = 10;
 const STATUSES = [
-  { key: 'all', label: '全部' },
-  { key: 'pending', label: '待支付' },
-  { key: 'completed', label: '已完成' },
-  { key: 'failed', label: '已取消' },
+  { key: 'all', labelKey: 'status.all' },
+  { key: 'pending', labelKey: 'status.pending' },
+  { key: 'completed', labelKey: 'status.completed' },
+  { key: 'failed', labelKey: 'status.cancelled' },
 ] as const;
 const PAYMENT_PRIORITY: Record<OrderStatus, number> = { all: 0, failed: 1, pending: 2, completed: 3 };
 const STATUS_COLORS: Record<OrderStatusConfig['color'], string> = {
@@ -69,28 +71,31 @@ function getRecentOrders(orders: OrderInfo[]) {
 
 function getAmount({ order, status }: OrderRow) {
   if (order.is_cdk) return null;
-  if (order.paid_amount != null) return { label: '实付', value: order.paid_amount };
-  if (status.filterValue === 'pending' && order.payable_amount != null) return { label: '应付', value: order.payable_amount };
+  if (order.paid_amount != null) return { labelKey: 'order.amountPaid', value: order.paid_amount } as const;
+  if (status.filterValue === 'pending' && order.payable_amount != null) return { labelKey: 'order.amountPayable', value: order.payable_amount } as const;
   return null;
 }
 
 function OrderStatusChip({ order, status }: OrderRow) {
-  const label = order.is_cdk && status.filterValue === 'completed' ? '已兑换' : status.text || '未知状态';
+  const { t } = useTranslation('user-orders');
+  const current = getOrderStatusConfig(order.status);
+  const label = order.is_cdk && status.filterValue === 'completed' ? t('status.redeemed') : current.text || t('status.unknown');
   return <span className={`inline-block rounded-full px-2 py-1 text-xs leading-4 ${STATUS_COLORS[status.color]}`}>{label}</span>;
 }
 
 function OrderDetail({ row, onClose }: { row: OrderRow; onClose: () => void }) {
+  const { t } = useTranslation('user-orders');
   const { order } = row;
   const amount = getAmount(row);
   const invoice = order.is_cdk ? null : getInvoiceStatusConfig(order);
-  const [copyMessage, setCopyMessage] = useState('');
+  const [copyMessage, setCopyMessage] = useState<'success' | 'failed' | null>(null);
 
   const copyOrderId = async () => {
     try {
       await navigator.clipboard.writeText(order.order_id);
-      setCopyMessage('订单号已复制');
+      setCopyMessage('success');
     } catch {
-      setCopyMessage('复制失败，请长按订单号手动复制');
+      setCopyMessage('failed');
     }
   };
 
@@ -109,10 +114,10 @@ function OrderDetail({ row, onClose }: { row: OrderRow; onClose: () => void }) {
     >
       <ModalContent>
         <ModalHeader className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-default-200">
-          <Button variant="light" isIconOnly aria-label="返回订单列表" className="h-11 w-11 min-w-11" onPress={onClose}>
+          <Button variant="light" isIconOnly aria-label={t('order.backToList')} className="h-11 w-11 min-w-11" onPress={onClose}>
             <ArrowLeft size={20} aria-hidden="true" />
           </Button>
-          <h2 className="text-lg font-semibold text-default-900">订单详情</h2>
+          <h2 className="text-lg font-semibold text-default-900">{t('order.detailTitle')}</h2>
         </ModalHeader>
         <ModalBody>
           <div className="mx-auto w-full max-w-lg space-y-3">
@@ -121,41 +126,41 @@ function OrderDetail({ row, onClose }: { row: OrderRow; onClose: () => void }) {
                 <h3 className="min-w-0 break-words text-lg font-semibold text-default-900">{order.package_name}</h3>
                 <OrderStatusChip {...row} />
               </div>
-              {amount && <p className="break-words text-2xl font-bold tabular-nums text-default-900"><span className="mr-2 text-sm font-normal text-default-600">{amount.label}</span>¥{amount.value.toFixed(2)}</p>}
+              {amount && <p className="break-words text-2xl font-bold tabular-nums text-default-900"><span className="mr-2 text-sm font-normal text-default-600">{t(amount.labelKey)}</span>{formatMoney(amount.value)}</p>}
               <dl className="space-y-3 border-t border-default-200 pt-3 text-sm">
                 <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-                  <dt className="text-default-600">{order.is_cdk ? '兑换时间' : '下单时间'}</dt>
-                  <dd className="min-w-0 break-words tabular-nums text-default-900">{order.created_at || '时间未知'}</dd>
+                  <dt className="text-default-600">{order.is_cdk ? t('order.redeemTime') : t('order.orderTime')}</dt>
+                  <dd className="min-w-0 break-words tabular-nums text-default-900">{order.created_at || t('order.unknownTime')}</dd>
                 </div>
                 {order.is_cdk ? (
                   <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-                    <dt className="text-default-600">订单类型</dt>
-                    <dd>激活码兑换</dd>
+                    <dt className="text-default-600">{t('order.type')}</dt>
+                    <dd>{t('order.cdkRedeem')}</dd>
                   </div>
                 ) : (
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 space-y-1">
-                      <dt className="text-default-600">订单号</dt>
+                      <dt className="text-default-600">{t('order.orderId')}</dt>
                       <dd className="select-text break-all tabular-nums text-default-900">{order.order_id}</dd>
                     </div>
-                    <Button size="sm" variant="light" color="primary" className="h-11 shrink-0" aria-label="复制订单号" onPress={copyOrderId}>复制</Button>
+                    <Button size="sm" variant="light" color="primary" className="h-11 shrink-0" aria-label={t('order.copyOrderIdAria')} onPress={copyOrderId}>{t('actions.copy')}</Button>
                   </div>
                 )}
               </dl>
-              {copyMessage && <p role="status" className="text-sm text-default-600">{copyMessage}</p>}
+              {copyMessage && <p role="status" className="text-sm text-default-600">{copyMessage === 'success' ? t('order.copySuccess') : t('order.copyFailed')}</p>}
             </section>
             {invoice && (
               <section className="space-y-2 rounded-2xl border border-default-200 bg-content1 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-base font-semibold text-default-900">发票状态</h3>
+                  <h3 className="text-base font-semibold text-default-900">{t('invoice.title')}</h3>
                   <Chip size="sm" color={invoice.color} variant="flat">{invoice.label}</Chip>
                 </div>
-                {order.invoice_requested && order.invoice_status === 'issued' && <p className="text-sm text-default-600">发票已发送至开票邮箱，请注意查收。</p>}
+                {order.invoice_requested && order.invoice_status === 'issued' && <p className="text-sm text-default-600">{t('invoiceNote.issued')}</p>}
                 {order.invoice_requested && order.invoice_status === 'on_hold' && (
-                  <p className="text-sm text-default-600">开票申请已保留，如需恢复开票请联系客服。</p>
+                  <p className="text-sm text-default-600">{t('invoiceNote.onHold')}</p>
                 )}
                 {order.invoice_requested && (order.invoice_status === 'pending_issue' || order.invoice_status === 'processing') && (
-                  <p className="text-sm text-default-600">预计 {order.invoice_delivery_workdays || 7} 个工作日内开出，并发送至开票邮箱。</p>
+                  <p className="text-sm text-default-600">{t('invoiceNote.deliveryEstimateShort', { days: order.invoice_delivery_workdays || 7 })}</p>
                 )}
               </section>
             )}
@@ -167,6 +172,7 @@ function OrderDetail({ row, onClose }: { row: OrderRow; onClose: () => void }) {
 }
 
 function OrderFilters({ filters, rows, onApply, onClose }: { filters: Filters; rows: OrderRow[]; onApply: (filters: Filters) => void; onClose: () => void }) {
+  const { t } = useTranslation('user-orders');
   const [draft, setDraft] = useState(filters);
   const stats = useMemo(() => {
     const counts = { pending: 0, completed: 0, failed: 0 };
@@ -199,40 +205,40 @@ function OrderFilters({ filters, rows, onApply, onClose }: { filters: Filters; r
       <ModalContent>
         <form onSubmit={applyFilters} className="flex min-h-0 flex-col">
           <ModalHeader className="items-center justify-between gap-2 px-4 py-2">
-            <h2 className="text-lg font-semibold">筛选订单</h2>
-            <Button type="button" variant="light" className="h-11" onPress={onClose}>关闭</Button>
+            <h2 className="text-lg font-semibold">{t('filters.title')}</h2>
+            <Button type="button" variant="light" className="h-11" onPress={onClose}>{t('actions.close')}</Button>
           </ModalHeader>
           <ModalBody className="space-y-2 px-4 pb-4">
             <label className="grid gap-1 text-sm font-medium">
-              订单号或订单名称
+              {t('filters.queryLabel')}
               <input type="search" value={draft.query} autoComplete="off" onChange={(event) => setDraft({ ...draft, query: event.target.value })} className={FIELD_CLASS} />
             </label>
             <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
               <label className="grid min-w-0 gap-1 text-sm font-medium">
-                开始日期
+                {t('filters.startDate')}
                 <input type="date" value={draft.startDate} max={draft.endDate || undefined} onChange={(event) => setDraft({ ...draft, startDate: event.target.value })} className={FIELD_CLASS} />
               </label>
               <label className="grid min-w-0 gap-1 text-sm font-medium">
-                结束日期
+                {t('filters.endDate')}
                 <input type="date" value={draft.endDate} min={draft.startDate || undefined} onChange={(event) => setDraft({ ...draft, endDate: event.target.value })} className={FIELD_CLASS} />
               </label>
             </div>
             <section className="space-y-2 rounded-xl bg-default-100 p-3">
-              <h3 className="text-sm font-semibold text-default-800">全部订单统计</h3>
+              <h3 className="text-sm font-semibold text-default-800">{t('filters.allStatsTitle')}</h3>
               <dl className="grid grid-cols-4 gap-x-1 text-center text-sm">
-                {STATUSES.map(({ key, label }) => (
+                {STATUSES.map(({ key, labelKey }) => (
                   <div key={key}>
-                    <dt className="text-default-600">{label}</dt>
+                    <dt className="text-default-600">{t(labelKey)}</dt>
                     <dd className="font-semibold tabular-nums text-default-900">{key === 'all' ? rows.length : stats.counts[key]}</dd>
                   </div>
                 ))}
               </dl>
-              {stats.hasPaidAmount && <p className="border-t border-default-200 pt-2 text-sm text-default-700">已记录实付合计 <strong>¥{(stats.paidCents / 100).toFixed(2)}</strong></p>}
+              {stats.hasPaidAmount && <p className="border-t border-default-200 pt-2 text-sm text-default-700"><Trans i18nKey="filters.paidTotal" ns="user-orders" values={{ amount: formatMoney(stats.paidCents / 100) }} components={{ strong: <strong /> }} /></p>}
             </section>
           </ModalBody>
           <ModalFooter className="border-t border-default-200 px-4 pt-3">
-            <Button type="button" variant="bordered" className="h-12" onPress={() => setDraft(EMPTY_FILTERS)}>重置</Button>
-            <Button type="submit" color="primary" className="h-12 flex-1">应用筛选</Button>
+            <Button type="button" variant="bordered" className="h-12" onPress={() => setDraft(EMPTY_FILTERS)}>{t('actions.reset')}</Button>
+            <Button type="submit" color="primary" className="h-12 flex-1">{t('actions.applyFilters')}</Button>
           </ModalFooter>
         </form>
       </ModalContent>
@@ -241,6 +247,7 @@ function OrderFilters({ filters, rows, onApply, onClose }: { filters: Filters; r
 }
 
 export function MobileOrderHistory({ orders, loading, error, onRefresh }: Props) {
+  const { t } = useTranslation('user-orders');
   const [status, setStatus] = useState<OrderStatus>('all');
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -274,16 +281,16 @@ export function MobileOrderHistory({ orders, loading, error, onRefresh }: Props)
     <div className="mx-auto w-full min-w-0 max-w-lg space-y-3">
       <header className="flex flex-wrap items-center justify-end gap-x-2">
         <div className="flex items-center">
-          <Button variant="light" isIconOnly aria-label="刷新订单" isLoading={loading} className="h-11 w-11 min-w-11" onPress={onRefresh}>
+          <Button variant="light" isIconOnly aria-label={t('mobile.refreshAria')} isLoading={loading} className="h-11 w-11 min-w-11" onPress={onRefresh}>
             <RefreshCw size={18} aria-hidden="true" />
           </Button>
           <Button variant="light" color="primary" className="h-11 gap-1 px-2" onPress={() => navigate(location.search, { state: { orderPanel: 'filters' } })} isDisabled={loading || Boolean(error)}>
-            <Filter size={16} aria-hidden="true" />{hasExtraFilters ? '已筛选' : '筛选'}
+            <Filter size={16} aria-hidden="true" />{hasExtraFilters ? t('mobile.filtered') : t('mobile.filter')}
           </Button>
         </div>
       </header>
-      <div role="group" aria-label="订单状态筛选" className="grid grid-cols-4 rounded-xl border border-default-200 bg-content1 p-1">
-        {STATUSES.map(({ key, label }) => (
+      <div role="group" aria-label={t('mobile.statusFilterAria')} className="grid grid-cols-4 rounded-xl border border-default-200 bg-content1 p-1">
+        {STATUSES.map(({ key, labelKey }) => (
           <button
             key={key}
             type="button"
@@ -295,22 +302,22 @@ export function MobileOrderHistory({ orders, loading, error, onRefresh }: Props)
               setVisibleCount(PAGE_SIZE);
             }}
           >
-            {label}
+            {t(labelKey)}
           </button>
         ))}
       </div>
       {loading ? (
         <div role="status" className="flex items-center justify-center gap-2 rounded-2xl bg-content1 p-6 text-sm text-default-600">
-          <Spinner size="sm" /> 正在加载订单…
+          <Spinner size="sm" /> {t('mobile.loading')}
         </div>
       ) : error ? (
         <div className="space-y-2 rounded-2xl border border-default-200 bg-content1 p-4 text-sm">
           <p role="alert" className="break-words text-danger">{error}</p>
-          <Button color="primary" variant="flat" className="h-11" onPress={onRefresh}>重试</Button>
+          <Button color="primary" variant="flat" className="h-11" onPress={onRefresh}>{t('actions.retry')}</Button>
         </div>
       ) : filtered.length ? (
         <>
-          <h2 className="text-sm font-semibold text-default-700">{hasFilters ? '筛选结果' : '最近订单'}</h2>
+          <h2 className="text-sm font-semibold text-default-700">{hasFilters ? t('mobile.filterResults') : t('mobile.recentOrders')}</h2>
           <ul className="space-y-2.5">
             {filtered.slice(0, visibleCount).map((row) => {
               const { order } = row;
@@ -323,13 +330,13 @@ export function MobileOrderHistory({ orders, loading, error, onRefresh }: Props)
                       <span className="shrink-0"><OrderStatusChip {...row} /></span>
                     </span>
                     <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                      <span className="text-sm tabular-nums text-default-600">{order.created_at || '时间未知'}</span>
+                      <span className="text-sm tabular-nums text-default-600">{order.created_at || t('order.unknownTime')}</span>
                       <span className="ml-auto flex min-w-0 items-center gap-1 text-right">
                         {amount ? (
                           <span className="min-w-0 break-all text-base font-semibold tabular-nums text-default-900">
-                            <span className="mr-1 text-xs font-normal text-default-600">{amount.label}</span>¥{amount.value.toFixed(2)}
+                            <span className="mr-1 text-xs font-normal text-default-600">{t(amount.labelKey)}</span>{formatMoney(amount.value)}
                           </span>
-                        ) : order.is_cdk && <span className="text-sm text-default-600">激活码兑换</span>}
+                        ) : order.is_cdk && <span className="text-sm text-default-600">{t('order.cdkRedeem')}</span>}
                         <ChevronRight size={16} className="shrink-0 text-default-500" aria-hidden="true" />
                       </span>
                     </span>
@@ -338,13 +345,13 @@ export function MobileOrderHistory({ orders, loading, error, onRefresh }: Props)
               );
             })}
           </ul>
-          {visibleCount < filtered.length && <Button variant="bordered" className="h-11 w-full bg-content1" onPress={() => setVisibleCount((count) => count + PAGE_SIZE)}>加载更多</Button>}
+          {visibleCount < filtered.length && <Button variant="bordered" className="h-11 w-full bg-content1" onPress={() => setVisibleCount((count) => count + PAGE_SIZE)}>{t('mobile.loadMore')}</Button>}
         </>
       ) : (
         <div className="space-y-2 rounded-2xl border border-default-200 bg-content1 p-6 text-center text-sm text-default-600">
           <FileText size={24} className="mx-auto text-default-500" aria-hidden="true" />
-          <p>{hasFilters ? '没有找到匹配的订单' : '暂无订单记录'}</p>
-          {hasFilters && <Button variant="light" color="primary" className="h-11" onPress={clearFilters}>清除筛选</Button>}
+          <p>{hasFilters ? t('history.noMatch') : t('history.empty')}</p>
+          {hasFilters && <Button variant="light" color="primary" className="h-11" onPress={clearFilters}>{t('mobile.clearFilters')}</Button>}
         </div>
       )}
       {panel === 'filters' && <OrderFilters filters={filters} rows={rows} onApply={(nextFilters) => {

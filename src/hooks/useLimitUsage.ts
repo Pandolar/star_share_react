@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { limitUsageApi, LimitUsageData } from '../services/userApi';
+import i18n from '../i18n';
 
 export interface LimitUsageState {
   data: LimitUsageData | null;
@@ -31,10 +32,10 @@ export function useLimitUsage(enabled = true, live = true): LimitUsageState {
         setFetchedAt(Date.now());
         setData(resp.data);
       } else {
-        setError(resp.msg || '获取使用额度失败');
+        setError(resp.msg || i18n.t('utils:limitUsage.fetchFailed'));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '网络错误');
+      setError(err instanceof Error ? err.message : i18n.t('utils:limitUsage.networkError'));
     } finally {
       fetching.current = false;
       setLoading(false);
@@ -81,6 +82,6 @@ export function summarizeQuotaRule(data: LimitUsageData | null): string | null {
   // 取上限最大的项作为该套餐的主配额规则
   const main = usable.reduce((a, b) => (b.limit > a.limit ? b : a));
   const level = data.package_level && data.package_level !== 'default' ? data.package_level : '';
-  const prefix = level ? `${level} 套餐 · ` : '';
-  return `${prefix}每 ${main.window} ${main.limit} 次`;
+  const prefix = level ? i18n.t('utils:limitUsage.packagePrefix', { level }) : '';
+  return `${prefix}${i18n.t('utils:limitUsage.quotaRule', { window: main.window, limit: main.limit })}`;
 }

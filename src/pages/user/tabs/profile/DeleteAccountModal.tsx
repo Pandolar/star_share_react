@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Alert, Button, Checkbox, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Radio, RadioGroup, Spinner } from '@heroui/react';
 import { AlertTriangle, Send } from 'lucide-react';
 import { deleteAccountApi, type DeleteAccountPreview } from '../../../../services/userApi';
@@ -14,6 +15,7 @@ interface DeleteAccountModalProps {
 type VerificationMethod = 'password' | 'email' | 'wechat';
 
 export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({ isOpen, onClose, onDeleted }) => {
+  const { t } = useTranslation('user-profile');
   const [preview, setPreview] = useState<DeleteAccountPreview | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -40,13 +42,13 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({ isOpen, 
     setError('');
     try {
       const response = await deleteAccountApi.preview();
-      if (response.code !== 20000) throw new Error(response.msg || '无法加载注销条件');
+      if (response.code !== 20000) throw new Error(response.msg || t('delete.loadFailed'));
       if (generation !== modalGeneration.current) return;
       setPreview(response.data);
       setMethod(response.data.verification_methods[0] || null);
     } catch (err) {
       if (generation === modalGeneration.current) {
-        setError(err instanceof Error ? err.message : '无法加载注销条件');
+        setError(err instanceof Error ? err.message : t('delete.loadFailed'));
       }
     } finally {
       if (generation === modalGeneration.current) setLoading(false);
@@ -75,10 +77,10 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({ isOpen, 
     setCodeSending(true); setError('');
     try {
       const response = await deleteAccountApi.sendCode();
-      if (response.code !== 20000) throw new Error(response.msg || '发送验证码失败');
+      if (response.code !== 20000) throw new Error(response.msg || t('delete.sendCodeFailed'));
       setCountdown(60);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '发送验证码失败');
+      setError(err instanceof Error ? err.message : t('delete.sendCodeFailed'));
     } finally { setCodeSending(false); }
   };
 
@@ -90,26 +92,26 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({ isOpen, 
     try {
       const response = await deleteAccountApi.wechatQr();
       if (requestGeneration !== qrGeneration.current || modalRequest !== modalGeneration.current) return;
-      if (response.code !== 20000) throw new Error(response.msg || '获取微信二维码失败');
+      if (response.code !== 20000) throw new Error(response.msg || t('delete.fetchQrFailed'));
       setQrUrl(response.data.qr_code_url);
       pollTimer.current = window.setInterval(async () => {
         try {
           const statusResponse = await deleteAccountApi.wechatQrStatus(response.data.ticket);
           if (requestGeneration !== qrGeneration.current || modalRequest !== modalGeneration.current) return;
           if (statusResponse.code !== 20000) {
-            stopPolling(); setError(statusResponse.msg || '微信验证已失效，请重新获取二维码'); return;
+            stopPolling(); setError(statusResponse.msg || t('delete.wechatInvalid')); return;
           }
           if (statusResponse.data.status === 'verified' && statusResponse.data.credential) {
             setCredential(statusResponse.data.credential); stopPolling();
           }
         } catch (err) {
           if (requestGeneration !== qrGeneration.current || modalRequest !== modalGeneration.current) return;
-          stopPolling(); setError(err instanceof Error ? err.message : '微信验证失败，请重新获取二维码');
+          stopPolling(); setError(err instanceof Error ? err.message : t('delete.wechatFailed'));
         }
       }, 2000);
     } catch (err) {
       if (requestGeneration === qrGeneration.current && modalRequest === modalGeneration.current) {
-        setError(err instanceof Error ? err.message : '获取微信二维码失败');
+        setError(err instanceof Error ? err.message : t('delete.fetchQrFailed'));
       }
     }
   };
@@ -127,11 +129,11 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({ isOpen, 
     setSubmitting(true); setError('');
     try {
       const response = await deleteAccountApi.submit({ method, credential: method === 'password' ? btoa(credential) : credential, confirmation });
-      if (response.code !== 20000 || !response.data.deleted) throw new Error(response.msg || '注销失败，请检查后重试');
+      if (response.code !== 20000 || !response.data.deleted) throw new Error(response.msg || t('delete.submitFailed'));
       clearAuthCookies();
-      toast.success('账号已注销');
+      toast.success(t('account.deleted'));
       onDeleted();
-    } catch (err) { setError(err instanceof Error ? err.message : '注销失败，请检查后重试'); }
+    } catch (err) { setError(err instanceof Error ? err.message : t('delete.submitFailed')); }
     finally { setSubmitting(false); }
   };
 
@@ -148,26 +150,26 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({ isOpen, 
     hideCloseButton={submitting}
   >
     <ModalContent>
-      <ModalHeader className="flex items-center gap-2 text-danger"><AlertTriangle size={20} />注销账号</ModalHeader>
+      <ModalHeader className="flex items-center gap-2 text-danger"><AlertTriangle size={20} />{t('delete.title')}</ModalHeader>
       <ModalBody>
-        {loading && <div className="flex justify-center py-12"><Spinner label="正在加载注销条件..." /></div>}
+        {loading && <div className="flex justify-center py-12"><Spinner label={t('delete.loading')} /></div>}
         {error && <Alert color="danger" title={error} />}
         {preview && <div className="space-y-5">
-          <Alert color="danger" variant="flat" title="此操作不可撤销" description="账号不可恢复，已购权益失效且不退款。注销后该邮箱将被平台拉黑，永久无法再次注册；如需继续使用平台，只能更换其他邮箱注册。" />
-          <div className="rounded-lg border border-default-200 p-4 text-sm"><p className="mb-2 font-medium">注销将影响</p><div className="grid grid-cols-2 gap-2 text-default-600"><span>套餐：{preview.consequences.packages}</span><span>团队成员身份：{preview.consequences.team_memberships}</span><span>拥有的团队：{preview.consequences.owned_teams}</span><span>待处理订单：{preview.consequences.pending_orders}</span><span className="col-span-2">可用返现：{preview.consequences.cashback_available}</span></div></div>
-          {blocked ? <Alert color="warning" title="暂时无法注销" description={<ul className="list-disc pl-4">{preview.blockers.map((item) => <li key={item.code}>{item.message}</li>)}</ul>} /> : <>
-            <RadioGroup label="二次验证" value={method || undefined} onValueChange={(value) => { setMethod(value as VerificationMethod); setCredential(''); setQrUrl(''); }}>
-              {preview.verification_methods.map((item) => <Radio key={item} value={item}>{item === 'password' ? '当前密码' : item === 'email' ? `邮箱验证码${preview.email ? `（${preview.email}）` : ''}` : '微信扫码验证'}</Radio>)}
+          <Alert color="danger" variant="flat" title={t('delete.irreversibleTitle')} description={t('delete.irreversibleDesc')} />
+          <div className="rounded-lg border border-default-200 p-4 text-sm"><p className="mb-2 font-medium">{t('delete.impactTitle')}</p><div className="grid grid-cols-2 gap-2 text-default-600"><span>{t('delete.impactPackages', { value: preview.consequences.packages })}</span><span>{t('delete.impactTeamMemberships', { value: preview.consequences.team_memberships })}</span><span>{t('delete.impactOwnedTeams', { value: preview.consequences.owned_teams })}</span><span>{t('delete.impactPendingOrders', { value: preview.consequences.pending_orders })}</span><span className="col-span-2">{t('delete.impactCashback', { value: preview.consequences.cashback_available })}</span></div></div>
+          {blocked ? <Alert color="warning" title={t('delete.blockedTitle')} description={<ul className="list-disc pl-4">{preview.blockers.map((item) => <li key={item.code}>{item.message}</li>)}</ul>} /> : <>
+            <RadioGroup label={t('delete.verifyTitle')} value={method || undefined} onValueChange={(value) => { setMethod(value as VerificationMethod); setCredential(''); setQrUrl(''); }}>
+              {preview.verification_methods.map((item) => <Radio key={item} value={item}>{item === 'password' ? t('delete.methodPassword') : item === 'email' ? (preview.email ? t('delete.methodEmailWith', { email: preview.email }) : t('delete.methodEmail')) : t('delete.methodWechat')}</Radio>)}
             </RadioGroup>
-            {method === 'password' && <Input label="当前密码" type="password" value={credential} onValueChange={setCredential} />}
-            {method === 'email' && <div className="flex gap-2"><Input label="邮箱验证码" value={credential} onValueChange={setCredential} /><Button color="primary" variant="flat" isLoading={codeSending} isDisabled={codeSending || countdown > 0} onPress={sendCode} startContent={countdown ? undefined : <Send size={14} />}>{countdown > 0 ? `${countdown}s` : '发送验证码'}</Button></div>}
-            {method === 'wechat' && <div className="space-y-3"><p className="text-sm text-default-600">请使用当前已绑定的微信扫码确认。</p>{qrUrl && <img src={qrUrl} alt="微信注销验证二维码" className="mx-auto h-44 w-44" />}{credential && <Alert color="success" title="微信验证成功" />}{!credential && <Button variant="flat" onPress={() => void startWechatVerification()}>刷新二维码</Button>}</div>}
-            <Checkbox isSelected={riskAccepted} onValueChange={setRiskAccepted}>我已理解注销后无法恢复及上述全部影响</Checkbox>
-            <Input label="请输入“永久注销”确认" value={confirmation} onValueChange={setConfirmation} />
+            {method === 'password' && <Input label={t('delete.currentPassword')} type="password" value={credential} onValueChange={setCredential} />}
+            {method === 'email' && <div className="flex gap-2"><Input label={t('delete.emailCode')} value={credential} onValueChange={setCredential} /><Button color="primary" variant="flat" isLoading={codeSending} isDisabled={codeSending || countdown > 0} onPress={sendCode} startContent={countdown ? undefined : <Send size={14} />}>{countdown > 0 ? t('countdown', { seconds: countdown }) : t('actions.sendCode')}</Button></div>}
+            {method === 'wechat' && <div className="space-y-3"><p className="text-sm text-default-600">{t('delete.wechatScanHint')}</p>{qrUrl && <img src={qrUrl} alt={t('delete.wechatQrAlt')} className="mx-auto h-44 w-44" />}{credential && <Alert color="success" title={t('delete.wechatVerified')} />}{!credential && <Button variant="flat" onPress={() => void startWechatVerification()}>{t('wechat.refreshQr')}</Button>}</div>}
+            <Checkbox isSelected={riskAccepted} onValueChange={setRiskAccepted}>{t('delete.riskCheckbox')}</Checkbox>
+            <Input label={t('delete.confirmLabel')} value={confirmation} onValueChange={setConfirmation} />
           </>}
         </div>}
       </ModalBody>
-      <ModalFooter><Button variant="light" onPress={onClose} isDisabled={submitting}>取消</Button><Button color="danger" onPress={submit} isDisabled={!canSubmit} isLoading={submitting}>永久注销账号</Button></ModalFooter>
+      <ModalFooter><Button variant="light" onPress={onClose} isDisabled={submitting}>{t('actions.cancel')}</Button><Button color="danger" onPress={submit} isDisabled={!canSubmit} isLoading={submitting}>{t('delete.submit')}</Button></ModalFooter>
     </ModalContent>
   </Modal>;
 };

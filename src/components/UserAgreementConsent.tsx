@@ -1,5 +1,6 @@
 import React from 'react';
 import { Checkbox } from '@heroui/react';
+import { Trans, useTranslation } from 'react-i18next';
 import { useWhiteLabel } from '../contexts/WhiteLabelContext';
 
 interface UserAgreementConsentProps {
@@ -23,6 +24,7 @@ export const UserAgreementConsent: React.FC<UserAgreementConsentProps> = ({
   onValueChange,
   className = '',
 }) => {
+  const { t } = useTranslation('auth');
   const { isVisible, userAgreementUrl } = useUserAgreementRequirement();
   if (!isVisible) return null;
 
@@ -32,20 +34,14 @@ export const UserAgreementConsent: React.FC<UserAgreementConsentProps> = ({
         size="sm"
         isSelected={isSelected}
         onValueChange={onValueChange}
-        aria-label="同意用户协议"
+        aria-label={t('agreement.checkboxLabel')}
         classNames={{ base: '!m-0 shrink-0 p-0', wrapper: 'm-0', label: 'hidden' }}
       />
-      <span className="leading-5">
-        我已阅读并同意
-        <a
-          href={userAgreementUrl}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="ml-1 text-primary hover:underline"
-        >
-          《用户协议》
-        </a>
-      </span>
+      <Trans
+        i18nKey="agreement.text"
+        ns="auth"
+        components={{ a: <a href={userAgreementUrl} target="_blank" rel="noreferrer noopener" className="ml-1 text-primary hover:underline">《用户协议》</a> }}
+      />
     </div>
   );
 };

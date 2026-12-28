@@ -3,6 +3,7 @@
  */
 
 import { domainConfig } from './domains';
+import i18n from '../i18n';
 
 // 导出域名相关配置
 export * from './domains';
@@ -18,8 +19,8 @@ const config = {
 
     // 应用配置
     app: {
-        title: 'Star Share',
-        description: 'AI模型服务平台',
+        get title() { return i18n.t('home:config.title'); },
+        get description() { return i18n.t('home:config.description'); },
         version: '1.0.0',
         environment: process.env.NODE_ENV || 'development',
     },

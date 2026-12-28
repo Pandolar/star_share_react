@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Gauge, Headphones, House, LogOut, MessageSquarePlus, Package, ReceiptText, Settings2, ShieldCheck, Ticket, UserPlus, UserRound, Wallet } from 'lucide-react';
 import { useWhiteLabel } from '../../contexts/WhiteLabelContext';
@@ -31,6 +32,7 @@ export default function MobileCenter({ tabs, team, publicInfoReady, inviteUnread
   const [params] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const { t } = useTranslation('user-center');
   const tab = params.get('tab') || 'overview';
   const edit = params.get('openEdit') || location.state?.openEdit;
   const reset = params.get('action') === 'reset_quota';
@@ -48,16 +50,16 @@ export default function MobileCenter({ tabs, team, publicInfoReady, inviteUnread
     return () => { cancelled = true; };
   }, [needsFeedback]);
   const primary = [
-    { key: 'overview', title: '概览', Icon: House },
-    ...(online ? [{ key: 'subscription', title: '套餐', Icon: Package }]
-      : redeem ? [{ key: 'redeem', title: '兑换', Icon: Ticket }] : []),
-    ...(self && features.invite ? [{ key: 'invite', title: '邀请', Icon: UserPlus }] : []),
-    { key: 'profile', title: '我的', Icon: UserRound },
+    { key: 'overview', title: t('mobile.tabOverview'), Icon: House },
+    ...(online ? [{ key: 'subscription', title: t('mobile.tabPlans'), Icon: Package }]
+      : redeem ? [{ key: 'redeem', title: t('mobile.tabRedeem'), Icon: Ticket }] : []),
+    ...(self && features.invite ? [{ key: 'invite', title: t('mobile.tabInvite'), Icon: UserPlus }] : []),
+    { key: 'profile', title: t('mobile.tabProfile'), Icon: UserRound },
   ];
   const isRoot = primary.some(item => item.key === tab);
   const current = tabs.find(t => t.key === tab);
   const support = features.customer_service && (site.customer_service_url || provider === 'chatwoot' || tabs.some(t => t.key === 'support'));
-  const titles: Record<string, string> = { usage: '使用额度', account: '账号与安全', redeem: '兑换激活码', feedback: '问题反馈', preferences: '偏好设置', orders: '我的订单' };
+  const titles: Record<string, string> = { usage: t('mobile.usageQuota'), account: t('mobile.accountSecurity'), redeem: t('mobile.redeemCode'), feedback: t('mobile.feedback'), preferences: t('mobile.preferences'), orders: t('mobile.ordersTitle') };
   const title = titles[tab] || current?.label;
   const tabAvailable = isRoot || tab === 'account' || tab === 'usage' || (tab === 'redeem' && redeem)
     || (self && (tab === 'preferences' || (tab === 'feedback' && feedback?.enabled)))
@@ -75,7 +77,7 @@ export default function MobileCenter({ tabs, team, publicInfoReady, inviteUnread
     else next.set('openEdit', edit);
     return <Navigate replace to={`?${next}`} />;
   }
-  if (waiting) return <div role="status" className="p-8 text-center">正在加载…</div>;
+  if (waiting) return <div role="status" className="p-8 text-center">{t('mobile.loading')}</div>;
   if (!tabAvailable) return <Navigate replace to={tab === 'subscription' && redeem ? '?tab=redeem' : '?tab=overview'} />;
 
   const open = (key: string, extra: Record<string, string> = {}) => {
@@ -102,7 +104,7 @@ export default function MobileCenter({ tabs, team, publicInfoReady, inviteUnread
   );
   const group = (keys: string[]) => {
     const links = keys.map(key => {
-      if (key === 'support' && support) return row(key, '在线客服', <Headphones size={20} />, contact);
+      if (key === 'support' && support) return row(key, t('mobile.onlineSupport'), <Headphones size={20} />, contact);
       const item = tabs.find(t => t.key === key);
       return item && row(key, item.label, item.icon, () => open(key));
     });
@@ -120,24 +122,24 @@ export default function MobileCenter({ tabs, team, publicInfoReady, inviteUnread
       case 'redeem': return <RedeemPage embedded />;
       case 'profile': return (
         <div className="space-y-4">
-          <h1 className="text-xl font-bold">我的</h1>
+          <h1 className="text-xl font-bold">{t('mobile.profileTitle')}</h1>
           <AccountSummary onClick={() => open('account')} />
           {online && <button className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-primary-100 bg-primary-50 px-4 text-left" onClick={() => open('orders')}>
-            <ReceiptText size={20} className="text-primary" /><strong className="flex-1 text-[15px]">我的订单</strong>{badge('orders')}
-            <span className="text-sm text-primary">查看全部</span><ChevronRight size={16} className="text-primary" />
+            <ReceiptText size={20} className="text-primary" /><strong className="flex-1 text-[15px]">{t('mobile.ordersTitle')}</strong>{badge('orders')}
+            <span className="text-sm text-primary">{t('mobile.viewAll')}</span><ChevronRight size={16} className="text-primary" />
           </button>}
           <div className="center-panel divide-y divide-default-100 px-4">
-            {row('account', '账号与安全', <ShieldCheck size={20} />, () => open('account'))}
-            {row('usage', '使用额度', <Gauge size={20} />, () => open('usage'))}
-            {features.invoice && row('billing', '开票资料', <ReceiptText size={20} />, () => open('account', { openEdit: 'billing_profile' }))}
-            {features.invite && row('payment', '收款资料', <Wallet size={20} />, () => open('account', { openEdit: 'payment_info' }))}
+            {row('account', t('mobile.accountSecurity'), <ShieldCheck size={20} />, () => open('account'))}
+            {row('usage', t('mobile.usageQuota'), <Gauge size={20} />, () => open('usage'))}
+            {features.invoice && row('billing', t('mobile.billingProfile'), <ReceiptText size={20} />, () => open('account', { openEdit: 'billing_profile' }))}
+            {features.invite && row('payment', t('mobile.paymentInfo'), <Wallet size={20} />, () => open('account', { openEdit: 'payment_info' }))}
           </div>
           {group(['team', 'announcements', 'activity', 'support', 'about'])}
           {self && <div className="center-panel divide-y divide-default-100 px-4">
-            {feedback?.enabled && row('feedback', '问题反馈', <MessageSquarePlus size={20} />, () => open('feedback'))}
-            {row('preferences', '偏好设置', <Settings2 size={20} />, () => open('preferences'))}
+            {feedback?.enabled && row('feedback', t('mobile.feedback'), <MessageSquarePlus size={20} />, () => open('feedback'))}
+            {row('preferences', t('mobile.preferences'), <Settings2 size={20} />, () => open('preferences'))}
           </div>}
-          <button type="button" onClick={onLogout} className="center-panel flex min-h-12 w-full items-center justify-center gap-2 text-sm text-danger"><LogOut size={17} />退出登录</button>
+          <button type="button" onClick={onLogout} className="center-panel flex min-h-12 w-full items-center justify-center gap-2 text-sm text-danger"><LogOut size={17} />{t('actions.logout')}</button>
         </div>
       );
       default: return detail && React.createElement(detail);
@@ -147,18 +149,18 @@ export default function MobileCenter({ tabs, team, publicInfoReady, inviteUnread
     <div className={`mobile-center bg-default-50 text-foreground ${tab === 'support' ? 'center-chat' : ''}`} data-nav={showNav}>
       {support && provider === 'chatwoot' && !site.customer_service_url && <ChatwootWidget mode="user" hideMessageBubble />}
       {!isRoot && <header className="sticky top-0 z-20 flex min-h-[52px] shrink-0 items-center border-b border-default-100 bg-content1 px-1">
-        <button type="button" aria-label="返回" onClick={back} className="grid h-11 w-11 shrink-0 place-items-center"><ChevronLeft size={23} /></button>
+        <button type="button" aria-label={t('mobile.back')} onClick={back} className="grid h-11 w-11 shrink-0 place-items-center"><ChevronLeft size={23} /></button>
         <h1 className="min-w-0 flex-1 truncate pr-11 text-center text-base font-semibold">{title}</h1>
       </header>}
       <main className="mx-auto w-full min-w-0 max-w-2xl">{renderPage()}</main>
-      {showNav && <nav aria-label="个人中心" className="fixed inset-x-0 bottom-0 z-30 border-t border-default-200 bg-content1">
+      {showNav && <nav aria-label={t('mobile.center')} className="fixed inset-x-0 bottom-0 z-30 border-t border-default-200 bg-content1">
         <div className="mx-auto flex h-[60px] max-w-2xl items-stretch">
           {primary.map(({ key, title: label, Icon }) => (
             <button type="button" key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => tab === key ? window.scrollTo(0, 0) : open(key)}
               className={`relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-xs ${tab === key ? 'font-semibold text-primary' : 'text-default-500'}`}>
               <Icon size={21} strokeWidth={tab === key ? 2.3 : 1.8} />{label}
               {key === 'profile' && ((self && inviteUnread > 0) || (support && unread > 0))
-                ? <span className="absolute left-[60%] top-2 h-2 w-2 rounded-full bg-danger" aria-label="有未读消息" />
+                ? <span className="absolute left-[60%] top-2 h-2 w-2 rounded-full bg-danger" aria-label={t('mobile.unreadMessages')} />
                 : badges[key] && <span className="absolute left-[61%] top-1 text-xs" aria-hidden="true">{badges[key]}</span>}
             </button>
           ))}

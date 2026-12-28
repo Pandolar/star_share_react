@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Modal,
   ModalContent,
@@ -21,6 +22,7 @@ interface CdkRedeemModalProps {
 }
 
 export const CdkRedeemModal: React.FC<CdkRedeemModalProps> = ({ isOpen, onClose, initialCdk }) => {
+  const { t } = useTranslation('user-sub');
   const [cdkValue, setCdkValue] = useState('');
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<'idle' | 'success' | 'failed'>('idle');
@@ -45,13 +47,13 @@ export const CdkRedeemModal: React.FC<CdkRedeemModalProps> = ({ isOpen, onClose,
   const handleRedeem = async () => {
     if (isAgreementRequired && !agreementAccepted) {
       setStatus('failed');
-      setMessage('请先勾选同意《用户协议》');
+      setMessage(t('cdk.agreementRequired'));
       return;
     }
     const cdk = cdkValue.trim();
     if (!cdk) {
       setStatus('failed');
-      setMessage('请输入有效的CDK');
+      setMessage(t('cdk.invalid'));
       return;
     }
     try {
@@ -61,15 +63,15 @@ export const CdkRedeemModal: React.FC<CdkRedeemModalProps> = ({ isOpen, onClose,
       const res = await exchangeUserApi.exchangeCdk(cdk);
       if (res.code === 20000) {
         setStatus('success');
-        setMessage('兑换成功，正在刷新页面...');
+        setMessage(t('cdk.successRefreshing'));
         setTimeout(() => window.location.reload(), 2500);
       } else {
         setStatus('failed');
-        setMessage(res.msg || '兑换失败');
+        setMessage(res.msg || t('cdk.failed'));
       }
     } catch (err) {
       setStatus('failed');
-      setMessage(err instanceof Error ? err.message : '兑换失败，请稍后重试');
+      setMessage(err instanceof Error ? err.message : t('cdk.failedRetry'));
     } finally {
       setLoading(false);
     }
@@ -90,8 +92,8 @@ export const CdkRedeemModal: React.FC<CdkRedeemModalProps> = ({ isOpen, onClose,
       <ModalContent>
         <ModalHeader>
           <div>
-            <h2 className="text-xl font-bold">兑换激活码 CDK</h2>
-            <p className="text-sm text-default-500 mt-1">输入您获得的 CDK 激活码，兑换相应权益</p>
+            <h2 className="text-xl font-bold">{t('cdk.title')}</h2>
+            <p className="text-sm text-default-500 mt-1">{t('cdk.subtitle')}</p>
           </div>
         </ModalHeader>
         <ModalBody>
@@ -100,13 +102,13 @@ export const CdkRedeemModal: React.FC<CdkRedeemModalProps> = ({ isOpen, onClose,
               <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', duration: 0.6 }}>
                 <CheckCircle className="w-16 h-16 mx-auto text-success" />
               </motion.div>
-              <p className="text-success font-semibold">{message || '兑换成功'}</p>
+              <p className="text-success font-semibold">{message || t('cdk.success')}</p>
             </div>
           ) : (
             <div className="space-y-4">
               <Input
-                label="激活码"
-                placeholder="请输入CDK，例如：XXXX-XXXX-XXXX"
+                label={t('cdk.label')}
+                placeholder={t('cdk.placeholder')}
                 value={cdkValue}
                 onValueChange={setCdkValue}
                 isDisabled={loading}
@@ -121,7 +123,7 @@ export const CdkRedeemModal: React.FC<CdkRedeemModalProps> = ({ isOpen, onClose,
               )}
               <div className="flex md:hidden justify-end">
                 <Button variant="light" size="sm" onPress={handleRedeem} isLoading={loading} isDisabled={isAgreementRequired && !agreementAccepted}>
-                  确认兑换
+                  {t('cdk.confirm')}
                 </Button>
               </div>
             </div>
@@ -131,15 +133,15 @@ export const CdkRedeemModal: React.FC<CdkRedeemModalProps> = ({ isOpen, onClose,
           {status !== 'success' ? (
             <>
               <Button variant="light" onPress={onClose} isDisabled={loading}>
-                取消
+                {t('cdk.cancel')}
               </Button>
               <Button variant="light" onPress={handleRedeem} isLoading={loading} isDisabled={isAgreementRequired && !agreementAccepted}>
-                确认兑换
+                {t('cdk.confirm')}
               </Button>
             </>
           ) : (
             <Button color="primary" onPress={onClose}>
-              关闭
+              {t('cdk.close')}
             </Button>
           )}
         </ModalFooter>

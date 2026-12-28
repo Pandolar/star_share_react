@@ -1,1 +1,144 @@
-{}
+{
+  "csReason": {
+    "provider_unavailable": "Model service is temporarily unavailable; transferred to a human agent",
+    "ai_queue_overloaded": "Queue processing timed out; transferred to a human agent",
+    "worker_timeout": "Model response timed out; transferred to a human agent",
+    "draft_timeout": "Suggestion was not confirmed in time; transferred to a human agent",
+    "ai_disabled": "Auto-handling is off; transferred to a human agent",
+    "human_takeover": "Agent has taken over",
+    "user_requested_human": "User requested a human agent",
+    "sensitive_request": "Sensitive topic; transferred to a human agent",
+    "incident_followup": "User followed up after incident response; transferred to a human agent",
+    "draft_rejected": "Suggestion rejected; transferred to a human agent",
+    "takeover_released": "Takeover canceled",
+    "takeover_expired": "Takeover timed out due to inactivity and was returned automatically",
+    "new_episode": "New conversation session",
+    "new_user_message": "User sent a follow-up message",
+    "incident_reply": "Automated incident response",
+    "review_required": "Awaiting manual confirmation before sending",
+    "no_retrieval_evidence": "No knowledge base evidence retrieved; awaiting manual confirmation",
+    "command_task_changed": "Command task changed; transferred to a human agent",
+    "clarify_exhausted": "AI clarification limit reached; transferred to a human agent",
+    "invalid_output": "AI output failed validation",
+    "unsupported_attachment": "Attachments are not supported yet"
+  },
+  "siteAudit": {
+    "empty": "Empty",
+    "listSeparator": ", ",
+    "followReferencePrice": "Follow Reference Price",
+    "fixedPrice": "Fixed Price ¥{{price}}",
+    "noticeUpdated": "Notice content updated",
+    "siteFieldChange": "{{label}}: {{before}} → {{after}}",
+    "packageFallback": "Package #{{id}}",
+    "quoted": "“{{name}}”",
+    "packagePriceChange": "{{name}} {{before}} → {{after}}",
+    "packageStatusChange": "{{name}} {{status}}",
+    "packageMeasureChange": "{{name}} {{label}}: {{before}} → {{after}}",
+    "listed": "Listed",
+    "unlisted": "Unlisted",
+    "authorized": "Authorized",
+    "authorizationRevoked": "Authorization Removed",
+    "featureEnabled": "Enabled",
+    "featureDisabled": "Disabled",
+    "featureChange": "{{status}}: {{feature}}",
+    "priceAdjustedLine": "{{name}} Price: ¥{{oldPrice}} → ¥{{newPrice}}; estimated profit ¥{{oldProfit}} → ¥{{newProfit}} ({{reason}})",
+    "field": {
+      "name": "Site Name",
+      "branding": "Branding",
+      "logo_url": "Logo",
+      "customer_service_url": "Support Link",
+      "notice_mode": "Notice Source",
+      "notice": "Notice Content",
+      "sales_mode": "Sales Mode",
+      "status": "Operating Status",
+      "domains": "Domains",
+      "commission_enabled": "Online Earnings",
+      "commission_mode": "Earnings Rule",
+      "commission_rate": "Base Revenue Share",
+      "min_profit_amount": "Minimum Earnings (CNY)",
+      "premium_fee_rate": "Premium Service Fee Rate",
+      "rule_version": "Rule Version"
+    },
+    "value": {
+      "branding": {
+        "white_label": "White Label",
+        "branded": "Show Platform Brand"
+      },
+      "notice_mode": {
+        "inherit": "Use Default Notice",
+        "custom": "Custom",
+        "hidden": "Hidden"
+      },
+      "sales_mode": {
+        "cdk": "CDK Only",
+        "online": "Online Purchase",
+        "hybrid": "Online + CDK"
+      },
+      "status": {
+        "active": "Active",
+        "paused": "Paused",
+        "pending_approval": "Pending Approval"
+      },
+      "commission_enabled": {
+        "true": "On",
+        "false": "Off"
+      },
+      "commission_mode": {
+        "spread": "Reference Price Spread Share",
+        "rate": "Percentage Share",
+        "margin": "Cost-Based Share"
+      }
+    },
+    "action": {
+      "create": "Create Site",
+      "propose": "Apply for Site",
+      "update": "Update Site Settings",
+      "packagesUpdate": "Update Packages & Prices",
+      "pricingAdjusted": "Price & Estimated Profit Changes"
+    },
+    "measure": {
+      "minPrice": "Minimum Sell Price",
+      "maxPrice": "Maximum Sell Price",
+      "manualMinPrice": "Manual Minimum Price",
+      "baseSettlementPrice": "Base Settlement Price",
+      "itemCommissionRate": "Per-Item Base Revenue Share"
+    },
+    "feature": {
+      "register": "Register Account",
+      "wechat_login": "WeChat Login",
+      "invite": "Invite Entry",
+      "invite_rewards": "Invite Rewards",
+      "activity": "Campaigns & Compensation",
+      "about": "About & Tutorials",
+      "customer_service": "Customer Service",
+      "team": "Organization & Team",
+      "promotion_code": "Promo Code",
+      "invoice": "Invoicing",
+      "cashback_credit": "Cashback Balance",
+      "reset_quota": "Quota Reset"
+    }
+  },
+  "auth": {
+    "sessionExpired": "Your session has expired. Please log in again",
+    "expiredCountdown": "{{message}}. Redirecting to home in {{seconds}}s",
+    "missingCredentials": "No login credentials found",
+    "checkFailed": "Authentication check failed"
+  },
+  "limitUsage": {
+    "fetchFailed": "Failed to load usage quota",
+    "networkError": "Network error",
+    "packagePrefix": "{{level}} Plan · ",
+    "quotaRule": "{{limit}} per {{window}}"
+  },
+  "priceImpact": {
+    "empty": "No authorized product prices or earnings are affected.",
+    "summary": "Affects {{sites}} sites and {{total}} products; {{changed}} will have price changes.",
+    "paused": "{{paused}} products cannot meet the price limit and will pause new sales after confirmation. Go back to adjust the limit.",
+    "priceChange": "Price ¥{{old}} → ¥{{new}}",
+    "profitChange": "Distribution Earnings ¥{{old}} → ¥{{new}}",
+    "previewMissing": "Price impact preview was not returned",
+    "previewFailed": "Preview is temporarily unavailable. Please try again.",
+    "checking": "Checking prices and earnings…",
+    "retry": "Retry"
+  }
+}

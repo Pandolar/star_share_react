@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import AuthLayout from '../../components/auth/AuthLayout';
 import { Input, Button, Spinner } from '@heroui/react';
@@ -14,6 +15,7 @@ import { UserAgreementConsent, useUserAgreementRequirement } from '../../compone
 const AFF_STORAGE_KEY = 'register_aff';
 
 const RegisterPage: React.FC = () => {
+  const { t } = useTranslation('auth');
   const [email, setEmail] = useState('');
   const [emailError, setEmailError] = useState('');
   const [code, setCode] = useState('');
@@ -63,7 +65,7 @@ const RegisterPage: React.FC = () => {
       setEmailError('');
       return true;
     }
-    setEmailError('请输入有效的邮箱地址');
+    setEmailError(t('shared.invalidEmail'));
     return false;
   };
 
@@ -77,7 +79,7 @@ const RegisterPage: React.FC = () => {
     const trimmed = value.trim().toLowerCase();
     if (!trimmed) {
       setAffError('');
-      setAffHelper('邀请码为选填项，没有可留空。');
+      setAffHelper(t('register.affHelperEmpty'));
       sessionStorage.removeItem(AFF_STORAGE_KEY);
       return true;
     }
@@ -85,11 +87,11 @@ const RegisterPage: React.FC = () => {
     setAffError('');
     try {
       const result = await validateInviteAff(trimmed);
-      setAffHelper(`邀请码有效，邀请人：${result.masked}`);
+      setAffHelper(t('register.affValid', { masked: result.masked }));
       sessionStorage.setItem(AFF_STORAGE_KEY, trimmed);
       return true;
     } catch (error) {
-      setAffError(error instanceof Error ? error.message : '邀请码校验失败');
+      setAffError(error instanceof Error ? error.message : t('register.affInvalid'));
       setAffHelper('');
       return false;
     } finally {
@@ -102,7 +104,7 @@ const RegisterPage: React.FC = () => {
     setIsSendingCode(true);
     try {
       await sendEmailCode(email, 'register');
-      toast.success('验证码已发送到您的邮箱，请在邮箱中查看！若没有收到邮件请检查邮箱是否正确，或前往垃圾箱确认');
+      toast.success(t('register.codeSent'));
       setIsSendingCode(false);
       setCountdown(60);
       const timer = setInterval(() => {
@@ -122,11 +124,11 @@ const RegisterPage: React.FC = () => {
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isAgreementRequired && !hasAgreedUserAgreement) {
-      toast.warning('请先勾选同意《用户协议》');
+      toast.warning(t('shared.agreeRequired'));
       return;
     }
     if (emailError || !code || !password) {
-      toast.warning('请填写完整的注册信息');
+      toast.warning(t('register.incomplete'));
       return;
     }
     if (aff.trim()) {
@@ -141,7 +143,7 @@ const RegisterPage: React.FC = () => {
       if (data && data.xuserid && data.xtoken && data.xy_uuid_token) {
         setAuthCookies({ xuserid: data.xuserid, xtoken: data.xtoken, xy_uuid_token: data.xy_uuid_token });
         sessionStorage.removeItem(AFF_STORAGE_KEY);
-        toast.success('注册成功！正在跳转...');
+        toast.success(t('register.success'));
         redirect();
       }
     } catch (error) {
@@ -151,18 +153,18 @@ const RegisterPage: React.FC = () => {
   };
 
   return (
-    <AuthLayout title="创建新账户">
+    <AuthLayout title={t('register.title')}>
       {isLoggedIn ? (
         <div className="text-center text-default-600">
-          <p>您已登录，正在跳转...</p>
+          <p>{t('shared.loggedInRedirect')}</p>
         </div>
       ) : (
         <form onSubmit={handleRegister} className="space-y-6">
           <div>
             <Input
-              label="邮箱"
+              label={t('shared.emailLabel')}
               type="email"
-              placeholder="请输入您的邮箱地址"
+              placeholder={t('shared.emailPlaceholder')}
               value={email}
               onChange={handleEmailChange}
               onBlur={() => validateEmail(email)}
@@ -175,8 +177,8 @@ const RegisterPage: React.FC = () => {
           <div className="flex items-start space-x-2">
             <div className="flex-grow">
               <Input
-                label="邮箱验证码"
-                placeholder="请输入验证码"
+                label={t('shared.emailCodeLabel')}
+                placeholder={t('shared.codePlaceholder')}
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 fullWidth
@@ -191,15 +193,15 @@ const RegisterPage: React.FC = () => {
                 disabled={!!emailError || !email || isSendingCode || countdown > 0}
                 className="h-10 shrink-0"
               >
-                {isSendingCode ? <Spinner size="sm" /> : (countdown > 0 ? `${countdown}s` : '发送验证码')}
+                {isSendingCode ? <Spinner size="sm" /> : (countdown > 0 ? t('shared.countdownSeconds', { count: countdown }) : t('shared.sendCode'))}
               </Button>
             </div>
           </div>
           <div>
             <Input
-              label="密码"
+              label={t('shared.passwordLabel')}
               type={showPassword ? 'text' : 'password'}
-              placeholder="请输入您的密码"
+              placeholder={t('shared.passwordPlaceholder')}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               fullWidth
@@ -221,15 +223,15 @@ const RegisterPage: React.FC = () => {
             >
               <div className="flex items-center gap-2">
                 <Gift className="w-4 h-4 text-primary" />
-                <span className="text-sm font-medium text-default-800">（可选）有邀请码？点击填写</span>
+                <span className="text-sm font-medium text-default-800">{t('register.inviteToggle')}</span>
               </div>
               <ChevronDown className={`w-4 h-4 text-default-500 transition-transform ${showInviteField ? 'rotate-180' : ''}`} />
             </button>
             {showInviteField && (
               <div className="space-y-2">
                 <Input
-                  label="邀请码"
-                  placeholder="请输入邀请码"
+                  label={t('register.affLabel')}
+                  placeholder={t('register.affPlaceholder')}
                   value={aff}
                   onChange={(e) => {
                     setAff(e.target.value.toLowerCase());
@@ -238,7 +240,7 @@ const RegisterPage: React.FC = () => {
                   onBlur={() => handleValidateAff(aff)}
                   errorMessage={affError}
                   isInvalid={!!affError}
-                  description={affHelper || (initialAff ? '已从邀请链接中自动识别邀请码，您也可以手动修改。' : '选填项，好友分享的邀请码可填写在这里。')}
+                  description={affHelper || (initialAff ? t('register.affAutoDetected') : t('register.affHelper'))}
                   endContent={validatingAff ? <Spinner size="sm" /> : undefined}
                   fullWidth
                 />
@@ -255,11 +257,11 @@ const RegisterPage: React.FC = () => {
             disabled={isRegistering || (isAgreementRequired && !hasAgreedUserAgreement)}
             className="!mt-8"
           >
-            {isRegistering ? <Spinner size="sm" color="white" /> : '注册'}
+            {isRegistering ? <Spinner size="sm" color="white" /> : t('register.submit')}
           </Button>
           <div className="text-center mt-4 space-y-2">
             <Link to={`/login${location.search}`} className="block text-sm text-primary-600 hover:text-primary-500">
-              已有账户？直接登录
+              {t('register.haveAccountLogin')}
             </Link>
           </div>
         </form>

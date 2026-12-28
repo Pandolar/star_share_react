@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Modal,
   ModalContent,
@@ -30,11 +31,11 @@ interface EditProfileModalProps {
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 const PHONE_REGEX = /^1[3-9]\d{9}$/;
 const EDIT_TITLES: Record<EditTabKey, string> = {
-  username: '修改用户名',
-  email: '登录邮箱',
-  password: '修改密码',
-  payment_info: '编辑收款方式',
-  billing_profile: '编辑开票主体',
+  username: 'edit.titles.username',
+  email: 'edit.titles.email',
+  password: 'edit.titles.password',
+  payment_info: 'edit.titles.payment_info',
+  billing_profile: 'edit.titles.billing_profile',
 };
 const USCC_CHARSET = '0123456789ABCDEFGHJKLMNPQRTUWXY';
 const USCC_WEIGHTS = [1, 3, 9, 27, 19, 26, 16, 17, 20, 29, 25, 13, 8, 24, 10, 30, 28];
@@ -65,10 +66,11 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   onUserInfoChange,
 }) => {
   const isMobile = useIsMobile();
+  const { t } = useTranslation('user-profile');
   const activeTab = initialTab;
   const modalTitle = activeTab === 'email' && userInfo?.email?.endsWith('@default.com')
-    ? '绑定邮箱'
-    : EDIT_TITLES[activeTab];
+    ? t('edit.titles.bindEmail')
+    : t(EDIT_TITLES[activeTab]);
   const [editLoading, setEditLoading] = useState(false);
   const [editError, setEditError] = useState('');
 
@@ -136,11 +138,11 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   const sendEmailCodeAction = async () => {
     setEditError('');
     if (!newEmail.trim()) {
-      setEditError('请输入新邮箱地址');
+      setEditError(t('validation.emailRequired'));
       return;
     }
     if (!EMAIL_REGEX.test(newEmail.trim())) {
-      setEditError('邮箱格式不正确，请检查后重新输入');
+      setEditError(t('validation.emailInvalid'));
       return;
     }
     setEmailCodeSending(true);
@@ -150,10 +152,10 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
         setEmailCodeSent(true);
         setCountdown(60);
       } else {
-        setEditError(response.msg || '发送验证码失败，请稍后重试');
+        setEditError(response.msg || t('validation.sendCodeFailedRetry'));
       }
     } catch (err) {
-      setEditError(err instanceof Error ? err.message : '发送验证码失败，请检查网络后重试');
+      setEditError(err instanceof Error ? err.message : t('validation.sendCodeFailedNetwork'));
     } finally {
       setEmailCodeSending(false);
     }
@@ -161,7 +163,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
   const sendPwdResetCode = async () => {
     if (!userInfo?.email || userInfo.email.endsWith('@default.com')) {
-      setEditError('请先绑定非默认邮箱再重置密码');
+      setEditError(t('validation.bindEmailBeforeReset'));
       return;
     }
     setPwdCodeSending(true);
@@ -171,7 +173,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
       setPwdCodeSent(true);
       setPwdCountdown(60);
     } catch (err) {
-      setEditError(err instanceof Error ? err.message : '发送验证码失败');
+      setEditError(err instanceof Error ? err.message : t('validation.sendCodeFailed'));
     } finally {
       setPwdCodeSending(false);
     }
@@ -183,7 +185,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     try {
       if (activeTab === 'username') {
         if (!newUsername.trim()) {
-          setEditError('用户名不能为空');
+          setEditError(t('validation.usernameRequired'));
           return;
         }
         const response = await userInfoApi.changeUserInfo({
@@ -194,31 +196,31 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
           onUserInfoChange({ username: newUsername.trim() });
           onClose();
         } else {
-          setEditError(response.msg || '修改用户名失败');
+          setEditError(response.msg || t('validation.changeUsernameFailed'));
         }
       } else if (activeTab === 'email') {
         if (!userInfo?.email.endsWith('@default.com')) {
-          setEditError('当前邮箱不是@default.com结尾，无法修改');
+          setEditError(t('validation.emailNotDefault'));
           return;
         }
         if (!newEmail.trim()) {
-          setEditError('请输入新邮箱地址');
+          setEditError(t('validation.emailRequired'));
           return;
         }
         if (!EMAIL_REGEX.test(newEmail.trim())) {
-          setEditError('邮箱格式不正确，请检查后重新输入');
+          setEditError(t('validation.emailInvalid'));
           return;
         }
         if (!emailCode.trim()) {
-          setEditError('请输入邮箱验证码');
+          setEditError(t('validation.emailCodeRequired'));
           return;
         }
         if (!/^\d+$/.test(emailCode.trim())) {
-          setEditError('验证码只能是数字，请重新输入');
+          setEditError(t('validation.codeNumeric'));
           return;
         }
         if (bindPassword && bindPassword.trim().length > 0 && bindPassword.trim().length < 8) {
-          setEditError('密码长度至少为8位');
+          setEditError(t('validation.passwordMin8'));
           return;
         }
         const payload: any = {
@@ -234,24 +236,24 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
           onUserInfoChange({ email: newEmail.trim() });
           onClose();
         } else {
-          setEditError(response.msg || '修改邮箱失败，请重试');
+          setEditError(response.msg || t('validation.changeEmailFailed'));
         }
       } else if (activeTab === 'password') {
         if (!newPassword.trim() || newPassword.trim().length < 8) {
-          setEditError('新密码长度至少为8位');
+          setEditError(t('validation.newPasswordMin8'));
           return;
         }
         if (newPassword !== confirmPassword) {
-          setEditError('两次输入的密码不一致，请重新输入');
+          setEditError(t('validation.passwordMismatch'));
           return;
         }
         if (useEmailReset) {
           if (!userInfo?.email || userInfo.email.endsWith('@default.com')) {
-            setEditError('请先绑定真实邮箱再通过邮箱验证重置密码');
+            setEditError(t('validation.bindRealEmailForReset'));
             return;
           }
           if (!/^\d+$/.test(pwdEmailCode.trim())) {
-            setEditError('请输入数字邮箱验证码');
+            setEditError(t('validation.numericEmailCode'));
             return;
           }
           const ret: any = await resetPassword(userInfo.email, pwdEmailCode.trim(), newPassword.trim());
@@ -259,27 +261,27 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
           onClose();
         } else {
           if (!currentPassword) {
-            setEditError('请输入当前密码');
+            setEditError(t('validation.currentPasswordRequired'));
             return;
           }
           const response = await userInfoApi.changeUserInfo({ change_type: 'password', old_password: btoa(currentPassword), password: btoa(newPassword) });
           if (response.code === 20000) onClose();
-          else setEditError(response.msg || '修改密码失败');
+          else setEditError(response.msg || t('validation.changePasswordFailed'));
         }
       } else if (activeTab === 'payment_info') {
         if (!realName.trim()) {
-          setEditError('请输入真实姓名');
+          setEditError(t('validation.realNameRequired'));
           return;
         }
         if (!paymentAccount.trim()) {
-          setEditError('请输入收款账号');
+          setEditError(t('validation.accountRequired'));
           return;
         }
         // 验证账号格式：必须是手机号或邮箱
         const isPhone = PHONE_REGEX.test(paymentAccount.trim());
         const isEmail = EMAIL_REGEX.test(paymentAccount.trim());
         if (!isPhone && !isEmail) {
-          setEditError('收款账号格式不正确，请输入有效的手机号或邮箱');
+          setEditError(t('validation.accountInvalid'));
           return;
         }
         const response = await userInfoApi.changeUserInfo({
@@ -301,16 +303,16 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
           onUserInfoChange({ preferences: updatedPreferences });
           onClose();
         } else {
-          setEditError(response.msg || '修改收款方式失败');
+          setEditError(response.msg || t('validation.changePaymentFailed'));
         }
       } else if (activeTab === 'billing_profile') {
         if (billingTitle.trim().length < 2) {
-          setEditError('请输入完整的发票抬头');
+          setEditError(t('validation.billingTitleRequired'));
           return;
         }
         const normalizedTaxNumber = billingTaxNumber.replace(/\s+/g, '').toUpperCase();
         if (!normalizedTaxNumber) {
-          setEditError('请输入税号');
+          setEditError(t('validation.taxNumberRequired'));
           return;
         }
         if (!allowSpecialTaxNumber && !isStandardTaxNumber(normalizedTaxNumber)) {
@@ -318,7 +320,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
           return;
         }
         if (!billingConfirmed) {
-          setEditError('请确认主体信息准确无误');
+          setEditError(t('validation.billingConfirmRequired'));
           return;
         }
         const response = await userInfoApi.changeUserInfo({
@@ -338,11 +340,11 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
           });
           onClose();
         } else {
-          setEditError(response.msg || '保存开票主体失败');
+          setEditError(response.msg || t('validation.saveBillingFailed'));
         }
       }
     } catch (err) {
-      setEditError(err instanceof Error ? err.message : '操作失败');
+      setEditError(err instanceof Error ? err.message : t('validation.operationFailed'));
     } finally {
       setEditLoading(false);
     }
@@ -378,17 +380,17 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             {activeTab === 'username' && <div>
               <div className="space-y-4 mt-4">
                 <div>
-                  <label className="block text-sm font-medium text-default-700 mb-2">当前用户名</label>
+                  <label className="block text-sm font-medium text-default-700 mb-2">{t('edit.username.current')}</label>
                   <Input value={userInfo?.username || ''} isReadOnly variant="flat" className="bg-default-100" />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-default-700 mb-2">
-                    新用户名 <span className="text-danger">*</span>
+                    {t('edit.username.new')} <span className="text-danger">*</span>
                   </label>
                   <Input
                     value={newUsername}
                     onChange={(e) => setNewUsername(e.target.value)}
-                    placeholder="请输入新用户名"
+                    placeholder={t('edit.username.placeholder')}
                     variant="bordered"
                     isInvalid={!!editError && !newUsername.trim()}
                   />
@@ -399,31 +401,31 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             {activeTab === 'email' && <div>
               <div className="space-y-4 mt-4">
                 <div>
-                  <label className="block text-sm font-medium text-default-700 mb-2">当前邮箱</label>
+                  <label className="block text-sm font-medium text-default-700 mb-2">{t('edit.email.current')}</label>
                   <Input value={userInfo?.email || ''} isReadOnly variant="flat" className="bg-default-100" />
                   {userInfo?.email && !userInfo.email.endsWith('@default.com') && (
-                    <p className="text-xs text-warning mt-1">邮箱不支持修改</p>
+                    <p className="text-xs text-warning mt-1">{t('edit.email.notEditable')}</p>
                   )}
                 </div>
                 {userInfo?.email?.endsWith('@default.com') ? <>
                   <div>
-                    <label className="block text-sm font-medium text-default-700 mb-2">新邮箱地址 <span className="text-danger">*</span></label>
+                    <label className="block text-sm font-medium text-default-700 mb-2">{t('edit.email.new')} <span className="text-danger">*</span></label>
                     <div className="flex gap-2">
-                      <Input value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="请输入新邮箱地址" variant="bordered" isInvalid={!!editError && !newEmail.trim()} className="flex-1" type="email" />
-                      <Button color="primary" size="sm" isLoading={emailCodeSending} isDisabled={sendCodeDisabled} onPress={sendEmailCodeAction}>{countdown > 0 ? `${countdown}s` : '发送验证码'}</Button>
+                      <Input value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder={t('edit.email.placeholder')} variant="bordered" isInvalid={!!editError && !newEmail.trim()} className="flex-1" type="email" />
+                      <Button color="primary" size="sm" isLoading={emailCodeSending} isDisabled={sendCodeDisabled} onPress={sendEmailCodeAction}>{countdown > 0 ? t('countdown', { seconds: countdown }) : t('actions.sendCode')}</Button>
                     </div>
-                    {emailCodeSent && <p className="text-xs text-success mt-1">验证码已发送至您的邮箱，请查收</p>}
+                    {emailCodeSent && <p className="text-xs text-success mt-1">{t('edit.email.codeSent')}</p>}
                   </div>
-                </> : <Alert color="default" variant="flat" title="登录邮箱不可修改" description="为保障账号安全，已绑定的真实邮箱仅供查看。" />}
+                </> : <Alert color="default" variant="flat" title={t('edit.email.cannotEditTitle')} description={t('edit.email.cannotEditDesc')} />}
                 {userInfo?.email?.endsWith('@default.com') && <>
                   <div>
-                    <label className="block text-sm font-medium text-default-700 mb-2">邮箱验证码 <span className="text-danger">*</span></label>
-                    <Input value={emailCode} onChange={(e) => { const value = e.target.value; if (value === '' || /^\d+$/.test(value)) setEmailCode(value); }} placeholder="请输入数字验证码" variant="bordered" type="text" inputMode="numeric" isInvalid={!!editError && !emailCode.trim()} />
+                    <label className="block text-sm font-medium text-default-700 mb-2">{t('edit.email.codeLabel')} <span className="text-danger">*</span></label>
+                    <Input value={emailCode} onChange={(e) => { const value = e.target.value; if (value === '' || /^\d+$/.test(value)) setEmailCode(value); }} placeholder={t('edit.codePlaceholder')} variant="bordered" type="text" inputMode="numeric" isInvalid={!!editError && !emailCode.trim()} />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-default-700 mb-2">设置登录密码（可选，至少8位）</label>
-                    <Input value={bindPassword} onChange={(e) => setBindPassword(e.target.value)} placeholder="请输入新密码" variant="bordered" type={showBindPassword ? 'text' : 'password'} endContent={<button className="focus:outline-none" type="button" onClick={() => setShowBindPassword(!showBindPassword)}>{showBindPassword ? <EyeOff size={16} className="text-default-400" /> : <Eye size={16} className="text-default-400" />}</button>} />
-                    <p className="text-xs text-default-400 mt-1">建议同时设置密码，便于邮箱+密码登录</p>
+                    <label className="block text-sm font-medium text-default-700 mb-2">{t('edit.email.optionalPassword')}</label>
+                    <Input value={bindPassword} onChange={(e) => setBindPassword(e.target.value)} placeholder={t('edit.email.passwordPlaceholder')} variant="bordered" type={showBindPassword ? 'text' : 'password'} endContent={<button className="focus:outline-none" type="button" onClick={() => setShowBindPassword(!showBindPassword)}>{showBindPassword ? <EyeOff size={16} className="text-default-400" /> : <Eye size={16} className="text-default-400" />}</button>} />
+                    <p className="text-xs text-default-400 mt-1">{t('edit.email.passwordHint')}</p>
                   </div>
                 </>}
               </div>
@@ -431,15 +433,15 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
             {activeTab === 'password' && <div>
               <div className="space-y-4 mt-4">
-                <div className="flex items-center justify-between gap-3"><p className="text-sm text-default-600">{useEmailReset ? '通过已绑定邮箱验证来重置密码。' : '请输入当前密码以修改登录密码。'}</p><Button size="sm" variant="light" onPress={() => { setUseEmailReset(!useEmailReset); setEditError(''); }}>{useEmailReset ? '使用当前密码' : '未设置或忘记当前密码？通过邮箱验证'}</Button></div>
-                {!useEmailReset && <Input label="当前密码" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} type={showCurrentPassword ? 'text' : 'password'} endContent={<button className="focus:outline-none" type="button" onClick={() => setShowCurrentPassword(!showCurrentPassword)}>{showCurrentPassword ? <EyeOff size={16} className="text-default-400" /> : <Eye size={16} className="text-default-400" />}</button>} />}
+                <div className="flex items-center justify-between gap-3"><p className="text-sm text-default-600">{useEmailReset ? t('edit.password.emailModeHint') : t('edit.password.currentModeHint')}</p><Button size="sm" variant="light" onPress={() => { setUseEmailReset(!useEmailReset); setEditError(''); }}>{useEmailReset ? t('edit.password.useCurrent') : t('edit.password.useEmail')}</Button></div>
+                {!useEmailReset && <Input label={t('edit.password.current')} value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} type={showCurrentPassword ? 'text' : 'password'} endContent={<button className="focus:outline-none" type="button" onClick={() => setShowCurrentPassword(!showCurrentPassword)}>{showCurrentPassword ? <EyeOff size={16} className="text-default-400" /> : <Eye size={16} className="text-default-400" />}</button>} />}
                 {useEmailReset && <>
-                  {userInfo?.email?.endsWith('@default.com') && <Alert color="warning" title="请先绑定真实邮箱" description="请先从账号与安全中的“绑定邮箱”入口绑定真实邮箱，再使用邮箱验证。" />}
-                  <div className="flex gap-2"><Input label="邮箱验证码" value={pwdEmailCode} onValueChange={setPwdEmailCode} placeholder="请输入数字验证码" /><Button color="primary" variant="flat" isLoading={pwdCodeSending} isDisabled={sendPwdCodeDisabled} onPress={sendPwdResetCode}>{pwdCountdown > 0 ? `${pwdCountdown}s` : '发送验证码'}</Button></div>
-                  {pwdCodeSent && <p className="text-xs text-success">验证码已发送至当前绑定邮箱</p>}
+                  {userInfo?.email?.endsWith('@default.com') && <Alert color="warning" title={t('edit.password.bindRealTitle')} description={t('edit.password.bindRealDesc')} />}
+                  <div className="flex gap-2"><Input label={t('edit.email.codeLabel')} value={pwdEmailCode} onValueChange={setPwdEmailCode} placeholder={t('edit.codePlaceholder')} /><Button color="primary" variant="flat" isLoading={pwdCodeSending} isDisabled={sendPwdCodeDisabled} onPress={sendPwdResetCode}>{pwdCountdown > 0 ? t('countdown', { seconds: pwdCountdown }) : t('actions.sendCode')}</Button></div>
+                  {pwdCodeSent && <p className="text-xs text-success">{t('edit.password.codeSent')}</p>}
                 </>}
-                <Input label="新密码" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="至少8位" type={showNewPassword ? 'text' : 'password'} endContent={<button className="focus:outline-none" type="button" onClick={() => setShowNewPassword(!showNewPassword)}>{showNewPassword ? <EyeOff size={16} className="text-default-400" /> : <Eye size={16} className="text-default-400" />}</button>} />
-                <Input label="确认新密码" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} type={showConfirmPassword ? 'text' : 'password'} endContent={<button className="focus:outline-none" type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)}>{showConfirmPassword ? <EyeOff size={16} className="text-default-400" /> : <Eye size={16} className="text-default-400" />}</button>} />
+                <Input label={t('edit.password.new')} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder={t('edit.password.placeholder')} type={showNewPassword ? 'text' : 'password'} endContent={<button className="focus:outline-none" type="button" onClick={() => setShowNewPassword(!showNewPassword)}>{showNewPassword ? <EyeOff size={16} className="text-default-400" /> : <Eye size={16} className="text-default-400" />}</button>} />
+                <Input label={t('edit.password.confirm')} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} type={showConfirmPassword ? 'text' : 'password'} endContent={<button className="focus:outline-none" type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)}>{showConfirmPassword ? <EyeOff size={16} className="text-default-400" /> : <Eye size={16} className="text-default-400" />}</button>} />
               </div>
             </div>}
 
@@ -448,50 +450,50 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             {showPaymentTab && activeTab === 'payment_info' && <div>
               <div className="space-y-4 mt-4">
                 <div className="p-3 bg-primary/10 border border-primary/20 rounded-lg">
-                  <p className="text-sm text-primary">支付宝收款信息</p>
-                  <p className="text-xs text-default-500 mt-1">用于邀请返利等收款场景</p>
+                  <p className="text-sm text-primary">{t('edit.payment.infoTitle')}</p>
+                  <p className="text-xs text-default-500 mt-1">{t('edit.payment.infoDesc')}</p>
                 </div>
                 {userInfo?.preferences?.payment_info && (
                   <div className="p-3 bg-success/10 border border-success/20 rounded-lg">
-                    <p className="text-xs text-success">✓ 当前已设置收款方式</p>
+                    <p className="text-xs text-success">{t('edit.payment.currentSet')}</p>
                     <p className="text-xs text-default-500 mt-1">
-                      真实姓名: {userInfo.preferences.payment_info.real_name}
+                      {t('edit.payment.realNameLine', { name: userInfo.preferences.payment_info.real_name })}
                     </p>
                     <p className="text-xs text-default-500">
-                      收款账号: {userInfo.preferences.payment_info.account}
+                      {t('edit.payment.accountLine', { account: userInfo.preferences.payment_info.account })}
                     </p>
                   </div>
                 )}
                 <div>
                   <label className="block text-sm font-medium text-default-700 mb-2">
-                    真实姓名 <span className="text-danger">*</span>
+                    {t('edit.payment.realName')} <span className="text-danger">*</span>
                   </label>
                   <Input
                     value={realName}
                     onChange={(e) => setRealName(e.target.value)}
-                    placeholder="请输入支付宝实名姓名"
+                    placeholder={t('edit.payment.realNamePlaceholder')}
                     variant="bordered"
                     isInvalid={!!editError && !realName.trim()}
                   />
-                  <p className="text-xs text-default-400 mt-1">请填写支付宝账号的实名姓名</p>
+                  <p className="text-xs text-default-400 mt-1">{t('edit.payment.realNameHint')}</p>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-default-700 mb-2">
-                    收款账号 <span className="text-danger">*</span>
+                    {t('edit.payment.account')} <span className="text-danger">*</span>
                   </label>
                   <Input
                     value={paymentAccount}
                     onChange={(e) => setPaymentAccount(e.target.value)}
-                    placeholder="请输入支付宝手机号或邮箱"
+                    placeholder={t('edit.payment.accountPlaceholder')}
                     variant="bordered"
                     isInvalid={!!editError && !paymentAccount.trim()}
                   />
                   <p className="text-xs text-default-400 mt-1">
-                    仅支持手机号（11位）或邮箱格式
+                    {t('edit.payment.accountHint')}
                   </p>
                 </div>
                 <div className="p-3 bg-warning/10 border border-warning/20 rounded-lg">
-                  <p className="text-xs text-warning">⚠️ 请确保填写的信息准确无误，以免影响收款，且支付宝必须打开手机或邮箱收款，务必确认！否则无法收到款项</p>
+                  <p className="text-xs text-warning">{t('edit.payment.warning')}</p>
                 </div>
               </div>
             </div>}
@@ -500,38 +502,38 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 <Alert
                   color="danger"
                   variant="solid"
-                  title="开票只能在购买时勾选，无法后补！无法后开！"
-                  description="如需开票，请务必在购买套餐时勾选「是否开票」并确认开票资料。购买完成后再填写开票信息也无法补开发票。"
+                  title={t('edit.billing.warnTitle')}
+                  description={t('edit.billing.warnDesc')}
                   classNames={{ title: 'font-bold text-base', description: 'text-sm font-medium' }}
                 />
                 {userInfo?.preferences?.billing_profile ? (
                   <Alert
                     color="warning"
                     variant="flat"
-                    title="您正在修改已保存的开票主体"
-                    description="新资料只用于之后创建的开票订单，历史订单仍保留提交时的抬头和税号。请再次核对后保存。"
+                    title={t('edit.billing.editTitle')}
+                    description={t('edit.billing.editDesc')}
                   />
                 ) : (
-                  <Alert color="primary" variant="flat" title="设置开票主体" description="提交订单时会保存当前资料快照，后续修改不会影响历史订单。" />
+                  <Alert color="primary" variant="flat" title={t('edit.billing.setupTitle')} description={t('edit.billing.setupDesc')} />
                 )}
                 <Input
-                  label="发票抬头"
+                  label={t('edit.billing.titleLabel')}
                   value={billingTitle}
                   onChange={(event) => setBillingTitle(event.target.value)}
-                  placeholder="请输入公司或组织全称"
+                  placeholder={t('edit.billing.titlePlaceholder')}
                   variant="bordered"
                   isRequired
                 />
                 <Input
-                  label="税号"
+                  label={t('edit.billing.taxLabel')}
                   value={billingTaxNumber}
                   onChange={(event) => setBillingTaxNumber(event.target.value.toUpperCase())}
-                  placeholder="统一社会信用代码或旧税号"
+                  placeholder={t('edit.billing.taxPlaceholder')}
                   variant="bordered"
                   isRequired
                 />
                 <Checkbox isSelected={billingConfirmed} onValueChange={setBillingConfirmed}>
-                  我已核对并确认主体名称和税号准确无误
+                  {t('edit.billing.confirmCheckbox')}
                 </Checkbox>
               </div>
             </div>}
@@ -550,10 +552,10 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
         </ModalBody>
         <ModalFooter>
           <Button variant="light" onPress={onClose} isDisabled={editLoading}>
-            取消
+            {t('actions.cancel')}
           </Button>
           <Button color="primary" onPress={() => void handleSubmit()} isDisabled={isSubmitDisabled} isLoading={editLoading}>
-            保存修改
+            {t('actions.save')}
           </Button>
         </ModalFooter>
       </ModalContent>
@@ -562,17 +564,17 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
         <ModalContent>
           {(onCloseWarning) => (
             <>
-              <ModalHeader>请确认税号</ModalHeader>
+              <ModalHeader>{t('edit.specialTax.title')}</ModalHeader>
               <ModalBody>
                 <Alert
                   color="warning"
                   variant="flat"
-                  title="您的税号格式非常规税号，请仔细核对确认无误后再保存！"
+                  title={t('edit.specialTax.message')}
                 />
               </ModalBody>
               <ModalFooter>
-                <Button variant="light" onPress={onCloseWarning}>返回修改</Button>
-                <Button color="primary" onPress={() => { onCloseWarning(); void handleSubmit(true); }}>确认保存</Button>
+                <Button variant="light" onPress={onCloseWarning}>{t('edit.specialTax.back')}</Button>
+                <Button color="primary" onPress={() => { onCloseWarning(); void handleSubmit(true); }}>{t('edit.specialTax.confirm')}</Button>
               </ModalFooter>
             </>
           )}

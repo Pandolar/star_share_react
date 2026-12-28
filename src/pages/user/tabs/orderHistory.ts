@@ -1,4 +1,5 @@
 import { CheckCircle, Clock, RefreshCw, XCircle } from 'lucide-react';
+import i18n from '../../../i18n';
 
 export interface OrderInfo {
   order_id: string;
@@ -29,39 +30,43 @@ export function getOrderStatusConfig(status: string): OrderStatusConfig {
     case '已完成':
     case 'paid':
     case 'completed':
-      return { color: 'success', icon: CheckCircle, text: '已完成', filterValue: 'completed' };
+      return { color: 'success', icon: CheckCircle, text: i18n.t('user-orders:status.completed'), filterValue: 'completed' };
     case '待支付':
     case 'pending':
-      return { color: 'warning', icon: Clock, text: '待支付', filterValue: 'pending' };
+      return { color: 'warning', icon: Clock, text: i18n.t('user-orders:status.pending'), filterValue: 'pending' };
     case '已到账，正在核对':
+      return { color: 'warning', icon: Clock, text: i18n.t('user-orders:status.reconciling'), filterValue: 'all' };
     case '待退款':
-      return { color: 'warning', icon: Clock, text: status, filterValue: 'all' };
+      return { color: 'warning', icon: Clock, text: i18n.t('user-orders:status.refundPending'), filterValue: 'all' };
     case '已退款':
+      return { color: 'default', icon: RefreshCw, text: i18n.t('user-orders:status.refunded'), filterValue: 'failed' };
     case '已结束':
-      return { color: 'default', icon: RefreshCw, text: status, filterValue: 'failed' };
+      return { color: 'default', icon: RefreshCw, text: i18n.t('user-orders:status.ended'), filterValue: 'failed' };
     case '已取消':
     case '支付失败':
     case 'failed':
     case 'cancelled':
-      return { color: 'danger', icon: XCircle, text: '已取消', filterValue: 'failed' };
+      return { color: 'danger', icon: XCircle, text: i18n.t('user-orders:status.cancelled'), filterValue: 'failed' };
     default:
       return { color: 'default', icon: RefreshCw, text: status, filterValue: 'all' };
   }
 }
 
-const INVOICE_STATUS: Record<string, { label: string; color: 'default' | 'warning' | 'primary' | 'success' | 'danger' }> = {
-  awaiting_payment: { label: '开票待支付', color: 'warning' },
-  pending_issue: { label: '待开票', color: 'warning' },
-  processing: { label: '开票中', color: 'primary' },
-  on_hold: { label: '暂缓开票', color: 'warning' },
-  issued: { label: '已开票', color: 'success' },
-  cancelled: { label: '开票已取消', color: 'default' },
-  payment_exception: { label: '开票异常到账', color: 'danger' },
+const INVOICE_STATUS: Record<string, { labelKey: string; color: 'default' | 'warning' | 'primary' | 'success' | 'danger' }> = {
+  awaiting_payment: { labelKey: 'invoiceStatus.awaiting_payment', color: 'warning' },
+  pending_issue: { labelKey: 'invoiceStatus.pending_issue', color: 'warning' },
+  processing: { labelKey: 'invoiceStatus.processing', color: 'primary' },
+  on_hold: { labelKey: 'invoiceStatus.on_hold', color: 'warning' },
+  issued: { labelKey: 'invoiceStatus.issued', color: 'success' },
+  cancelled: { labelKey: 'invoiceStatus.cancelled', color: 'default' },
+  payment_exception: { labelKey: 'invoiceStatus.payment_exception', color: 'danger' },
 };
 
 export function getInvoiceStatusConfig(order: OrderInfo) {
-  if (!order.invoice_requested) return { label: '未选择开票，无法后补', color: 'default' } as const;
-  return INVOICE_STATUS[order.invoice_status || 'awaiting_payment'] || { label: '开票状态未知', color: 'default' } as const;
+  if (!order.invoice_requested) return { label: i18n.t('user-orders:invoiceStatus.notRequested'), color: 'default' } as const;
+  const config = INVOICE_STATUS[order.invoice_status || 'awaiting_payment'];
+  if (!config) return { label: i18n.t('user-orders:invoiceStatus.unknown'), color: 'default' } as const;
+  return { label: i18n.t(`user-orders:${config.labelKey}`), color: config.color } as const;
 }
 
 export function matchesOrder(order: OrderInfo, normalizedQuery: string) {

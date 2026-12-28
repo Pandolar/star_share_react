@@ -1,0 +1,144 @@
+{
+  "feedback": {
+    "status": {
+      "open": "待处理",
+      "processing": "处理中",
+      "resolved": "已解决",
+      "closed": "已关闭"
+    },
+    "tabs": {
+      "announcements": "公告通知",
+      "profile": "个人主页",
+      "subscription": "订阅套餐",
+      "team": "组织团队",
+      "orders": "订单记录",
+      "activity": "限时活动",
+      "invite": "邀请好友",
+      "about": "关于我们",
+      "mine": "我的"
+    },
+    "image": {
+      "alt": "反馈截图",
+      "loading": "截图加载中"
+    },
+    "error": {
+      "readImage": "读取图片失败",
+      "parseImage": "图片无法解析",
+      "compressedTooLarge": "图片压缩后仍超过单张限制",
+      "loadConfig": "获取反馈配置失败",
+      "loadTickets": "获取工单失败",
+      "loadTicketsFallback": "加载工单失败",
+      "imageType": "仅支持 JPEG、PNG 或 WebP 图片",
+      "imageTooLarge": "原图不能超过 {{size}} MiB",
+      "uploadFailed": "上传图片失败",
+      "submitFailed": "提交失败",
+      "closeFailed": "关闭工单失败",
+      "saveBadgeFailed": "保存角标失败"
+    },
+    "warning": {
+      "tooManyImages": "最多上传 {{count}} 张图片",
+      "requiredFields": "请填写分类、标题和问题描述"
+    },
+    "success": {
+      "submitted": "工单已提交",
+      "closed": "工单已关闭",
+      "badgeSaved": "导航角标已保存"
+    },
+    "loading": "加载中…",
+    "unavailable": "暂时无法获取工单",
+    "badgeUnavailable": "暂时无法获取角标设置",
+    "card": {
+      "submit": "提交反馈",
+      "myTickets": "我的工单",
+      "empty": "暂无反馈工单。",
+      "admin": "管理员",
+      "me": "我",
+      "closeTicket": "关闭工单"
+    },
+    "modal": {
+      "title": "提交工单反馈",
+      "category": "问题分类",
+      "titleLabel": "标题",
+      "description": "问题描述",
+      "uploadHint": "上传截图（最多 {{count}} 张，压缩后单张 {{size}} MiB）",
+      "cancel": "取消",
+      "submit": "提交工单"
+    },
+    "badge": {
+      "title": "导航角标",
+      "description": "为常用入口添加标记。选择“默认”可恢复站点设置，未读消息优先显示。",
+      "default": "默认"
+    }
+  },
+  "customerService": {
+    "error": {
+      "readAttachment": "读取附件失败",
+      "loadConversation": "获取会话失败",
+      "loadMessages": "获取消息失败",
+      "sendFailed": "发送失败",
+      "createPayment": "创建支付失败"
+    },
+    "toast": {
+      "paymentExpired": "本次支付已超时，请勿再使用旧二维码；如已付款，请先核对收款卡片。",
+      "alreadyPaid": "该卡片已支付，无需重复操作",
+      "openingPayment": "正在打开支付页面…",
+      "linkCopied": "支付链接已复制",
+      "copyFailed": "复制失败，请长按链接手动复制"
+    },
+    "disabled": "在线客服暂未开启",
+    "title": "在线客服",
+    "attachmentPreview": "附件消息",
+    "placeholder": {
+      "active": "输入消息…",
+      "start": "输入消息，开始咨询…"
+    },
+    "payModal": {
+      "title": "扫码支付",
+      "prompt": "请使用{{method}}支付 {{amount}}",
+      "mobileHint": "若支付页面无法打开，请复制链接到手机浏览器继续支付。",
+      "qrAlt": "支付二维码",
+      "afterPayHint": "支付完成后卡片会自动更新为已支付",
+      "openPayment": "打开支付页面",
+      "copyLink": "复制链接",
+      "close": "关闭"
+    }
+  },
+  "about": {
+    "title": "关于我们",
+    "loading": "正在加载...",
+    "retry": "重试",
+    "empty": "暂无关于我们内容",
+    "error": {
+      "loadFailed": "获取关于我们内容失败",
+      "network": "网络错误"
+    },
+    "uptimeYears_one": "{{count}} 年",
+    "uptimeYears_other": "{{count}} 年",
+    "uptimeMonths_one": "{{count}} 个月",
+    "uptimeMonths_other": "{{count}} 个月",
+    "uptimeMinutes_one": "{{count}} 分",
+    "uptimeMinutes_other": "{{count}} 分",
+    "uptimeSentence": "本站已运营：{{duration}}"
+  },
+  "announcement": {
+    "title": "公告通知",
+    "loading": "加载中...",
+    "loadFailed": "加载失败",
+    "retry": "重试",
+    "empty": "暂无公告通知",
+    "error": {
+      "loadFailed": "获取公告信息失败",
+      "network": "网络错误"
+    }
+  },
+  "activity": {
+    "loading": "加载中...",
+    "loadFailed": "加载失败",
+    "retry": "重试",
+    "empty": "暂无活动内容",
+    "error": {
+      "loadFailed": "获取活动信息失败",
+      "network": "网络错误"
+    }
+  }
+}

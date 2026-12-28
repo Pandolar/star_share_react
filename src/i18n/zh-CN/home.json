@@ -1,1 +1,247 @@
-{}
+{
+  "announcement": {
+    "default": "{{version}} 已上线",
+    "enterNow": "立即进入",
+    "exploreModels": "探索最新模型",
+    "dismiss": "关闭公告"
+  },
+  "nav": {
+    "ariaLabel": "主导航",
+    "models": "模型广场",
+    "plans": "会员套餐",
+    "steps": "快速上手",
+    "faq": "常见问题",
+    "download": "客户端下载",
+    "support": "在线客服",
+    "memberCenter": "会员中心",
+    "startChat": "开始对话",
+    "login": "登录",
+    "register": "注册账号",
+    "menu": "导航菜单"
+  },
+  "hero": {
+    "title1": "一个入口，",
+    "title2": "畅用",
+    "title3": "全球 AI",
+    "subtitle": "一站式 ChatGPT 镜像聚合平台，",
+    "direct": "国内直连！",
+    "operating": "稳定运营",
+    "operatingYears": "稳定运营第 {{year}} 年",
+    "since": "始于 2023 年",
+    "viewPlans": "查看套餐",
+    "mapSpeedTestAria": "点击任一模型或场景，测速后进入对话",
+    "mapAria": "模型和使用场景",
+    "hubSpeedTestAria": "{{brand}} 测速并开始对话"
+  },
+  "models": {
+    "chatgpt": "本站主推的 GPT 系列，适合日常问答、复杂推理、内容创作和代码开发。",
+    "claude": "适合阅读长文、提炼会议要点、润色文案，也可以用来审查代码。",
+    "gemini": "从知识问答到学习研究，帮你梳理资料、比较观点、制定学习计划。",
+    "grok": "适合开放式问答和创意构思，试着从不同角度分析同一个问题。"
+  },
+  "tasks": {
+    "qa": "日常问答",
+    "writing": "文案写作",
+    "coding": "代码编程",
+    "study": "学习研究"
+  },
+  "prompts": {
+    "chatgpt": {
+      "qa": "我周六带父母去杭州，不开车，想看西湖也想避开人潮。请安排一条少走路的半日路线，标明休息点。",
+      "writing": "把一次 30 分钟的项目周会整理成发给团队的邮件。请先问我需要哪些信息，再按结论、待办和负责人组织。",
+      "coding": "设计一个待办清单的本地数据结构，支持排序、重复任务和撤销。用 TypeScript 举例，并解释关键取舍。",
+      "study": "用一个超市排队的例子讲清楚平均数和中位数的差别，最后出一道小题让我练习。"
+    },
+    "claude": {
+      "qa": "两个人在家办公，书房只有 8 平方米。请先问我房间布局，再给出两种互不干扰的桌椅摆法。",
+      "writing": "请把接下来这份会议记录整理成一页项目简报。保留关键数字，区分已确定的决策和还需要讨论的问题。",
+      "coding": "帮我审查下面这段代码，按影响大小列出逻辑错误、遗漏的边界条件，并给出最小改动方案。",
+      "study": "比较我接下来发的两段文献摘要，用表格列出研究问题、样本和结论，标出无法从摘要确认的信息。"
+    },
+    "gemini": {
+      "qa": "我想在阳台种香草，每天只有三小时光照。帮我选两种适合入门的植物，再列出第一周的养护清单。",
+      "writing": "为一场城市摄影展写三个不同语气的开场白，每段 80 字以内，保留地点和时间，避免宣传口号。",
+      "coding": "给我设计一套小型记账应用的测试用例，覆盖跨月统计、退款和小数精度。每条写出输入和预期结果。",
+      "study": "我每天有 30 分钟学习概率论。请按循序渐进的方式安排一周计划，每天给一个生活中的应用例子。"
+    },
+    "grok": {
+      "qa": "我准备骑车通勤，单程 6 公里。请从预算、安全和雨天替代方案三个角度，帮我列一份准备清单。",
+      "writing": "为一家社区咖啡店的旧书交换活动拟五个标题。每个标题不超过 15 个字，风格轻松但不要用网络热梗。",
+      "coding": "用一个慢查询例子解释数据库索引的原理，再列出索引可能拖慢写入的两种情况。",
+      "study": "围绕「远程工作会提升效率吗」列出正反两方的论点，指出验证每个观点还需要收集什么证据。"
+    }
+  },
+  "catalog": {
+    "subtitle": "选一个日常任务，看看可以怎么问。",
+    "filtersAria": "选择场景",
+    "all": "全部",
+    "searchPlaceholder": "搜索模型或任务",
+    "copyPrompt": "复制提问",
+    "copied": "已复制",
+    "copyManually": "请手动复制",
+    "exampleLabel": "提问示例",
+    "openChat": "进入对话",
+    "empty": "没有匹配的模型或任务。",
+    "clearFilters": "清空筛选",
+    "hint": "示例仅供参考。具体可用版本和额度以会员中心与对话页为准。"
+  },
+  "services": {
+    "ariaLabel": "平台服务",
+    "directTitle": "国内直连",
+    "directDesc": "自动测速，优选线路",
+    "modelsDesc": "查看模型和示例",
+    "payTitle": "便捷支付",
+    "payDesc": "国内扫码付款",
+    "startDesc": "查看使用步骤",
+    "syncTitle": "多端同步",
+    "syncDesc": "电脑和手机随时切换",
+    "teamTitle": "团队套餐",
+    "teamDesc": "统一付费，独立额度",
+    "plansDesc": "查看开通方式",
+    "faqDesc": "了解使用须知"
+  },
+  "plans": {
+    "description": "多种会员等级和使用时长，按需挑选，丰俭由人。只想先体验一天？可以选低价天卡。",
+    "personalBadge": "01 / 个人",
+    "personalTitle": "自己用",
+    "personalDesc": "按使用频率选套餐，在会员中心查看可用模型、使用次数和有效期。",
+    "personalF1": "个人账号独立使用",
+    "personalF2": "在线购买、续费和查询订单",
+    "personalF3": "多等级套餐选择，丰俭由人",
+    "personalCta": "查看个人套餐与价格",
+    "teamBadge": "02 / 团队",
+    "teamTitle": "和团队一起用",
+    "teamDesc": "适合工作室、课题组和企业。选好套餐与人数后，查看总价和人均费用。",
+    "teamF1": "按注册邮箱邀请，无需共享密码",
+    "teamF2": "每个账号单独计算使用次数",
+    "teamF3": "创建者统一付款、管理席位和续费",
+    "teamCta": "查看团队套餐与价格",
+    "redeemPrefix": "已有激活码？",
+    "redeemAction": "直接兑换"
+  },
+  "steps": {
+    "guide": "查看使用手册",
+    "signedIn": "查看会员中心",
+    "signUp": "注册 NiceAIGC 账号",
+    "login": "登录账号",
+    "registerHint": "用常用邮箱注册，已有账号可以直接登录。",
+    "sameAccount": "电脑和手机使用同一个账号。",
+    "chooseMethod": "选择开通方式",
+    "purchaseOption": "在线购买",
+    "redeemOption": "兑换激活码",
+    "or": "或",
+    "activateSuffix": "即可开通。",
+    "teamInviteNote": "收到团队邀请的成员，登录后到「组织团队」接受邀请。",
+    "openChat": "打开对话页",
+    "openChatDesc": "平台自动测速并跳转到优选线路。选择当前套餐可用的模型，输入第一个问题。"
+  },
+  "questions": {
+    "contactSupport": "联系在线客服"
+  },
+  "closing": {
+    "title": "今天，想和 AI 聊点什么？"
+  },
+  "footer": {
+    "redeem": "激活码兑换"
+  },
+  "faq": {
+    "official": {
+      "q": "NiceAIGC 是 ChatGPT 官网吗？",
+      "a": "不是。NiceAIGC 是独立运营的 ChatGPT 镜像与多模型 AI 聚合平台，提供对话中转服务。本站会员与模型厂商的官方订阅不互通。"
+    },
+    "domestic": {
+      "q": "在国内怎么使用 ChatGPT？需要海外账号吗？",
+      "a": "用系统浏览器打开本站，登录 NiceAIGC 账号即可，无需另行注册海外账号。若在微信里打开，请先切换到系统浏览器。"
+    },
+    "models": {
+      "q": "除了 ChatGPT，其他模型都是怎么集成的？",
+      "a": "本站主打 ChatGPT 系列模型。Claude、Gemini 等其他系列模型通过第三方接入，部分功能可能还不完善，因此更推荐使用 GPT 系列模型。"
+    },
+    "availableModels": {
+      "q": "支持哪些大模型？",
+      "a": "目前提供 {{versions}} 等模型，具体版本和可用功能以对话页为准。"
+    },
+    "unlimited": {
+      "q": "开通会员后，所有模型都能无限使用吗？",
+      "a": "不同套餐的模型范围、使用次数和有效期不同，请在会员中心核对当前权益。"
+    },
+    "dayCard": {
+      "q": "有没有低价天卡，可以先体验一天吗？",
+      "a": "可以。首次体验或临时使用可选择低价天卡，长期使用可按需求挑选不同等级和时长的套餐。"
+    },
+    "payment": {
+      "q": "支持哪些国内支付方式？",
+      "a": "当前支持{{paymentText}}，可用渠道以结算页为准。"
+    },
+    "orders": {
+      "q": "怎么查看订单和会员有效期？",
+      "a": "登录会员中心可查看套餐状态与有效期，付款记录可在「我的订单」中查询。"
+    },
+    "team": {
+      "q": "团队套餐需要共享账号吗？",
+      "a": "不需要。每位成员使用自己的账号，额度按账号计算。团队管理页不能查看其他成员的聊天记录。个人套餐尚未到期时，需等套餐结束后再加入团队。"
+    },
+    "sync": {
+      "q": "手机和电脑可以同步聊天记录吗？",
+      "a": "支持多端同步，登录同一账号即可接着聊。"
+    },
+    "image": {
+      "q": "可以使用 AI 生成图片吗？",
+      "a": "可以使用对话页中支持绘图的模型。专业绘图也可以使用 NiceArt，按量独立计费，不包含在本站会员套餐内。"
+    },
+    "backup": {
+      "q": "聊天记录需要自己备份吗？",
+      "a": "建议及时复制或导出重要对话并在本地保存。请勿在对话中提交密码、验证码等敏感资料。"
+    },
+    "operation": {
+      "q": "平台运营多久了？遇到问题怎么处理？",
+      "a": "NiceAIGC 自 2023 年 3 月起运营。反馈问题时请说明故障时间和错误提示，不要发送密码或验证码。"
+    },
+    "viewPlans": "查看套餐",
+    "orderRecords": "订单记录",
+    "downloadClient": "下载客户端",
+    "openNiceArt": "打开 NiceArt",
+    "contactSupport": "联系在线客服"
+  },
+  "seo": {
+    "shareAlt": "NiceAIGC · ChatGPT、Claude、Gemini、Grok 多模型 AI 聚合平台",
+    "title": "NiceAIGC | ChatGPT、Claude、Gemini 国内镜像直连与 AI 中转",
+    "description": {
+      "intro": "{{brand}} 是一站式 ChatGPT 镜像与 AI 对话中转平台，国内直连 GPT、Claude、Gemini 和 Grok，用于问答、写作、编程和学习研究。",
+      "purchaseWithTeam": "提供低价天卡、多等级会员和团队套餐。",
+      "purchase": "提供低价天卡、多等级会员。",
+      "payment": "支持{{paymentText}}。",
+      "operating": "自 2023 年 3 月起运营。"
+    },
+    "keywords": {
+      "chatgptMirror": "ChatGPT 镜像站",
+      "gptRelay": "GPT 中转",
+      "aiRelay": "AI 中转",
+      "chatgptDirect": "ChatGPT 国内直连",
+      "claudeMirror": "Claude 镜像",
+      "geminiMirror": "Gemini 镜像",
+      "aggregation": "多模型 AI 聚合平台",
+      "dayPass": "低价天卡",
+      "teamPlan": "团队套餐"
+    }
+  },
+  "config": {
+    "title": "Star Share",
+    "description": "AI模型服务平台"
+  },
+  "homePage": {
+    "unavailable": "站点配置暂时不可用",
+    "reload": "重新加载",
+    "wechatTitle": "需要在浏览器中打开",
+    "wechatDescription": "暂不支持在微信内置浏览器中访问。请您使用浏览器打开本页面，享受完整功能。"
+  },
+  "paymentMethod": {
+    "wxpay": "微信支付",
+    "alipay": "支付宝",
+    "wechat": "微信"
+  },
+  "paymentSelector": {
+    "ariaLabel": "支付方式",
+    "switching": "正在切换支付方式..."
+  }
+}

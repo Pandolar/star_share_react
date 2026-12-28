@@ -1,0 +1,144 @@
+{
+  "feedback": {
+    "status": {
+      "open": "Pending",
+      "processing": "In Progress",
+      "resolved": "Resolved",
+      "closed": "Closed"
+    },
+    "tabs": {
+      "announcements": "Announcements",
+      "profile": "Profile",
+      "subscription": "Subscription Plans",
+      "team": "Organization Team",
+      "orders": "Order History",
+      "activity": "Limited-Time Events",
+      "invite": "Invite Friends",
+      "about": "About Us",
+      "mine": "Mine"
+    },
+    "image": {
+      "alt": "Feedback screenshot",
+      "loading": "Loading screenshot"
+    },
+    "error": {
+      "readImage": "Failed to read image",
+      "parseImage": "Unable to parse image",
+      "compressedTooLarge": "Image still exceeds the per-image limit after compression",
+      "loadConfig": "Failed to load feedback settings",
+      "loadTickets": "Failed to load tickets",
+      "loadTicketsFallback": "Failed to load tickets",
+      "imageType": "Only JPEG, PNG, or WebP images are supported",
+      "imageTooLarge": "Original image must not exceed {{size}} MiB",
+      "uploadFailed": "Failed to upload image",
+      "submitFailed": "Submission failed",
+      "closeFailed": "Failed to close ticket",
+      "saveBadgeFailed": "Failed to save badges"
+    },
+    "warning": {
+      "tooManyImages": "You can upload up to {{count}} images",
+      "requiredFields": "Please fill in the category, title, and description"
+    },
+    "success": {
+      "submitted": "Ticket submitted",
+      "closed": "Ticket closed",
+      "badgeSaved": "Navigation badges saved"
+    },
+    "loading": "Loading…",
+    "unavailable": "Tickets are currently unavailable",
+    "badgeUnavailable": "Badge settings are currently unavailable",
+    "card": {
+      "submit": "Submit Feedback",
+      "myTickets": "My Tickets",
+      "empty": "No feedback tickets yet.",
+      "admin": "Admin",
+      "me": "Me",
+      "closeTicket": "Close Ticket"
+    },
+    "modal": {
+      "title": "Submit Feedback Ticket",
+      "category": "Category",
+      "titleLabel": "Title",
+      "description": "Description",
+      "uploadHint": "Upload Screenshots (up to {{count}}, max {{size}} MiB each after compression)",
+      "cancel": "Cancel",
+      "submit": "Submit Ticket"
+    },
+    "badge": {
+      "title": "Navigation Badges",
+      "description": "Add markers to commonly used entries. Choose “Default” to restore site settings; unread messages take priority.",
+      "default": "Default"
+    }
+  },
+  "customerService": {
+    "error": {
+      "readAttachment": "Failed to read attachment",
+      "loadConversation": "Failed to load conversation",
+      "loadMessages": "Failed to load messages",
+      "sendFailed": "Failed to send message",
+      "createPayment": "Failed to create payment"
+    },
+    "toast": {
+      "paymentExpired": "This payment has expired. Do not use the old QR code again; if you have already paid, please check the payment card first.",
+      "alreadyPaid": "This card has already been paid; no need to pay again",
+      "openingPayment": "Opening payment page…",
+      "linkCopied": "Payment link copied",
+      "copyFailed": "Copy failed. Please long-press the link to copy it manually"
+    },
+    "disabled": "Online support is not enabled yet",
+    "title": "Online Support",
+    "attachmentPreview": "Attachment message",
+    "placeholder": {
+      "active": "Type a message…",
+      "start": "Type a message to start chatting…"
+    },
+    "payModal": {
+      "title": "Scan to Pay",
+      "prompt": "Please pay {{amount}} with {{method}}",
+      "mobileHint": "If the payment page cannot be opened, please copy the link to your phone browser to continue.",
+      "qrAlt": "Payment QR code",
+      "afterPayHint": "The card will automatically update to paid once payment is complete",
+      "openPayment": "Open Payment Page",
+      "copyLink": "Copy Link",
+      "close": "Close"
+    }
+  },
+  "about": {
+    "title": "About Us",
+    "loading": "Loading...",
+    "retry": "Retry",
+    "empty": "No About Us content",
+    "error": {
+      "loadFailed": "Failed to load About Us content",
+      "network": "Network error"
+    },
+    "uptimeYears_one": "{{count}} year",
+    "uptimeYears_other": "{{count}} years",
+    "uptimeMonths_one": "{{count}} month",
+    "uptimeMonths_other": "{{count}} months",
+    "uptimeMinutes_one": "{{count}} minute",
+    "uptimeMinutes_other": "{{count}} minutes",
+    "uptimeSentence": "Running for {{duration}}"
+  },
+  "announcement": {
+    "title": "Announcements",
+    "loading": "Loading...",
+    "loadFailed": "Failed to Load",
+    "retry": "Retry",
+    "empty": "No announcements",
+    "error": {
+      "loadFailed": "Failed to load announcement",
+      "network": "Network error"
+    }
+  },
+  "activity": {
+    "loading": "Loading...",
+    "loadFailed": "Failed to Load",
+    "retry": "Retry",
+    "empty": "No activity content",
+    "error": {
+      "loadFailed": "Failed to load activity",
+      "network": "Network error"
+    }
+  }
+}

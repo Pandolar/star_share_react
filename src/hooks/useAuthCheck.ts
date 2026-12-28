@@ -6,6 +6,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '../utils/toast';
 import { getCookie } from '../utils/cookies';
+import i18n from '../i18n';
 
 interface AuthCheckOptions {
     // 是否在组件挂载时立即检查
@@ -40,7 +41,7 @@ export const useAuthCheck = (options: AuthCheckOptions = {}) => {
     }, []);
 
     // 处理认证失败
-    const handleAuthFailure = useCallback((message: string = '登录状态已过期，请重新登录') => {
+    const handleAuthFailure = useCallback((message: string = i18n.t('utils:auth.sessionExpired')) => {
         setIsAuthenticated(false);
 
         if (showCountdown) {
@@ -48,7 +49,7 @@ export const useAuthCheck = (options: AuthCheckOptions = {}) => {
             setCountdown(timeLeft);
 
             // 显示初始提示，持续时间设为倒计时时长，确保用户能看到完整提示
-            toast.warning(`${message}，${timeLeft}秒后将返回首页`);
+            toast.warning(i18n.t('utils:auth.expiredCountdown', { message, seconds: timeLeft }));
 
             const timer = setInterval(() => {
                 timeLeft -= 1;
@@ -71,7 +72,7 @@ export const useAuthCheck = (options: AuthCheckOptions = {}) => {
     // 检查接口响应的code（仅20009代表登录过期）
     const checkApiResponse = useCallback((response: any): boolean => {
         if (response && response.code !== undefined && Number(response.code) === 20009) {
-            handleAuthFailure('登录状态已过期，请重新登录');
+            handleAuthFailure(i18n.t('utils:auth.sessionExpired'));
             return false;
         }
         return true;
@@ -84,14 +85,14 @@ export const useAuthCheck = (options: AuthCheckOptions = {}) => {
         try {
             // 检查cookie
             if (!checkCookieAuth()) {
-                handleAuthFailure('未找到登录凭证');
+                handleAuthFailure(i18n.t('utils:auth.missingCredentials'));
                 return false;
             }
 
             setIsAuthenticated(true);
             return true;
         } catch (error) {
-            handleAuthFailure('认证检查失败');
+            handleAuthFailure(i18n.t('utils:auth.checkFailed'));
             return false;
         } finally {
             setIsChecking(false);

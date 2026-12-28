@@ -1,0 +1,388 @@
+{
+  "seats": {
+    "count_one": "{{count}} 席",
+    "count_other": "{{count}} 席"
+  },
+  "teamTab": {
+    "status": {
+      "active": "生效中",
+      "pending": "等待付款",
+      "expired": "已到期",
+      "cancelled": "已关闭",
+      "unknown": "未知"
+    },
+    "memberStatus": {
+      "active": "正常",
+      "suspended": "已暂停"
+    },
+    "userFallback": "用户 #{{id}}",
+    "planFallback": "套餐 #{{id}}",
+    "loading": "正在加载组织团队...",
+    "loadFailedTitle": "组织团队加载失败",
+    "reload": "重新加载",
+    "heading": "组织团队",
+    "refresh": "刷新团队信息",
+    "paymentsClosedTitle": "在线支付暂未开放",
+    "paymentsClosedDesc": "当前仍可查看和管理团队、成员及邀请，但不能创建、调整或续费团队订阅。",
+    "defaultTeamName": "{{email}} 的团队1",
+    "ownerBadge": "所有者",
+    "invite": {
+      "defaultTeamName": "团队邀请",
+      "invited": "邀请 {{name}}",
+      "from": "由 {{name}} 发出",
+      "expires": "{{date}} 失效",
+      "revoke": "撤销邀请",
+      "reject": "拒绝",
+      "accept": "接受",
+      "title": "邀请成员",
+      "desc": "填写对方的注册邮箱。邀请会保留一个名额，对方需在 7 天内到「组织团队」接受。",
+      "emailLabel": "成员邮箱",
+      "emailPlaceholder": "name@example.com",
+      "send": "发送邀请",
+      "pendingSeatNote": "下周期将生效 {{seats}}的变更，当前可用席位已全部占用或预留。",
+      "noSeats": "当前没有可用席位，可先增加席位后再邀请。"
+    },
+    "errors": {
+      "loadTeam": "团队信息加载失败",
+      "expansionQuote": "暂时无法获取加席报价",
+      "cancelTeam": "取消团队失败",
+      "createOrder": "创建支付订单失败",
+      "createInvoiceOrder": "创建开票订单失败",
+      "inviteFailed": "邀请失败",
+      "actionFailed": "操作失败"
+    },
+    "toast": {
+      "pendingMissingActionPay": "这笔待支付订单缺少操作类型，请重新生成订单后再支付",
+      "pendingMissingAction": "这笔待支付订单缺少操作类型，请重新生成订单",
+      "cancelSuccess": "已取消团队创建，可以重新选择套餐",
+      "paymentsUnavailable": "当前暂未开放在线支付",
+      "selectPlan": "请选择团队套餐",
+      "enterTeamName": "请输入团队名称",
+      "noChange": "套餐和席位未发生变化；如需延长有效期，请选择续费团队",
+      "waitExpansionQuote": "请等待有效的加席报价后再创建订单",
+      "agreementRequired": "请先勾选同意《用户协议》",
+      "orderRecovered": "订单已创建，已恢复支付页面",
+      "orderPending": "订单仍在确认中，请稍后刷新后继续支付",
+      "invoiceMissingAction": "订单缺少操作类型，无法安全创建开票订单",
+      "inviteSent": "团队邀请已发送",
+      "acceptSuccess": "已加入团队",
+      "rejectSuccess": "已拒绝邀请",
+      "revokeSuccess": "邀请已撤销",
+      "memberUpdated": "成员状态已更新",
+      "disbanded": "团队已解散",
+      "left": "已退出团队"
+    },
+    "pendingInvites": {
+      "title": "待处理邀请",
+      "incomingNote": "接受后使用自己的账号和额度，不用付款。一次只能加入一个团队，接受后其他邀请会失效。",
+      "outgoingNote": "每份邀请预留一个名额，撤销或过期后自动释放。"
+    },
+    "intro": {
+      "title": "什么是团队套餐？",
+      "desc": "一人购买和续费，其他人接受邀请就能用，不用再付款。",
+      "accountsTitle": "独立账号",
+      "accountsDesc": "各自登录，不共享密码",
+      "quotaTitle": "独立额度",
+      "quotaDesc": "每人单独计数，互不占用",
+      "chatTitle": "聊天独立",
+      "chatDesc": "团队页看不到聊天内容",
+      "replaceTitle": "灵活换人",
+      "replaceDesc": "移除成员后可再邀请",
+      "example": "例如，买 {{seats}} 人套餐，包含你自己，还能邀请 {{invitees}} 人。大家的套餐同一天到期。",
+      "personalPlanNote": "已有个人套餐？请先用完剩余时长，再创建或加入团队。",
+      "chooseSeats": "选人数，查看价格",
+      "createClosed": "当前暂未开放新建团队"
+    },
+    "pending": {
+      "title": "团队尚未生效",
+      "recoverableDesc": "首笔团队订单等待付款。付款成功后团队权益和成员管理功能会自动开放。",
+      "missingDesc": "首笔支付订单不存在或已失效，请重新生成支付订单。"
+    },
+    "pendingCheckout": {
+      "title": "有一笔待支付的{{action}}订单",
+      "action": {
+        "expand": "增加席位",
+        "change": "套餐或减席调整",
+        "renewal": "续费",
+        "initial": "团队创建"
+      },
+      "desc": "{{package}} · {{seats}} · {{amount}}",
+      "seatBreakdown": "{{old}} + {{added}} = {{seats}}"
+    },
+    "expired": {
+      "title": "团队订阅已到期",
+      "ownerDesc": "团队权益已停止。续费可立即恢复团队服务；若不再需要，可解散团队并释放全部席位。",
+      "memberDesc": "团队权益已停止。退出后即可购买个人套餐或接受其他团队邀请。"
+    },
+    "actions": {
+      "cancel": "取消",
+      "cancelCreate": "取消创建",
+      "replaceOrder": "更换订单",
+      "continuePay": "继续支付",
+      "regenerate": "重新生成",
+      "disband": "解散团队",
+      "leave": "退出团队",
+      "expand": "增加席位",
+      "change": "更换套餐或减席",
+      "renew": "续费团队",
+      "enterService": "进入服务",
+      "enterChat": "进入聊天",
+      "viewQuota": "查看我的额度"
+    },
+    "teamInfo": {
+      "inviteSummary_one": "还可邀请 {{count}} 人 · {{pending}} 人待接受",
+      "inviteSummary_other": "还可邀请 {{count}} 人 · {{pending}} 人待接受",
+      "suspended": "你的团队使用权限已暂停，请联系创建者恢复。",
+      "member": "你已加入团队，使用次数按自己的账号计算。由创建者统一续费，你不用另付费。"
+    },
+    "facts": {
+      "currentPlan": "当前团队套餐",
+      "usedSeats": "已用及预留名额",
+      "members": "团队成员",
+      "seatUsage": "{{used}} / {{total}} 人",
+      "expiresAt": "有效期至"
+    },
+    "pendingChange": {
+      "title": "下个周期已安排变更",
+      "desc": "{{package}} · {{seats}}，将于 {{date}} 生效"
+    },
+    "members": {
+      "title": "团队成员",
+      "count_one": "{{count}} 名成员",
+      "count_other": "{{count}} 名成员",
+      "ownerHint": " · 暂停保留名额，移除释放名额",
+      "memberHint": " · 仅创建者可以邀请新成员",
+      "seatsLeft_one": "剩余 {{count}} 个名额",
+      "seatsLeft_other": "剩余 {{count}} 个名额",
+      "joinedAt": "加入时间 {{date}}",
+      "resume": "恢复",
+      "pause": "暂停",
+      "remove": "移除"
+    },
+    "cancelModal": {
+      "title": "取消创建团队",
+      "desc": "取消后当前支付二维码会立即失效，团队不会生效。你可以随后重新创建并选择其他套餐或席位。",
+      "back": "返回",
+      "confirm": "确认取消"
+    },
+    "exitModal": {
+      "disbandDesc": "解散后「{{team}}」将立即关闭，所有成员（含你）的团队席位都会被释放且无法恢复，成员可随后购买个人套餐或加入其他团队。确定解散吗？",
+      "leaveDesc": "退出后你将失去「{{team}}」的团队权益，可随后购买个人套餐或接受其他团队邀请。确定退出吗？",
+      "confirmDisband": "确认解散",
+      "confirmLeave": "确认退出"
+    }
+  },
+  "orders": {
+    "regenerateOrder": "重新生成支付订单",
+    "createTeam": "创建组织团队",
+    "teamNameLabel": "团队名称",
+    "teamNameDesc": "创建后可在团队概览中识别该组织",
+    "planLabel": "团队套餐",
+    "planValue": "{{name}} · {{duration}}",
+    "planMeta": "{{duration}} · {{min}}–{{max}} 人",
+    "perPerson": "{{price}}/人",
+    "addSeatsLabel": "新增席位数",
+    "addSeatsDesc": "填要增加的数量，不是团队总席位。例如已有 3 席，填 2 后共 5 席。",
+    "seatsLabel": "使用人数",
+    "seatsInitialDesc_one": "含你自己，还可邀请 {{count}} 人",
+    "seatsInitialDesc_other": "含你自己，还可邀请 {{count}} 人",
+    "seatsChangeDesc": "包含创建者，至少保留已占用和预留的 {{count}} 个名额。",
+    "expand": {
+      "currentSeats": "当前席位",
+      "added": "本次增加",
+      "addedValue": "+{{seats}}",
+      "total": "增加后合计",
+      "cycleValidity": "周期有效期",
+      "validUntil": "保持至 {{date}}",
+      "proratedLabel": "本次按剩余周期计费",
+      "loadingQuote": "正在获取报价…"
+    },
+    "quote": {
+      "perPerson": "每人约 {{price}} / {{duration}}",
+      "teamDiscount": "团队 {{discount}}",
+      "saved_one": "比 {{count}} 人分别购买共省 {{amount}}",
+      "saved_other": "比 {{count}} 人分别购买共省 {{amount}}",
+      "total_one": "{{count}} 人合计",
+      "total_other": "{{count}} 人合计"
+    },
+    "expansionErrorTitle": "无法获取加席报价",
+    "renewal": {
+      "expiredTitle": "到期后续费",
+      "title": "续费有效期",
+      "expiredDesc": "付款完成后立即恢复服务，并从付款时间开始新的套餐周期。",
+      "desc": "北京时间 {{from}} → {{to}}（预计）；续费不改变当前席位。"
+    },
+    "changeNote": "减少人数或降低套餐等级，下期生效；其他套餐变更付款后立即生效，并从付款时重新计算有效期。",
+    "noop": {
+      "title": "未发生变更",
+      "desc": "请减少席位或更换套餐；若只是延长有效期，请使用“续费团队”。",
+      "switchToRenew": "改为续费"
+    },
+    "submit": {
+      "expand": "确认新增席位并下单",
+      "renew": "确认续费并下单",
+      "initial": "创建团队并支付",
+      "default": "创建支付订单"
+    }
+  },
+  "payment": {
+    "action": {
+      "initial": "创建团队",
+      "change": "更换套餐或减席",
+      "renewal": "续费团队",
+      "expand": "增加席位",
+      "default": "团队订阅订单"
+    },
+    "invoiceReason": {
+      "invoiceDisabled": "开票功能暂未开放",
+      "belowThreshold": "当前团队订单金额未达到开票门槛",
+      "emailUnbound": "请先绑定邮箱后再申请开票",
+      "emailNotAllowed": "当前邮箱不符合开票要求，请联系客服",
+      "billingProfileMissing": "请先完善开票主体信息",
+      "nonSelfSite": "开票仅在自营站点可用",
+      "default": "当前订单无法开票"
+    },
+    "errors": {
+      "switchMethod": "切换支付方式失败",
+      "checkStatus": "查询支付状态失败"
+    },
+    "header": {
+      "title": "团队订阅付款",
+      "invoiceBadge": "开票订单"
+    },
+    "seatBreakdown": "{{old}} + {{added}} = {{seats}}",
+    "success": {
+      "title": "支付成功",
+      "desc": "团队订阅状态已更新",
+      "backToChat": "回到聊天页面"
+    },
+    "review": {
+      "title": "付款核对中",
+      "desc": "付款已收到，正在核对，请勿重复付款。",
+      "orderId": "订单号：{{id}}"
+    },
+    "expired": {
+      "title": "本次支付已超时",
+      "desc": "关闭后可重新生成新的 10 分钟支付订单；请勿继续支付旧二维码"
+    },
+    "methodClosed": "当前支付方式已关闭，请选择其他可用方式。",
+    "switchingMethod": "正在切换支付方式...",
+    "summary": {
+      "plan": "团队套餐",
+      "seatChange": "席位变更",
+      "seatCount": "席位数量",
+      "invoicePrice": "开票价（加 {{points}} 个点）",
+      "payable": "应付金额",
+      "expandProrated": "按新增席位的剩余时长补差价",
+      "expandExpiry": "到期日不变：{{date}}（北京时间）",
+      "renewalValidity": "续费有效期",
+      "renewalNote": "未到期从原到期日顺延，已到期从付款时起算"
+    },
+    "invoice": {
+      "title": "开票信息",
+      "baseAmount": "团队折后金额：{{amount}}",
+      "expandSurcharge": "加席按剩余周期金额：{{amount}}",
+      "invoiceSurcharge": "开票加点：{{amount}}",
+      "titleLabel": "发票抬头：{{title}}",
+      "taxNumber": "税号：{{tax}}",
+      "emailLine_one": "接收邮箱：{{email}} · 预计支付后 {{count}} 个工作日发送",
+      "emailLine_other": "接收邮箱：{{email}} · 预计支付后 {{count}} 个工作日发送",
+      "checking": "正在检查开票主体信息...",
+      "confirmed_one": "已确认开票主体：{{title}}，税号 {{tax}}，支付后按 {{count}} 个工作日发送。",
+      "confirmed_other": "已确认开票主体：{{title}}，税号 {{tax}}，支付后按 {{count}} 个工作日发送。",
+      "bindEmail": "去绑定邮箱",
+      "completeBilling": "去完善开票信息",
+      "createFailed": "开票订单生成失败，请关闭后重试。",
+      "eligibilityFailed": "开票资格查询失败，请稍后重试。",
+      "tooltip": "未选择开票并完成支付后，无法补开",
+      "switch": "是否开票"
+    },
+    "qr": {
+      "alt": "{{method}}团队订阅支付二维码",
+      "unavailable": "支付链接暂不可用",
+      "regenerateHint": "请关闭后重新生成",
+      "countdown": "请在 {{time}} 内完成支付",
+      "checkFailed": "查询失败，可重试",
+      "progressAria": "支付订单剩余时间"
+    },
+    "jump": {
+      "alipay": "打开支付宝支付页面",
+      "wechat": "打开微信支付页面"
+    },
+    "footer": {
+      "payLater": "稍后支付",
+      "done": "完成",
+      "completed": "我已完成支付"
+    }
+  },
+  "faq": {
+    "beforeBuyingTitle": "购买前常见问题",
+    "managingTitle": "团队管理小贴士",
+    "more": "查看更多问题",
+    "less": "收起更多问题",
+    "beforeBuying": {
+      "diffPersonal": {
+        "q": "和自己买套餐有什么区别？",
+        "a": "创建者负责付款和续费，其他人接受邀请即可使用，不用再付一份钱。选好套餐和人数，就能看到人均费用与总价。"
+      },
+      "credentials": {
+        "q": "需要把账号密码给别人吗？",
+        "a": "不用。每个人用自己的邮箱注册、登录，创建者只需知道对方的注册邮箱。"
+      },
+      "quotaExhausted": {
+        "q": "别人把额度用完了，我还能用吗？",
+        "a": "能。使用次数按账号计算。比如套餐规定每人 3 小时可用 30 次，就是每个人各有 30 次，不是全队分 30 次。"
+      },
+      "chatPrivacy": {
+        "q": "创建者能看到我的聊天记录吗？",
+        "a": "团队管理页只展示成员和套餐信息，不提供查看其他成员聊天记录的功能。"
+      },
+      "ownerCounts": {
+        "q": "创建者也算一个人吗？",
+        "a": "算。总人数包含创建者。不用一次邀满，后来加入的成员也在团队统一的到期日到期。"
+      },
+      "invite": {
+        "q": "怎么邀请别人？",
+        "a": "付款后，在「邀请成员」填写对方已注册的邮箱。对方到「组织团队」接受邀请即可。每个账号同一时间只能加入一个团队。"
+      },
+      "replaceMember": {
+        "q": "有人不用了，可以换人吗？",
+        "a": "可以。创建者移除原成员后，就能用空出的名额邀请新人，不必重新购买。"
+      },
+      "addMidTerm": {
+        "q": "中途想加人，还要买一整期吗？",
+        "a": "不用。套餐允许加人时，点「增加席位」，只付新增人数在本期剩余时间的费用，到期日不变。"
+      },
+      "personalActive": {
+        "q": "个人套餐还没到期，能加入吗？",
+        "a": "暂时不能。请先用完个人套餐，包括排队等待生效的时长，再创建或加入团队。留在团队期间不能购买或兑换个人套餐。"
+      },
+      "afterExpiry": {
+        "q": "团队到期或退出后怎么办？",
+        "a": "到期后由创建者统一续费。普通成员可以退出，创建者可在到期后解散团队。离开后可购买个人套餐或加入其他团队。"
+      }
+    },
+    "managing": {
+      "inviteReplace": {
+        "q": "怎么邀请和更换成员？",
+        "a": "填写对方的注册邮箱发送邀请。想换人时，先移除原成员再邀请新人。新人使用到团队本期到期日。"
+      },
+      "suspendVsRemove": {
+        "q": "暂停和移除有什么区别？",
+        "a": "暂停会保留名额，恢复后对方就能继续用。移除会释放名额，对方需要重新接受邀请才能回来。"
+      },
+      "seatsUnavailable": {
+        "q": "为什么还有空位却不能邀请？",
+        "a": "待接受的邀请会预留名额，暂停的成员也占名额。如果下期已减少人数，邀请时会按较少的人数计算。可以撤销不再需要的邀请。"
+      },
+      "changeSeats": {
+        "q": "怎么增加或减少人数？",
+        "a": "选择「增加席位」只需补本期剩余时间的费用。减少人数请选「更换套餐或减席」，下期生效，人数不能少于现有成员和预留名额之和。"
+      },
+      "renew": {
+        "q": "到期后怎么继续用？",
+        "a": "点「续费团队」统一付款，成员不用单独买。提前续费从当前到期日顺延，过期后续费从付款时重新开始。"
+      }
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
 import CustomerServiceEntry from '../chat/CustomerServiceEntry';
 import { useWhiteLabel } from '../../contexts/WhiteLabelContext';
@@ -12,9 +13,10 @@ interface AuthLayoutProps {
 }
 
 const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title }) => {
+  const { t } = useTranslation('auth');
   const site = useWhiteLabel();
   if (site.loading) return <div className="min-h-screen bg-background" />;
-  if (site.error) return <main className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background px-4 text-center"><p className="text-default-600">当前服务暂不可用，请刷新页面后重试。</p><button type="button" className="text-primary underline" onClick={() => window.location.reload()}>重新加载</button></main>;
+  if (site.error) return <main className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background px-4 text-center"><p className="text-default-600">{t('layout.unavailable')}</p><button type="button" className="text-primary underline" onClick={() => window.location.reload()}>{t('layout.reload')}</button></main>;
   const identity = siteIdentity(site);
   const brand = siteBrand(site);
   const logo = identity ? site.logo_url || (identity === 'self' ? selfLogo : '') : '';
@@ -28,7 +30,7 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title }) => {
           transition={{ duration: 0.5 }}
           className="text-center"
         >
-          {logo && <img className="mx-auto h-12 w-auto" src={logo} alt={brand || '站点标志'} />}
+          {logo && <img className="mx-auto h-12 w-auto" src={logo} alt={brand || t('layout.logoAlt')} />}
           {identity !== 'self' && brand && <p className="mt-3 text-sm text-default-500">{brand}</p>}
           <h2 className="mt-6 text-center text-3xl font-extrabold text-default-900">
             {title}

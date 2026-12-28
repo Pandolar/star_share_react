@@ -1,1 +1,247 @@
-{}
+{
+  "announcement": {
+    "default": "{{version}} is now live",
+    "enterNow": "Enter Now",
+    "exploreModels": "Explore New Models",
+    "dismiss": "Close announcement"
+  },
+  "nav": {
+    "ariaLabel": "Main navigation",
+    "models": "Models",
+    "plans": "Plans",
+    "steps": "Getting Started",
+    "faq": "FAQ",
+    "download": "Download App",
+    "support": "Support",
+    "memberCenter": "Member Center",
+    "startChat": "Start Chatting",
+    "login": "Log In",
+    "register": "Sign Up",
+    "menu": "Navigation menu"
+  },
+  "hero": {
+    "title1": "One entrance, ",
+    "title2": "access ",
+    "title3": "global AI",
+    "subtitle": "All-in-one ChatGPT mirror and aggregation platform, ",
+    "direct": "direct access in China!",
+    "operating": "Operating reliably",
+    "operatingYears": "Year {{year}} of stable operation",
+    "since": "Since 2023",
+    "viewPlans": "View Plans",
+    "mapSpeedTestAria": "Click any model or scenario to run a speed test and start chatting",
+    "mapAria": "Models and use cases",
+    "hubSpeedTestAria": "{{brand}} speed test and start chatting"
+  },
+  "models": {
+    "chatgpt": "Our featured GPT series, great for everyday Q&A, complex reasoning, content creation, and coding.",
+    "claude": "Great for reading long documents, summarizing meetings, polishing copy, and reviewing code.",
+    "gemini": "From Q&A to study and research — helping you organize materials, compare viewpoints, and plan your learning.",
+    "grok": "Great for open-ended Q&A and brainstorming — try analyzing the same question from different angles."
+  },
+  "tasks": {
+    "qa": "Everyday Q&A",
+    "writing": "Copywriting",
+    "coding": "Coding",
+    "study": "Study & Research"
+  },
+  "prompts": {
+    "chatgpt": {
+      "qa": "I'm taking my parents to Hangzhou on Saturday without a car. We want to see West Lake and avoid crowds. Please plan a half-day route with minimal walking and mark rest stops.",
+      "writing": "Turn a 30-minute project weekly meeting into an email for the team. First ask what information you need, then organize it by conclusions, action items, and owners.",
+      "coding": "Design a local data structure for a to-do list that supports sorting, recurring tasks, and undo. Use TypeScript examples and explain the key trade-offs.",
+      "study": "Explain the difference between mean and median using a supermarket checkout queue example, then give me a short practice question."
+    },
+    "claude": {
+      "qa": "Two people work from home in an 8-square-meter study. First ask about the room layout, then suggest two desk-and-chair arrangements that won't interfere with each other.",
+      "writing": "Turn the meeting notes I'm about to share into a one-page project brief. Keep the key numbers and separate confirmed decisions from open questions.",
+      "coding": "Review the code below, list logic bugs and missed edge cases by impact, and provide a minimal-change fix.",
+      "study": "Compare the two paper abstracts I'm about to send. Use a table to list research questions, samples, and conclusions, and flag information that can't be confirmed from the abstracts."
+    },
+    "gemini": {
+      "qa": "I want to grow herbs on my balcony with only three hours of sunlight a day. Help me pick two beginner-friendly plants and list a care checklist for the first week.",
+      "writing": "Write three opening remarks in different tones for an urban photography exhibition, each under 80 words, keeping the location and time and avoiding slogans.",
+      "coding": "Design test cases for a small bookkeeping app covering cross-month totals, refunds, and decimal precision. Include the input and expected result for each.",
+      "study": "I have 30 minutes a day to learn probability. Create a step-by-step one-week plan with a real-life example for each day."
+    },
+    "grok": {
+      "qa": "I'm planning to commute by bike, 6 km each way. Help me make a preparation checklist covering budget, safety, and rainy-day alternatives.",
+      "writing": "Come up with five titles for a used-book swap at a neighborhood café. Keep each under 15 words, casual in tone, and avoid internet memes.",
+      "coding": "Explain how database indexes work using a slow query example, then list two cases where an index can slow down writes.",
+      "study": "List arguments for and against “Does remote work improve productivity?” and identify what evidence is needed to test each point."
+    }
+  },
+  "catalog": {
+    "subtitle": "Pick an everyday task to see how you can ask.",
+    "filtersAria": "Choose a scenario",
+    "all": "All",
+    "searchPlaceholder": "Search models or tasks",
+    "copyPrompt": "Copy Prompt",
+    "copied": "Copied",
+    "copyManually": "Copy Manually",
+    "exampleLabel": "Example Prompt",
+    "openChat": "Open Chat",
+    "empty": "No matching models or tasks.",
+    "clearFilters": "Clear Filters",
+    "hint": "Examples are for reference only. See the Member Center and chat page for available versions and quotas."
+  },
+  "services": {
+    "ariaLabel": "Platform Services",
+    "directTitle": "Direct Access in China",
+    "directDesc": "Automatic speed test and best route selection",
+    "modelsDesc": "Browse models and examples",
+    "payTitle": "Easy Payment",
+    "payDesc": "Scan to pay domestically",
+    "startDesc": "See how to get started",
+    "syncTitle": "Cross-Device Sync",
+    "syncDesc": "Switch between computer and phone anytime",
+    "teamTitle": "Team Plans",
+    "teamDesc": "One payment, separate quotas",
+    "plansDesc": "See activation options",
+    "faqDesc": "Learn what you need to know"
+  },
+  "plans": {
+    "description": "Choose from multiple membership tiers and durations to fit your needs. Want to try it for a day first? Pick a low-cost day pass.",
+    "personalBadge": "01 / Personal",
+    "personalTitle": "For Yourself",
+    "personalDesc": "Pick a plan based on how often you use it. Check available models, usage limits, and validity in the Member Center.",
+    "personalF1": "Personal account for independent use",
+    "personalF2": "Buy, renew, and check orders online",
+    "personalF3": "Multiple plan tiers to fit any budget",
+    "personalCta": "View Personal Plans & Pricing",
+    "teamBadge": "02 / Team",
+    "teamTitle": "For Teams",
+    "teamDesc": "Great for studios, research groups, and companies. Choose a plan and team size to see the total and per-person cost.",
+    "teamF1": "Invite by registered email without sharing passwords",
+    "teamF2": "Usage is tracked separately for each account",
+    "teamF3": "The creator pays, manages seats, and renews for everyone",
+    "teamCta": "View Team Plans & Pricing",
+    "redeemPrefix": "Have an activation code?",
+    "redeemAction": "Redeem Now"
+  },
+  "steps": {
+    "guide": "View User Guide",
+    "signedIn": "Go to Member Center",
+    "signUp": "Sign Up for NiceAIGC",
+    "login": "Log In",
+    "registerHint": "Sign up with your regular email, or log in directly if you already have an account.",
+    "sameAccount": "Use the same account on your computer and phone.",
+    "chooseMethod": "Choose How to Activate",
+    "purchaseOption": "buy online",
+    "redeemOption": "redeem an activation code",
+    "or": " or ",
+    "activateSuffix": " to activate.",
+    "teamInviteNote": "Members who receive a team invitation can log in and accept it in “Teams”.",
+    "openChat": "Open the Chat Page",
+    "openChatDesc": "The platform runs an automatic speed test and redirects you to the best route. Choose a model available in your plan and type your first question."
+  },
+  "questions": {
+    "contactSupport": "Contact Support"
+  },
+  "closing": {
+    "title": "What would you like to ask AI today?"
+  },
+  "footer": {
+    "redeem": "Redeem Code"
+  },
+  "faq": {
+    "official": {
+      "q": "Is NiceAIGC the official ChatGPT website?",
+      "a": "No. NiceAIGC is an independently operated ChatGPT mirror and multi-model AI aggregation platform offering relay chat services. Memberships here are not linked to model providers' official subscriptions."
+    },
+    "domestic": {
+      "q": "How do I use ChatGPT in China? Do I need an overseas account?",
+      "a": "Open this site in your system browser and log in with your NiceAIGC account — no separate overseas account needed. If you opened it in WeChat, switch to your system browser first."
+    },
+    "models": {
+      "q": "How are models other than ChatGPT integrated?",
+      "a": "NiceAIGC focuses on the ChatGPT series. Claude, Gemini, and other models are integrated through third parties, so some features may not be fully supported. For the best experience, we recommend GPT-series models."
+    },
+    "availableModels": {
+      "q": "Which large language models are supported?",
+      "a": "We currently offer models such as {{versions}}. See the chat page for exact versions and available features."
+    },
+    "unlimited": {
+      "q": "After subscribing, can I use all models without limits?",
+      "a": "Model access, usage limits, and validity vary by plan. Check your current benefits in the Member Center."
+    },
+    "dayCard": {
+      "q": "Is there a low-cost day pass I can use to try it for a day?",
+      "a": "Yes. Choose a low-cost day pass for a first try or short-term use; for longer use, pick a plan tier and duration that fits your needs."
+    },
+    "payment": {
+      "q": "Which domestic payment methods are supported?",
+      "a": "Currently supported: {{paymentText}}. Available channels are subject to the checkout page."
+    },
+    "orders": {
+      "q": "How do I check my orders and membership validity?",
+      "a": "Log in to the Member Center to see plan status and validity. Payment records can be found under “My Orders”."
+    },
+    "team": {
+      "q": "Do team plans require sharing accounts?",
+      "a": "No. Each member uses their own account, and quotas are calculated per account. The team management page cannot view other members' chat history. If your personal plan has not expired yet, you need to wait until it ends before joining a team."
+    },
+    "sync": {
+      "q": "Can chat history sync between my phone and computer?",
+      "a": "Yes. Cross-device sync is supported — log in with the same account to continue chatting."
+    },
+    "image": {
+      "q": "Can I generate images with AI?",
+      "a": "You can use models in the chat page that support image generation. For professional image creation, try NiceArt, which is billed separately by usage and not included in NiceAIGC memberships."
+    },
+    "backup": {
+      "q": "Do I need to back up my chat history myself?",
+      "a": "We recommend copying or exporting important conversations and saving them locally. Never submit passwords, verification codes, or other sensitive information in chats."
+    },
+    "operation": {
+      "q": "How long has the platform been running? What should I do if I have a problem?",
+      "a": "NiceAIGC has been operating since March 2023. When reporting an issue, include the time of failure and any error messages, and never send your password or verification codes."
+    },
+    "viewPlans": "View Plans",
+    "orderRecords": "Order History",
+    "downloadClient": "Download App",
+    "openNiceArt": "Open NiceArt",
+    "contactSupport": "Contact Support"
+  },
+  "seo": {
+    "shareAlt": "NiceAIGC · ChatGPT, Claude, Gemini, Grok multi-model AI aggregation platform",
+    "title": "NiceAIGC | Direct ChatGPT, Claude, Gemini Mirror & AI Relay in China",
+    "description": {
+      "intro": "{{brand}} is an all-in-one ChatGPT mirror and AI chat relay platform with direct access to GPT, Claude, Gemini, and Grok in China for Q&A, writing, coding, and study.",
+      "purchaseWithTeam": "Low-cost day passes, multi-tier memberships, and team plans are available.",
+      "purchase": "Low-cost day passes and multi-tier memberships are available.",
+      "payment": "Supports {{paymentText}}.",
+      "operating": "Operating since March 2023."
+    },
+    "keywords": {
+      "chatgptMirror": "ChatGPT mirror site",
+      "gptRelay": "GPT relay",
+      "aiRelay": "AI relay",
+      "chatgptDirect": "ChatGPT direct access in China",
+      "claudeMirror": "Claude mirror",
+      "geminiMirror": "Gemini mirror",
+      "aggregation": "multi-model AI aggregation platform",
+      "dayPass": "low-cost day pass",
+      "teamPlan": "team plans"
+    }
+  },
+  "config": {
+    "title": "Star Share",
+    "description": "AI Model Service Platform"
+  },
+  "homePage": {
+    "unavailable": "Site configuration is temporarily unavailable",
+    "reload": "Reload",
+    "wechatTitle": "Open in Browser",
+    "wechatDescription": "Access inside the WeChat in-app browser is not supported. Please open this page in your browser for the full experience."
+  },
+  "paymentMethod": {
+    "wxpay": "WeChat Pay",
+    "alipay": "Alipay",
+    "wechat": "WeChat"
+  },
+  "paymentSelector": {
+    "ariaLabel": "Payment method",
+    "switching": "Switching payment method..."
+  }
+}

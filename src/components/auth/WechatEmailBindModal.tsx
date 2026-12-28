@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useTranslation, Trans } from 'react-i18next';
 import {
   Alert,
   Button,
@@ -60,6 +61,7 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
   onUseEmailLogin,
   onCancel,
 }) => {
+  const { t } = useTranslation('auth');
   const [email, setEmail] = useState('');
   const [emailCode, setEmailCode] = useState('');
   const [password, setPassword] = useState('');
@@ -109,11 +111,11 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
   const validateEmail = (): boolean => {
     const value = email.trim();
     if (!value) {
-      setEmailError('请输入邮箱地址');
+      setEmailError(t('bindModal.emailRequired'));
       return false;
     }
     if (!EMAIL_REGEX.test(value)) {
-      setEmailError('邮箱格式不正确，请检查后重新输入');
+      setEmailError(t('bindModal.emailInvalid'));
       return false;
     }
     setEmailError('');
@@ -122,7 +124,7 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
 
   const sendCode = async () => {
     if (!getCookie('xuserid') || !getCookie('xtoken')) {
-      window.dispatchEvent(new CustomEvent('authFailure', { detail: { binding: true, message: '登录状态已失效，请重新登录' } }));
+      window.dispatchEvent(new CustomEvent('authFailure', { detail: { binding: true, message: t('bindModal.sessionExpired') } }));
       return;
     }
     if (!validateEmail() || sendingCode || countdown > 0) return;
@@ -132,14 +134,14 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
     try {
       const response = await userInfoApi.sendWechatBindEmailCode(email.trim().toLowerCase());
       if (response.code !== 20000) {
-        setError(response.msg || '验证码发送失败，请稍后重试');
+        setError(response.msg || t('bindModal.sendCodeFailed'));
         return;
       }
       setCodeSent(true);
       setCountdown(60);
-      toast.success('验证码已发送，请查收邮箱');
+      toast.success(t('bindModal.codeSent'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '验证码发送失败，请检查网络后重试');
+      setError(err instanceof Error ? err.message : t('bindModal.sendCodeNetworkError'));
     } finally {
       setSendingCode(false);
     }
@@ -148,11 +150,11 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
   const doPrecheck = async () => {
     if (!validateEmail()) return;
     if (!emailCode.trim()) {
-      setError('请输入邮箱验证码');
+      setError(t('bindModal.codeRequired'));
       return;
     }
     if (!/^\d+$/.test(emailCode.trim())) {
-      setError('验证码只能是数字，请重新输入');
+      setError(t('bindModal.codeDigitsOnly'));
       return;
     }
     setPrechecking(true);
@@ -161,7 +163,7 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
     try {
       const response = await userInfoApi.precheckWechatBindEmail(email.trim().toLowerCase(), emailCode.trim());
       if (response.code !== 20000 || !response.data) {
-        setError(response.msg || '邮箱检测失败，请重新获取验证码');
+        setError(response.msg || t('bindModal.precheckFailed'));
         return;
       }
       setPrecheck(response.data as PrecheckData);
@@ -169,7 +171,7 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
         setError('');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '邮箱检测失败，请检查网络后重试');
+      setError(err instanceof Error ? err.message : t('bindModal.precheckNetworkError'));
     } finally {
       setPrechecking(false);
     }
@@ -187,13 +189,13 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
         confirm_email: needsTakeoverConfirm ? confirmEmail.trim().toLowerCase() : undefined,
       });
       if (response.code !== 20000) {
-        setError(response.msg || '邮箱绑定失败，请重试');
+        setError(response.msg || t('bindModal.bindFailed'));
         return;
       }
-      toast.success(needsTakeoverConfirm ? '邮箱已绑定，原邮箱账号已停用' : '邮箱绑定成功');
+      toast.success(needsTakeoverConfirm ? t('bindModal.bindSuccessTakeover') : t('bindModal.bindSuccess'));
       onSuccess();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '邮箱绑定失败，请检查网络后重试');
+      setError(err instanceof Error ? err.message : t('bindModal.bindNetworkError'));
     } finally {
       setBinding(false);
     }
@@ -213,10 +215,10 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
         <ModalHeader className="flex flex-col gap-1">
           <div className="flex items-center gap-2">
             <Shield size={20} className="text-primary" />
-            <span>绑定安全邮箱</span>
+            <span>{t('bindModal.title')}</span>
           </div>
           <p className="text-sm font-normal text-default-500">
-            {onCancel ? '绑定邮箱后才能继续提问。请填写可正常收信的地址。' : '绑定后才能继续使用账号。邮箱将作为登录凭据，请填写可正常收信的地址。'}
+            {onCancel ? t('bindModal.subtitleChat') : t('bindModal.subtitleAccount')}
           </p>
         </ModalHeader>
         <ModalBody>
@@ -225,14 +227,14 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
               <div className="flex items-start gap-2">
                 <AlertCircle size={16} className="mt-0.5 flex-shrink-0 text-primary" />
                 <p className="text-sm text-primary">
-                  为了账户安全，请绑定真实邮箱并设置登录密码。绑定后可使用邮箱 + 密码登录。
+                  {t('bindModal.securityNotice')}
                 </p>
               </div>
             </div>
 
             <div>
               <label className="mb-2 block text-sm font-medium text-default-700">
-                邮箱地址 <span className="text-danger">*</span>
+                {t('bindModal.emailLabel')} <span className="text-danger">*</span>
               </label>
               <div className="flex gap-2">
                 <Input
@@ -244,7 +246,7 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
                     setCodeSent(false);
                     resetPrecheck();
                   }}
-                  placeholder="请输入您的邮箱地址"
+                  placeholder={t('shared.emailPlaceholder')}
                   variant="bordered"
                   isInvalid={Boolean(emailError)}
                   errorMessage={emailError || undefined}
@@ -259,15 +261,15 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
                   onPress={sendCode}
                   className="min-w-[104px]"
                 >
-                  {countdown > 0 ? `${countdown}s` : '发送验证码'}
+                  {countdown > 0 ? t('shared.countdownSeconds', { count: countdown }) : t('shared.sendCode')}
                 </Button>
               </div>
-              {codeSent && <p className="mt-1 text-xs text-success">验证码已发送，请查收邮箱</p>}
+              {codeSent && <p className="mt-1 text-xs text-success">{t('bindModal.codeSent')}</p>}
             </div>
 
             <div>
               <label className="mb-2 block text-sm font-medium text-default-700">
-                邮箱验证码 <span className="text-danger">*</span>
+                {t('shared.emailCodeLabel')} <span className="text-danger">*</span>
               </label>
               <Input
                 value={emailCode}
@@ -278,7 +280,7 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
                     resetPrecheck();
                   }
                 }}
-                placeholder="请输入数字验证码"
+                placeholder={t('bindModal.codePlaceholder')}
                 variant="bordered"
                 type={showCode ? 'text' : 'password'}
                 endContent={
@@ -298,21 +300,21 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
                 isDisabled={prechecking || !emailCode.trim() || !email.trim()}
                 onPress={doPrecheck}
               >
-                检测邮箱并继续
+                {t('bindModal.precheck')}
               </Button>
             )}
 
             {precheck?.exists && precheck.can_takeover && (
               <div className="rounded-lg border border-danger/30 bg-danger/5 p-4 text-sm text-danger-700">
-                <p className="mb-2 font-semibold">该邮箱已注册为独立账号</p>
+                <p className="mb-2 font-semibold">{t('bindModal.takeoverTitle')}</p>
                 <p className="leading-6">
-                  微信登录和邮箱登录目前是两个账号，数据不互通。继续绑定后：
+                  {t('bindModal.takeoverDesc')}
                 </p>
                 <ul className="mt-2 list-disc space-y-1 pl-5 leading-5">
-                  <li>该邮箱会转移到当前微信账号；</li>
-                  <li>原邮箱账号将被永久停用，无法再登录；</li>
-                  <li>原邮箱账号的历史订单、资料、余额不会迁移；</li>
-                  <li>原邮箱账号必须没有有效会员或团队权益。</li>
+                  <li>{t('bindModal.takeoverPoint1')}</li>
+                  <li>{t('bindModal.takeoverPoint2')}</li>
+                  <li>{t('bindModal.takeoverPoint3')}</li>
+                  <li>{t('bindModal.takeoverPoint4')}</li>
                 </ul>
               </div>
             )}
@@ -321,10 +323,10 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
               <Alert
                 color="danger"
                 variant="flat"
-                title="该邮箱账号无法接管"
+                title={t('bindModal.blockedTitle')}
                 description={
-                  precheck?.blockers?.map((item) => item.message).join('；')
-                  || '该邮箱账号仍有有效会员或团队权益。请使用该邮箱登录原账号，或联系客服处理后再绑定。'
+                  precheck?.blockers?.map((item) => item.message).join(t('bindModal.blockerSeparator'))
+                  || t('bindModal.blockedDesc')
                 }
               />
             )}
@@ -333,12 +335,12 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
               <>
                 <div>
                   <label className="mb-2 block text-sm font-medium text-default-700">
-                    设置登录密码 <span className="text-danger">*</span>
+                    {t('bindModal.newPasswordLabel')} <span className="text-danger">*</span>
                   </label>
                   <Input
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
-                    placeholder="请输入密码，至少8位"
+                    placeholder={t('bindModal.passwordPlaceholder')}
                     variant="bordered"
                     type={showPassword ? 'text' : 'password'}
                     endContent={
@@ -347,16 +349,16 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
                       </button>
                     }
                   />
-                  <p className="mt-1 text-xs text-default-400">密码至少8位，用于邮箱 + 密码登录</p>
+                  <p className="mt-1 text-xs text-default-400">{t('bindModal.passwordHint')}</p>
                 </div>
                 <div>
                   <label className="mb-2 block text-sm font-medium text-default-700">
-                    确认密码 <span className="text-danger">*</span>
+                    {t('bindModal.confirmPasswordLabel')} <span className="text-danger">*</span>
                   </label>
                   <Input
                     value={passwordConfirm}
                     onChange={(event) => setPasswordConfirm(event.target.value)}
-                    placeholder="请再次输入密码"
+                    placeholder={t('bindModal.confirmPasswordPlaceholder')}
                     variant="bordered"
                     type={showPasswordConfirm ? 'text' : 'password'}
                     endContent={
@@ -372,11 +374,11 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
             {needsTakeoverConfirm && (
               <div className="space-y-3 rounded-lg border border-warning/30 bg-warning/5 p-4">
                 <Checkbox isSelected={confirmed} onValueChange={setConfirmed} size="sm">
-                  <span className="text-sm text-default-700">我确认原邮箱账号不再使用，并同意停用该账号</span>
+                  <span className="text-sm text-default-700">{t('bindModal.confirmTakeover')}</span>
                 </Checkbox>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-default-600">
-                    请输入该邮箱地址确认
+                    {t('bindModal.confirmEmailLabel')}
                   </label>
                   <Input
                     value={confirmEmail}
@@ -400,19 +402,19 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
           </div>
         </ModalBody>
         <ModalFooter className="flex-col items-stretch gap-2 sm:flex-row">
-          {onCancel && <Button variant="light" isDisabled={binding} onPress={onCancel}>暂不绑定</Button>}
+          {onCancel && <Button variant="light" isDisabled={binding} onPress={onCancel}>{t('bindModal.cancel')}</Button>}
           {blocked && onUseEmailLogin && (
             <Button variant="flat" color="primary" onPress={onUseEmailLogin}>
-              改用邮箱账号登录
+              {t('bindModal.useEmailLogin')}
             </Button>
           )}
           {readyForBind && (
             <Button color="primary" fullWidth isLoading={binding} isDisabled={!canSubmit} onPress={bind}>
-              {needsTakeoverConfirm ? '确认绑定并停用原账号' : '绑定邮箱'}
+              {needsTakeoverConfirm ? t('bindModal.confirmBind') : t('bindModal.bind')}
             </Button>
           )}
           <p className="text-center text-xs text-default-400">
-            有疑问请联系 <a className="text-primary hover:underline" href="mailto:admin@nice188.com">admin@nice188.com</a>
+            <Trans i18nKey="bindModal.contact" ns="auth" components={{ a: <a className="text-primary hover:underline" href="mailto:admin@nice188.com">admin@nice188.com</a> }} />
           </p>
         </ModalFooter>
       </ModalContent>

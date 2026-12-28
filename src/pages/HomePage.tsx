@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useWhiteLabel } from '../contexts/WhiteLabelContext';
 import { siteBrand, siteIdentity } from '../utils/siteBrand';
@@ -27,22 +28,23 @@ function SelfHome() {
 }
 
 export default function HomePage() {
+  const { t } = useTranslation('home');
   const site = useWhiteLabel();
   const { search } = useLocation();
   if (site.loading) return <div className="min-h-screen bg-white" aria-busy="true" />;
   const identity = siteIdentity(site);
   if (!identity) return (
     <main className="mx-auto max-w-xl p-8" role="alert">
-      <h1 className="text-xl font-semibold">站点配置暂时不可用</h1>
-      <button className="mt-4 text-primary" onClick={() => window.location.reload()}>重新加载</button>
+      <h1 className="text-xl font-semibold">{t('homePage.unavailable')}</h1>
+      <button className="mt-4 text-primary" onClick={() => window.location.reload()}>{t('homePage.reload')}</button>
     </main>
   );
   if (identity !== 'self') return <Navigate replace to={{ pathname: '/login', search }} />;
   return <>
     <SEOHead site={site} brand={siteBrand(site)} />
     {isWeChatBrowser() ? (
-      <ForceBrowserPage siteName="" customTitle="需要在浏览器中打开"
-        customDescription="暂不支持在微信内置浏览器中访问。请您使用浏览器打开本页面，享受完整功能。" />
+      <ForceBrowserPage siteName="" customTitle={t('homePage.wechatTitle')}
+        customDescription={t('homePage.wechatDescription')} />
     ) : <SelfHome />}
   </>;
 }

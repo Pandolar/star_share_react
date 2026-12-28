@@ -1,0 +1,176 @@
+{
+  "actions": {
+    "applyFilters": "Apply Filters",
+    "clearAll": "Clear All",
+    "clearFilters": "Clear Filters",
+    "close": "Close",
+    "copy": "Copy",
+    "refresh": "Refresh",
+    "reset": "Reset",
+    "retry": "Retry"
+  },
+  "errors": {
+    "fetchOrders": "Failed to load order history",
+    "network": "Network error"
+  },
+  "status": {
+    "all": "All",
+    "allOrders": "All Orders",
+    "cancelled": "Cancelled",
+    "completed": "Completed",
+    "ended": "Ended",
+    "pending": "Pending Payment",
+    "reconciling": "Payment Received, Under Review",
+    "redeemed": "Redeemed",
+    "refundPending": "Refund Pending",
+    "refunded": "Refunded",
+    "unknown": "Unknown Status"
+  },
+  "invoiceStatus": {
+    "awaiting_payment": "Invoice Awaiting Payment",
+    "pending_issue": "Pending Invoice",
+    "processing": "Invoicing",
+    "on_hold": "Invoicing On Hold",
+    "issued": "Invoiced",
+    "cancelled": "Invoicing Cancelled",
+    "payment_exception": "Invoice Payment Exception",
+    "notRequested": "No invoice selected; cannot be requested later",
+    "unknown": "Unknown Invoice Status"
+  },
+  "history": {
+    "title": "Order History",
+    "subtitle": "View your historical orders and transactions",
+    "searchPlaceholder": "Search order ID, plan name...",
+    "filterStatusPlaceholder": "Filter by status",
+    "currentFilters": "Current filters:",
+    "searchChip": "Search: {{query}}",
+    "statusChip": "Status: {{status}}",
+    "resultCount_one": "Found {{count}} order",
+    "resultCount_other": "Found {{count}} orders",
+    "resultFiltered": " (filtered from {{total}})",
+    "pageInfo": "Page {{page}} of {{totalPages}}",
+    "noMatch": "No matching orders found",
+    "empty": "No order history yet",
+    "invoiceEmailTip": "Sent to your email. Please check your inbox. If you don't receive it, check your spam folder or contact support."
+  },
+  "stats": {
+    "total": "Total Orders"
+  },
+  "state": {
+    "loading": "Loading...",
+    "loadFailed": "Failed to Load"
+  },
+  "order": {
+    "cdkRedeem": "Redemption Code",
+    "paidAmount": "Paid: {{amount}}",
+    "amountPaid": "Paid",
+    "amountPayable": "Amount Due",
+    "detailTitle": "Order Details",
+    "backToList": "Back to Order List",
+    "redeemTime": "Redemption Time",
+    "orderTime": "Order Time",
+    "unknownTime": "Time unknown",
+    "type": "Order Type",
+    "orderId": "Order ID",
+    "copyOrderIdAria": "Copy order ID",
+    "copySuccess": "Order ID copied",
+    "copyFailed": "Copy failed. Long-press the order ID to copy it manually."
+  },
+  "invoice": {
+    "title": "Invoice Status"
+  },
+  "invoiceNote": {
+    "issued": "The invoice has been sent to your invoice email. Please check your inbox.",
+    "onHold": "Your invoice request is on hold. Contact support to resume invoicing.",
+    "deliveryEstimate": "Expected to be issued within {{days}} business days and sent to your invoice email. Please check your inbox.",
+    "deliveryEstimateShort": "Expected to be issued within {{days}} business days and sent to your invoice email."
+  },
+  "filters": {
+    "title": "Filter Orders",
+    "queryLabel": "Order ID or order name",
+    "startDate": "Start Date",
+    "endDate": "End Date",
+    "allStatsTitle": "All Orders Summary",
+    "paidTotal": "Recorded paid total <strong>{{amount}}</strong>"
+  },
+  "mobile": {
+    "refreshAria": "Refresh orders",
+    "filter": "Filter",
+    "filtered": "Filtered",
+    "statusFilterAria": "Filter by order status",
+    "loading": "Loading orders...",
+    "filterResults": "Filtered Results",
+    "recentOrders": "Recent Orders",
+    "loadMore": "Load More",
+    "clearFilters": "Clear Filters"
+  },
+  "usage": {
+    "title": "Usage Quota",
+    "resetQuota": "Reset Quota ({{price}})",
+    "empty": "No quota limit information for your current plan"
+  },
+  "quota": {
+    "today": "Today",
+    "status": {
+      "unsupported": "Not Supported",
+      "empty": "Quota Used Up",
+      "low": "Running Low",
+      "sufficient": "Quota Available",
+      "normal": "Available"
+    },
+    "name": {
+      "allModels": "Usage by Model",
+      "otherModels": "Other Models"
+    },
+    "unit": {
+      "point_one": "point",
+      "point_other": "points",
+      "use_one": "use",
+      "use_other": "uses"
+    },
+    "rule": {
+      "sliding": "Up to {{limit}} {{unit}} in the last {{window}}",
+      "fixed": "{{limit}} {{unit}} per {{window}}"
+    },
+    "remaining": {
+      "low": "Only <strong>{{remaining}}</strong> {{unit}} left",
+      "normal": "<strong>{{remaining}}</strong> {{unit}} left"
+    },
+    "used": "Used {{used}} / {{limit}} {{unit}}",
+    "remainingAria": "{{name}} remaining quota",
+    "remainingValueText": "{{remaining}} {{unit}} remaining",
+    "refresh": "Refresh Quota",
+    "activeNotice": "Your plan is still active. No renewal needed—just wait for recovery.",
+    "models": {
+      "shared_one": "View {{count}} model sharing this quota",
+      "shared_other": "View {{count}} models sharing this quota",
+      "info": "View Model Details"
+    },
+    "model": {
+      "cost": "{{cost}} {{unit}} per use",
+      "insufficient": "Insufficient Quota",
+      "maxRuns_one": "Up to {{count}} time",
+      "maxRuns_other": "Up to {{count}} times"
+    },
+    "recovery": {
+      "expectedSliding": "Expected to start recovering gradually at {{when}}",
+      "expectedRestore": "Expected to restore {{limit}} {{unit}} at {{when}}",
+      "unavailable": "Recovery time unavailable",
+      "afterUse": "Recovers gradually over time after use",
+      "firstUse": "Timer starts on first use",
+      "updating": "Updating quota...",
+      "startsIn": "Starts recovering in {{time}}",
+      "autoRestoresIn": "Auto-restores in {{time}}",
+      "expectedSlidingDetail": "Expected to gradually recover based on usage starting at {{when}}.",
+      "expectedRestoreDetail": "Expected to restore {{limit}} {{unit}} at {{when}}."
+    },
+    "plan": {
+      "promptBoth": "Don't want to wait? Renew or upgrade your plan to restore quota immediately.",
+      "promptRenew": "Renew your current plan to restore quota immediately.",
+      "promptUpgrade": "Upgrade your plan to restore quota immediately.",
+      "upgradeMore": "Upgrade to a higher-tier plan for more uses.",
+      "renew": "Renew Plan",
+      "upgrade": "Upgrade Plan"
+    }
+  }
+}

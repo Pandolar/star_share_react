@@ -1,15 +1,17 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { appLink, defaultAnnouncement, links, models, tasks } from '../../config/homeContent';
+import { useTranslation } from 'react-i18next';
+import { appLink, links, models, tasks } from '../../config/homeContent';
 import type { HomeOptions } from '../../config/homeContent';
 import { Icon } from './Icons';
 
 const noticeKey = 'home:dismissed-announcement';
 
 export function Announcement({ message, speedTest }: { message?: string; speedTest: boolean }) {
+  const { t } = useTranslation('home');
   const [hidden, setHidden] = useState(() => {
     try { return localStorage.getItem(noticeKey); } catch { return null; }
   });
-  const text = typeof message === 'string' ? message.trim() : defaultAnnouncement;
+  const text = typeof message === 'string' ? message.trim() : t('announcement.default', { version: models[0].version });
   if (!text || hidden === text) return null;
   function close() {
     setHidden(text);
@@ -17,9 +19,9 @@ export function Announcement({ message, speedTest }: { message?: string; speedTe
   }
   return (
     <div className="announcement">
-      {speedTest ? <a href={links.speedTest}><Icon name="star" /><span>{text}</span><b>立即进入</b><Icon name="arrow" /></a>
-        : <a href="#models"><Icon name="star" /><span>{text}</span><b>探索最新模型</b><Icon name="arrow" /></a>}
-      <button aria-label="关闭公告" onClick={close}><Icon name="cross" /></button>
+      {speedTest ? <a href={links.speedTest}><Icon name="star" /><span>{text}</span><b>{t('announcement.enterNow')}</b><Icon name="arrow" /></a>
+        : <a href="#models"><Icon name="star" /><span>{text}</span><b>{t('announcement.exploreModels')}</b><Icon name="arrow" /></a>}
+      <button aria-label={t('announcement.dismiss')} onClick={close}><Icon name="cross" /></button>
     </div>
   );
 }
@@ -30,6 +32,7 @@ export function Brand({ logo, brand }: Branding) {
 }
 
 export function Navigation({ options, signedIn, ...branding }: Branding & { options: HomeOptions; signedIn: boolean }) {
+  const { t } = useTranslation('home');
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -53,23 +56,23 @@ export function Navigation({ options, signedIn, ...branding }: Branding & { opti
   return (
     <header><div className="wrap header-row">
       <Brand {...branding} />
-      <nav id="nav" aria-label="主导航" className={open ? 'open' : ''}>
-        <a href="#models">模型广场</a>
-        {options.plans && <a href="#plans">会员套餐</a>}
-        <a href="#steps">快速上手</a><a href="#faq">常见问题</a>
-        <a href={links.download} target="_blank" rel="noopener noreferrer">客户端下载 <Icon name="external" /></a>
-        {options.support && <a className="mobile-only" href={options.memberLink('support')}>在线客服</a>}
+      <nav id="nav" aria-label={t('nav.ariaLabel')} className={open ? 'open' : ''}>
+        <a href="#models">{t('nav.models')}</a>
+        {options.plans && <a href="#plans">{t('nav.plans')}</a>}
+        <a href="#steps">{t('nav.steps')}</a><a href="#faq">{t('nav.faq')}</a>
+        <a href={links.download} target="_blank" rel="noopener noreferrer">{t('nav.download')} <Icon name="external" /></a>
+        {options.support && <a className="mobile-only" href={options.memberLink('support')}>{t('nav.support')}</a>}
       </nav>
       <div className="actions">
-        {options.support && <a className="help" href={options.memberLink('support')}><Icon name="headset" />在线客服</a>}
+        {options.support && <a className="help" href={options.memberLink('support')}><Icon name="headset" />{t('nav.support')}</a>}
         {signedIn ? <>
-          <a href={options.memberLink()}>会员中心</a>
-          {options.speedTest && <a className="btn primary-action small" href={links.speedTest}>开始对话 <Icon name="arrow" /></a>}
+          <a href={options.memberLink()}>{t('nav.memberCenter')}</a>
+          {options.speedTest && <a className="btn primary-action small" href={links.speedTest}>{t('nav.startChat')} <Icon name="arrow" /></a>}
         </> : <>
-          <a href={appLink('/login')}>登录</a>
-          {options.register && <a className="btn primary-action small" href={appLink('/register')}>注册账号 <Icon name="external" /></a>}
+          <a href={appLink('/login')}>{t('nav.login')}</a>
+          {options.register && <a className="btn primary-action small" href={appLink('/register')}>{t('nav.register')} <Icon name="external" /></a>}
         </>}
-        <button className="mobile-only" ref={toggle} aria-controls="nav" aria-expanded={open} aria-label="导航菜单"
+        <button className="mobile-only" ref={toggle} aria-controls="nav" aria-expanded={open} aria-label={t('nav.menu')}
           onClick={() => setOpen(!open)}><Icon name={open ? 'cross' : 'menu'} /></button>
       </div>
     </div></header>
@@ -91,37 +94,39 @@ const paths = [models, tasks].map((nodes, side) => nodes.map(({ name }, i) => {
 }));
 
 export function Start({ options }: { options: HomeOptions }) {
+  const { t } = useTranslation('home');
   const { speedTest, memberLink } = options;
   return <a className="btn primary-action" href={speedTest ? links.speedTest : memberLink()}>
-    <Icon name="chat" />{speedTest ? '开始对话' : '会员中心'}<Icon name="arrow" />
+    <Icon name="chat" />{speedTest ? t('nav.startChat') : t('nav.memberCenter')}<Icon name="arrow" />
   </a>;
 }
 
 export function Hero({ options, logo, brand }: Branding & { options: HomeOptions }) {
+  const { t } = useTranslation('home');
   const { speedTest, plans } = options;
   const now = new Date();
   const year = now.getFullYear() - 2023 + (now.getMonth() >= 2 ? 1 : 0);
-  const duration = typeof window === 'undefined' ? '稳定运营' : `稳定运营第 ${year} 年`;
+  const duration = typeof window === 'undefined' ? t('hero.operating') : t('hero.operatingYears', { year });
   const center = <><img src={logo} alt="" /><span>{brand}</span></>;
   return (
     <section className="hero" aria-labelledby="title">
       <div className="sky" aria-hidden="true"><svg className="waves" viewBox="0 0 1440 640" preserveAspectRatio="none">{waves}</svg></div>
       <div className="intro wrap">
-        <a className="badge" href="#service"><i />{duration}<span />始于 2023 年</a>
-        <h1 id="title">一个入口，<wbr />畅用<span>全球 AI</span></h1>
-        <p>一站式 ChatGPT 镜像聚合平台，<span>国内直连！</span></p>
+        <a className="badge" href="#service"><i />{duration}<span />{t('hero.since')}</a>
+        <h1 id="title">{t('hero.title1')}<wbr />{t('hero.title2')}<span>{t('hero.title3')}</span></h1>
+        <p>{t('hero.subtitle')}<span>{t('hero.direct')}</span></p>
         <div className="hero-links">
           <Start options={options} />
-          <a className="btn secondary-action" href={plans ? '#plans' : '#models'}><Icon name="crown" />{plans ? '查看套餐' : '模型广场'}</a>
+          <a className="btn secondary-action" href={plans ? '#plans' : '#models'}><Icon name="crown" />{plans ? t('hero.viewPlans') : t('nav.models')}</a>
         </div>
       </div>
-      <div className="map wrap" role="group" aria-label={speedTest ? '点击任一模型或场景，测速后进入对话' : '模型和使用场景'}>
+      <div className="map wrap" role="group" aria-label={speedTest ? t('hero.mapSpeedTestAria') : t('hero.mapAria')}>
         <svg className="lines" viewBox="0 0 1000 260" preserveAspectRatio="none" aria-hidden="true">{paths}</svg>
         <div className="nodes providers">{models.map(({ name, icon }) => {
           const node = <><img src={icon} alt="" />{name}</>;
           return speedTest ? <a key={name} href={links.speedTest}>{node}</a> : <span key={name}>{node}</span>;
         })}</div>
-        {speedTest ? <a className="hub" href={links.speedTest} aria-label={`${brand} 测速并开始对话`}>{center}</a> : <span className="hub">{center}</span>}
+        {speedTest ? <a className="hub" href={links.speedTest} aria-label={t('hero.hubSpeedTestAria', { brand })}>{center}</a> : <span className="hub">{center}</span>}
         <div className="nodes scenarios">{tasks.map(({ name, icon }) => {
           const node = <><Icon name={icon} />{name}</>;
           return speedTest ? <a key={name} href={links.speedTest}>{node}</a> : <span key={name}>{node}</span>;

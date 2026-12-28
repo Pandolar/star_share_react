@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Skeleton } from '@heroui/react';
 import { Copy, Headphones } from 'lucide-react';
+import i18n from '../../../i18n';
+import { formatMoney } from '../../../i18n/format';
 import { customerServiceApi } from '../../../services/userApi';
 import { useCustomerService } from '../../../contexts/CustomerServiceContext';
 import ChatComposer from '../../../components/chat/ChatComposer';
@@ -19,11 +22,12 @@ const fileData = (file: File) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('读取附件失败'));
+    reader.onerror = () => reject(new Error(i18n.t('user-misc:customerService.error.readAttachment')));
     reader.readAsDataURL(file);
   });
 
 export default function CustomerServiceTab(): React.ReactElement {
+  const { t } = useTranslation('user-misc');
   const { config, loading, unreadByConversation, applyConversationRead, refreshUnread } = useCustomerService();
   const [selected, setSelected] = useState<ChatConversation | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -45,7 +49,7 @@ export default function CustomerServiceTab(): React.ReactElement {
     const remaining = getCheckoutRemainingMs({ expires_at: cardPayment.expires_at, expires_in_seconds: cardPayment.expires_in_seconds ?? undefined });
     const timer = window.setTimeout(() => {
       setCardPayment(null);
-      toast.warning('本次支付已超时，请勿再使用旧二维码；如已付款，请先核对收款卡片。');
+      toast.warning(i18n.t('user-misc:customerService.toast.paymentExpired'));
     }, remaining);
     return () => window.clearTimeout(timer);
   }, [cardPayment]);
@@ -64,7 +68,7 @@ export default function CustomerServiceTab(): React.ReactElement {
         : null;
       setSelected((current) => (next && current?.id === next.id ? { ...current, ...next } : next));
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : '获取会话失败');
+      toast.error(error instanceof Error ? error.message : i18n.t('user-misc:customerService.error.loadConversation'));
     }
   }, [unreadByConversation]);
 
@@ -91,7 +95,7 @@ export default function CustomerServiceTab(): React.ReactElement {
       if (!params.before_id) applyConversationRead(conversationId, response.unread);
       return { ...response, conversation: readConversation };
     } catch (error) {
-      if (!params.silent) toast.error(error instanceof Error ? error.message : '获取消息失败');
+      if (!params.silent) toast.error(error instanceof Error ? error.message : i18n.t('user-misc:customerService.error.loadMessages'));
       throw error;
     } finally {
       if (initialLoad) setLoadingMessages(false);
@@ -164,7 +168,7 @@ export default function CustomerServiceTab(): React.ReactElement {
       closed_at: null,
       closed_by: null,
       last_message_at: message.created_at,
-      last_message_preview: message.content || '附件消息',
+      last_message_preview: message.content || t('attachmentPreview'),
       last_message_role: message.role,
     };
     setSelected((current) => (current?.id === next.id ? next : current));
@@ -197,7 +201,7 @@ export default function CustomerServiceTab(): React.ReactElement {
       setComposerValue('');
       setAttachments([]);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : '发送失败');
+      toast.error(error instanceof Error ? error.message : t('error.sendFailed'));
     } finally {
       setSending(false);
     }
@@ -208,18 +212,18 @@ export default function CustomerServiceTab(): React.ReactElement {
     try {
       const payment = await customerServiceApi.payCard({ message_id: message.id, device: isMobileDevice ? 'mobile' : 'pc' });
       if (payment.status === 'paid') {
-        toast.success('该卡片已支付，无需重复操作');
+        toast.success(t('toast.alreadyPaid'));
         if (selected) await loadMessages(selected.id, { silent: true }).catch(() => {});
         return;
       }
       // 手机端先展示支付信息弹窗，再自动跳转；跳转失败时仍可在弹窗里手动打开。
       setCardPayment(payment);
       if (isMobileDevice && payment.payment_url) {
-        toast.success('正在打开支付页面…');
+        toast.success(t('toast.openingPayment'));
         window.setTimeout(() => { window.location.href = payment.payment_url as string; }, 200);
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : '创建支付失败');
+      toast.error(error instanceof Error ? error.message : t('error.createPayment'));
     } finally {
       setPayingCardId(null);
     }
@@ -250,12 +254,12 @@ export default function CustomerServiceTab(): React.ReactElement {
   }, [builtinChatReady, isMobileDevice]);
 
   if (loading) return <Skeleton className="support-loading h-96 rounded-xl" />;
-  if (!config || config.provider !== 'builtin') return <div className="py-12 text-center text-default-500">在线客服暂未开启</div>;
+  if (!config || config.provider !== 'builtin') return <div className="py-12 text-center text-default-500">{t('disabled')}</div>;
 
   return (
     <section ref={chatSection} className="support-chat flex h-[calc(100dvh-12rem)] min-h-[360px] max-h-[720px] flex-col overflow-hidden rounded-xl border border-default-200 bg-content1 sm:h-[min(70vh,720px)] sm:min-h-[520px]">
       <div className="community-desktop-heading border-b border-default-200 p-3">
-        <p className="font-semibold">在线客服</p>
+        <p className="font-semibold">{t('title')}</p>
       </div>
       {typeof config.announcement === 'string' && config.announcement.trim() && <div className="support-announcement border-b border-warning-200 bg-warning-50 px-3 py-2 text-sm text-warning-800">{config.announcement}</div>}
       {selected ? (
@@ -288,7 +292,7 @@ export default function CustomerServiceTab(): React.ReactElement {
           onValueChange={setComposerValue}
           onSend={() => void send()}
           sending={sending}
-          placeholder={selected ? '输入消息…' : '输入消息，开始咨询…'}
+          placeholder={selected ? t('placeholder.active') : t('placeholder.start')}
           maxLength={config.limits.max_content_length}
           attachmentConfig={config.attachments}
           attachments={attachments}
@@ -298,33 +302,33 @@ export default function CustomerServiceTab(): React.ReactElement {
       </div>
       <Modal isOpen={Boolean(cardPayment)} onOpenChange={(open) => { if (!open) setCardPayment(null); }} size="sm" placement="center">
         <ModalContent>
-          <ModalHeader>扫码支付</ModalHeader>
+          <ModalHeader>{t('payModal.title')}</ModalHeader>
           <ModalBody className="items-center gap-3">
             <p className="text-sm text-default-500">
-              请使用{paymentMethodLabel(cardPayment?.pay_type || 'alipay')}支付 ¥{cardPayment?.payable_amount || '--'}
+              {t('payModal.prompt', { method: paymentMethodLabel(cardPayment?.pay_type || 'alipay'), amount: cardPayment?.payable_amount ? formatMoney(cardPayment.payable_amount) : '¥--' })}
             </p>
-            {isMobileDevice && <p className="text-center text-xs text-default-400">若支付页面无法打开，请复制链接到手机浏览器继续支付。</p>}
+            {isMobileDevice && <p className="text-center text-xs text-default-400">{t('payModal.mobileHint')}</p>}
             {cardPayment && (
               <img
                 src={generateQRCodeDataUrl(cardPayment.qr_code || cardPayment.payment_url || '')}
-                alt="支付二维码"
+                alt={t('payModal.qrAlt')}
                 className="h-52 w-52 rounded-lg border border-default-200"
               />
             )}
-            <p className="text-xs text-default-400">支付完成后卡片会自动更新为已支付</p>
+            <p className="text-xs text-default-400">{t('payModal.afterPayHint')}</p>
           </ModalBody>
           <ModalFooter className="flex-wrap gap-2">
             {cardPayment?.payment_url && (
               <>
                 <Button variant="flat" color="primary" onPress={() => window.open(cardPayment.payment_url || '', '_blank')}>
-                  打开支付页面
+                  {t('payModal.openPayment')}
                 </Button>
                 <Button variant="flat" startContent={<Copy size={14} />} onPress={() => {
-                  void navigator.clipboard.writeText(cardPayment.payment_url || '').then(() => toast.success('支付链接已复制')).catch(() => toast.error('复制失败，请长按链接手动复制'));
-                }}>复制链接</Button>
+                  void navigator.clipboard.writeText(cardPayment.payment_url || '').then(() => toast.success(t('toast.linkCopied'))).catch(() => toast.error(t('toast.copyFailed')));
+                }}>{t('payModal.copyLink')}</Button>
               </>
             )}
-            <Button variant="light" onPress={() => setCardPayment(null)}>关闭</Button>
+            <Button variant="light" onPress={() => setCardPayment(null)}>{t('payModal.close')}</Button>
           </ModalFooter>
         </ModalContent>
       </Modal>

@@ -3,6 +3,7 @@
  * 提供用户个人信息管理、订阅套餐、订单记录等功能的统一入口
  */
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Card, CardBody, Button } from '@heroui/react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -52,58 +53,60 @@ interface TabConfig {
 }
 
 // Tab配置数组（全量，白牌模式下会过滤）
-const ALL_TAB_CONFIGS: TabConfig[] = [
+type TabConfigSource = Omit<TabConfig, 'label'> & { labelKey: string };
+
+const ALL_TAB_CONFIGS: TabConfigSource[] = [
   {
     key: 'announcements',
-    label: '公告通知',
+    labelKey: 'nav.announcements',
     icon: <Bell size={20} />,
     component: AnnouncementTab
   },
   {
     key: 'profile',
-    label: '个人主页',
+    labelKey: 'nav.profile',
     icon: <User size={20} />,
     component: ProfileTab
   },
   {
     key: 'subscription',
-    label: '订阅套餐',
+    labelKey: 'nav.subscription',
     icon: <Package size={20} />,
     component: SubscriptionTab
   },
   {
     key: 'team',
-    label: '组织团队',
+    labelKey: 'nav.team',
     icon: <Users size={20} />,
     component: TeamTab
   },
   {
     key: 'orders',
-    label: '订单记录',
+    labelKey: 'nav.orders',
     icon: <FileText size={20} />,
     component: OrderHistoryTab
   },
   {
     key: 'activity',
-    label: '限时活动',
+    labelKey: 'nav.activity',
     icon: <Sparkles size={20} />,
     component: LimitedActivityTab
   },
   {
     key: 'invite',
-    label: '邀请好友',
+    labelKey: 'nav.invite',
     icon: <MessageCircle size={20} />,
     component: InviteTab
   },
   {
     key: 'support',
-    label: '在线客服',
+    labelKey: 'nav.support',
     icon: <Headphones size={20} />,
     component: CustomerServiceTab
   },
   {
     key: 'about',
-    label: '关于我们',
+    labelKey: 'nav.about',
     icon: <Building2 size={20} />,
     component: AboutUsTab
   },
@@ -111,6 +114,7 @@ const ALL_TAB_CONFIGS: TabConfig[] = [
 
 const UserCenter: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { t } = useTranslation('user-center');
 
   // 关键：activeTab 直接从 URL 初始化，避免“挂载后再切换”导致的白屏。
   // 若初始固定为 'subscription'，直链访问 ?tab=profile 时会先渲染 subscription，
@@ -150,7 +154,7 @@ const UserCenter: React.FC = () => {
   const [tabBadges, setTabBadges] = useState<Record<string, string>>({});
   const [inviteUnreadCount, setInviteUnreadCount] = useState(0);
   const [activityVisible, setActivityVisible] = useState(false);
-  const [activityTitle, setActivityTitle] = useState('限时活动');
+  const [activityTitle, setActivityTitle] = useState('');
   const navigate = useNavigate();
   const { config: customerServiceConfig, loading: customerServiceLoading, unread: supportUnreadCount } = useCustomerService();
 
@@ -163,7 +167,10 @@ const UserCenter: React.FC = () => {
     if (tab.key === 'about' && (!features.about || !aboutVisible)) return false;
     if (tab.key === 'support' && (!features.customer_service || customerServiceConfig?.provider !== 'builtin' || !(customerServiceConfig.entry?.tab_enabled || (mobile && customerServiceConfig.entry?.floating_enabled)))) return false;
     return true;
-  }).map((tab) => tab.key === 'activity' ? { ...tab, label: activityTitle } : tab), [aboutVisible, activityTitle, activityVisible, customerServiceConfig, features, teamTabVisible, mobile]);
+  }).map(({ labelKey, ...tab }) => ({
+    ...tab,
+    label: tab.key === 'activity' && activityTitle ? activityTitle : t(labelKey),
+  })), [aboutVisible, activityTitle, activityVisible, customerServiceConfig, features, teamTabVisible, mobile, t]);
 
   // 使用认证检查Hook
   const { isAuthenticated, isChecking, countdown } = useAuthCheck({
@@ -232,7 +239,7 @@ const UserCenter: React.FC = () => {
         if (cancelled) return;
         setAboutVisible(response.code === 20000 && response.data?.about_enabled === true);
         setActivityVisible(response.code === 20000 && response.data?.limited_activity_enabled === true);
-        setActivityTitle(response.data?.limited_activity_title || '限时活动');
+        setActivityTitle(response.data?.limited_activity_title || '');
       })
       .catch(() => {
         if (!cancelled) {
@@ -418,7 +425,7 @@ const UserCenter: React.FC = () => {
         <Card>
           <CardBody className="p-8 text-center">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-4"></div>
-            <p className="text-default-600">检查登录状态中...</p>
+            <p className="text-default-600">{t('authCheck.checking')}</p>
           </CardBody>
         </Card>
       </div>
@@ -432,19 +439,19 @@ const UserCenter: React.FC = () => {
         <Card>
           <CardBody className="p-8 text-center">
             <div className="text-red-500 text-6xl mb-4">⚠️</div>
-            <h2 className="text-xl font-semibold text-default-900 mb-2">登录状态异常</h2>
-            <p className="text-default-600 mb-4">系统检测到您的登录状态已过期</p>
+            <h2 className="text-xl font-semibold text-default-900 mb-2">{t('authCheck.abnormalTitle')}</h2>
+            <p className="text-default-600 mb-4">{t('authCheck.expiredDesc')}</p>
             <div className="text-2xl font-bold text-red-500 mb-2">{countdown}</div>
-            <p className="text-sm text-default-500">秒后将自动返回首页，请重新登录</p>
+            <p className="text-sm text-default-500">{t('authCheck.redirectSuffix')}</p>
           </CardBody>
         </Card>
       </div>
     );
   }
 
-  if (siteError) return <div role="alert" className="p-8 text-center">站点暂不可用，请稍后刷新重试。</div>;
+  if (siteError) return <div role="alert" className="p-8 text-center">{t('site.unavailable')}</div>;
   if (mobile) {
-    if (siteLoading) return <div role="status" className="p-8 text-center">正在加载个人中心…</div>;
+    if (siteLoading) return <div role="status" className="p-8 text-center">{t('site.loadingCenter')}</div>;
     return (
       <>
         <MobileCenter
@@ -471,8 +478,8 @@ const UserCenter: React.FC = () => {
               const badge = tab.key === 'support' && supportUnreadCount > 0 ? String(Math.min(supportUnreadCount, customerServiceConfig?.badge?.max_display || 99)) : undefined;
               return <Button key={tab.key} size="sm" variant={isActive ? 'solid' : 'bordered'} color={isActive ? 'primary' : 'default'} className="flex-shrink-0" onPress={() => switchTab(tab.key)} startContent={tab.icon} endContent={badge ? <span className="min-w-5 rounded-full bg-danger px-1.5 py-0.5 text-center text-xs font-semibold text-white">{badge}</span> : undefined}>{tab.label}</Button>;
             })}
-            <Button size="sm" onPress={() => navigate('/jumpns')}>{isAgentStorefront ? '进入服务' : '回到聊天'}</Button>
-            <Button size="sm" variant="light" onPress={() => setLogoutModalOpen(true)}>退出登录</Button>
+            <Button size="sm" onPress={() => navigate('/jumpns')}>{isAgentStorefront ? t('actions.enterService') : t('actions.backToChat')}</Button>
+            <Button size="sm" variant="light" onPress={() => setLogoutModalOpen(true)}>{t('actions.logout')}</Button>
             <LocaleSwitch />
           </div>
         </div>
@@ -486,7 +493,7 @@ const UserCenter: React.FC = () => {
                 <div className="flex items-start gap-3 flex-1">
                   <AlertCircle size={20} className="text-danger flex-shrink-0 mt-0.5" />
                   <p className="text-sm text-danger-700 leading-5">
-                    你的账号尚未绑定真实邮箱。为了您的账户安全，请尽快绑定邮箱。
+                    {t('emailBanner.notice')}
                   </p>
                 </div>
                 <Button
@@ -495,7 +502,7 @@ const UserCenter: React.FC = () => {
                   className="self-start sm:self-auto flex-shrink-0"
                   onPress={goBindEmail}
                 >
-                  立即绑定
+                  {t('actions.bindNow')}
                 </Button>
               </div>
             </CardBody>
@@ -511,13 +518,13 @@ const UserCenter: React.FC = () => {
           >
             <Card className="sticky top-6">
               <CardBody className="p-6">
-                <h2 className="text-lg font-semibold text-default-900 mb-4">导航菜单</h2>
+                <h2 className="text-lg font-semibold text-default-900 mb-4">{t('nav.title')}</h2>
                 <nav className="space-y-2">
                   {tabConfigs.map(tab => renderTabItem(tab))}
                 </nav>
                 <div className="my-6 border-t border-default-200"></div>
                 <motion.button onClick={() => navigate('/jumpns')} className="w-full flex items-center gap-3 rounded-lg bg-blue-600 px-4 py-3 text-left text-white shadow-sm transition-all duration-200 hover:bg-blue-700" whileHover={{ x: 4 }} whileTap={{ scale: 0.98 }}>
-                  <span className="flex-shrink-0"><MessageCircle size={20} /></span><span className="flex-1 font-medium">{isAgentStorefront ? '进入服务' : '回到聊天'}</span>
+                  <span className="flex-shrink-0"><MessageCircle size={20} /></span><span className="flex-1 font-medium">{isAgentStorefront ? t('actions.enterService') : t('actions.backToChat')}</span>
                 </motion.button>
 
                 {/* 退出登录按钮 */}
@@ -531,7 +538,7 @@ const UserCenter: React.FC = () => {
                   <span className="flex-shrink-0">
                     <LogOut size={20} />
                   </span>
-                  <span className="flex-1 font-medium">退出登录</span>
+                  <span className="flex-1 font-medium">{t('actions.logout')}</span>
                 </motion.button>
                 <LocaleSwitch className="mt-3 w-full [&>button]:flex-1" />
               </CardBody>

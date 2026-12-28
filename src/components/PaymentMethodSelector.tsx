@@ -1,7 +1,9 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
+import i18n from '../i18n';
 import type { PaymentMethod } from '../services/userApi';
 
-export const paymentMethodLabel = (method: string) => method === 'alipay' ? '支付宝' : '微信';
+export const paymentMethodLabel = (method: string) => method === 'alipay' ? i18n.t('home:paymentMethod.alipay') : i18n.t('home:paymentMethod.wechat');
 
 export const PaymentMethodIcon: React.FC<{ method: string; className?: string }> = ({ method, className = 'h-5 w-5' }) => (
   <svg viewBox="0 0 24 24" className={`shrink-0 ${className}`} fill={method === 'alipay' ? '#1677FF' : '#07C160'} aria-hidden="true" focusable="false">
@@ -21,9 +23,11 @@ interface PaymentMethodSelectorProps {
   isLoading?: boolean;
 }
 
-export const PaymentMethodSelector: React.FC<PaymentMethodSelectorProps> = ({ value, methods, onChange, isDisabled, isLoading }) => (
+export const PaymentMethodSelector: React.FC<PaymentMethodSelectorProps> = ({ value, methods, onChange, isDisabled, isLoading }) => {
+  const { t } = useTranslation('home');
+  return (
   <div className="space-y-2">
-    <div role="group" aria-label="支付方式" className="flex justify-center gap-3">
+    <div role="group" aria-label={t('paymentSelector.ariaLabel')} className="flex justify-center gap-3">
       {methods.map((method) => (
         <button
           key={method}
@@ -34,10 +38,11 @@ export const PaymentMethodSelector: React.FC<PaymentMethodSelectorProps> = ({ va
           className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 ${value === method ? 'border-primary bg-primary-50 text-primary' : 'border-default-200 bg-background text-default-700 hover:bg-default-100'}`}
         >
           <PaymentMethodIcon method={method} />
-          {method === 'wxpay' ? '微信支付' : '支付宝'}
+          {method === 'wxpay' ? t('paymentMethod.wxpay') : t('paymentMethod.alipay')}
         </button>
       ))}
     </div>
-    {isLoading && <p role="status" className="text-center text-xs text-default-500">正在切换支付方式...</p>}
+    {isLoading && <p role="status" className="text-center text-xs text-default-500">{t('paymentSelector.switching')}</p>}
   </div>
-);
+  );
+};

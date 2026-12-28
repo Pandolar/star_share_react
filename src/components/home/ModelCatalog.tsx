@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { links, models, tasks } from '../../config/homeContent';
-import { prompts } from './prompts';
+import { getPrompts } from './prompts';
 
 function copySelectedPrompt(prompt: HTMLParagraphElement): boolean {
   const selection = window.getSelection();
@@ -23,10 +24,11 @@ function ModelCard({ model, task, prompt, speedTest }: {
   prompt: string;
   speedTest: boolean;
 }) {
+  const { t } = useTranslation('home');
   const promptRef = useRef<HTMLParagraphElement>(null);
   const resetTimer = useRef<number | undefined>(undefined);
   const copyAttempt = useRef(0);
-  const [copyLabel, setCopyLabel] = useState('复制提问');
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'manual'>('idle');
 
   useEffect(() => () => window.clearTimeout(resetTimer.current), []);
 
@@ -49,9 +51,11 @@ function ModelCard({ model, task, prompt, speedTest }: {
     if (!copied) copied = copySelectedPrompt(paragraph);
 
     window.clearTimeout(resetTimer.current);
-    setCopyLabel(copied ? '已复制' : '请手动复制');
-    resetTimer.current = window.setTimeout(() => setCopyLabel('复制提问'), 2000);
+    setCopyStatus(copied ? 'copied' : 'manual');
+    resetTimer.current = window.setTimeout(() => setCopyStatus('idle'), 2000);
   }
+
+  const copyLabel = copyStatus === 'copied' ? t('catalog.copied') : copyStatus === 'manual' ? t('catalog.copyManually') : t('catalog.copyPrompt');
 
   return (
     <article className="model">
@@ -62,7 +66,7 @@ function ModelCard({ model, task, prompt, speedTest }: {
       </div>
       <p className="model-description">{model.description}</p>
       <div className="sample">
-        <strong>{task} · 提问示例</strong>
+        <strong>{task} · {t('catalog.exampleLabel')}</strong>
         <p ref={promptRef}>{prompt}</p>
       </div>
       <div className="model-foot">
@@ -71,7 +75,7 @@ function ModelCard({ model, task, prompt, speedTest }: {
           <span aria-live="polite">{copyLabel}</span>
         </button>
         {speedTest && (
-          <a href={links.speedTest}>进入对话 <svg aria-hidden="true"><use href="#external" /></svg></a>
+          <a href={links.speedTest}>{t('catalog.openChat')} <svg aria-hidden="true"><use href="#external" /></svg></a>
         )}
       </div>
     </article>
@@ -79,6 +83,8 @@ function ModelCard({ model, task, prompt, speedTest }: {
 }
 
 export default function ModelCatalog({ speedTest }: { speedTest: boolean }) {
+  const { t } = useTranslation('home');
+  const prompts = getPrompts();
   const [search, setSearch] = useState('');
   const [selectedTask, setSelectedTask] = useState<number | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -113,11 +119,11 @@ export default function ModelCatalog({ speedTest }: { speedTest: boolean }) {
   return (
     <section className="wrap section" id="models">
       <div className="section-head">
-        <h2>模型广场</h2><p>选一个日常任务，看看可以怎么问。</p>
+        <h2>{t('nav.models')}</h2><p>{t('catalog.subtitle')}</p>
       </div>
       <div className="toolbar">
-        <div className="filters" role="group" aria-label="选择场景">
-          <button type="button" aria-pressed={selectedTask === null} onClick={() => setSelectedTask(null)}>全部</button>
+        <div className="filters" role="group" aria-label={t('catalog.filtersAria')}>
+          <button type="button" aria-pressed={selectedTask === null} onClick={() => setSelectedTask(null)}>{t('catalog.all')}</button>
           {tasks.map(({ name, icon }, index) => (
             <button key={icon} type="button" aria-pressed={selectedTask === index} onClick={() => setSelectedTask(index)}>
               {name}
@@ -129,8 +135,8 @@ export default function ModelCatalog({ speedTest }: { speedTest: boolean }) {
           <input
             ref={searchRef}
             type="search"
-            aria-label="搜索模型或任务"
-            placeholder="搜索模型或任务"
+            aria-label={t('catalog.searchPlaceholder')}
+            placeholder={t('catalog.searchPlaceholder')}
             value={search}
             onChange={event => setSearch(event.target.value)}
           />
@@ -138,9 +144,9 @@ export default function ModelCatalog({ speedTest }: { speedTest: boolean }) {
       </div>
       <div id="catalog">{cards}</div>
       <div id="empty" hidden={cards.some(Boolean)}>
-        没有匹配的模型或任务。<button type="button" onClick={clearFilters}>清空筛选</button>
+        {t('catalog.empty')}<button type="button" onClick={clearFilters}>{t('catalog.clearFilters')}</button>
       </div>
-      <p className="hint">示例仅供参考。具体可用版本和额度以会员中心与对话页为准。</p>
+      <p className="hint">{t('catalog.hint')}</p>
     </section>
   );
 }

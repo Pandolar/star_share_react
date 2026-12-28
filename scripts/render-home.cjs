@@ -13,7 +13,7 @@ const temp = fs.mkdtempSync(path.join(build, '.home-'));
 try {
   execFileSync(process.execPath, [require.resolve('typescript/bin/tsc'),
     '--outDir', temp, '--rootDir', 'src', '--target', 'es2020', '--module', 'commonjs',
-    '--jsx', 'react-jsx', '--esModuleInterop', '--skipLibCheck', '--strict',
+    '--jsx', 'react-jsx', '--esModuleInterop', '--skipLibCheck', '--strict', '--resolveJsonModule',
     'src/custom.d.ts', 'src/components/home/Landing.tsx', 'src/components/SEOHead.tsx'], { stdio: 'inherit' });
   // Node renders the same URLs as the browser bundle, including the configured CDN.
   const manifest = JSON.parse(fs.readFileSync(path.join(build, 'asset-manifest.json'), 'utf8'));

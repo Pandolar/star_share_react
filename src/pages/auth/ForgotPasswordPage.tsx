@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import AuthLayout from '../../components/auth/AuthLayout';
 import { Input, Button, Spinner } from '@heroui/react';
@@ -9,6 +10,7 @@ import { useAutoLogin } from '../../hooks/useAutoLogin';
 import { useRedirect } from '../../hooks/useRedirect';
 
 const ForgotPasswordPage: React.FC = () => {
+    const { t } = useTranslation('auth');
     // 状态管理
     const [email, setEmail] = useState('');
     const [emailError, setEmailError] = useState('');
@@ -42,7 +44,7 @@ const ForgotPasswordPage: React.FC = () => {
             setEmailError('');
             return true;
         } else {
-            setEmailError('请输入有效的邮箱地址');
+            setEmailError(t('shared.invalidEmail'));
             return false;
         }
     };
@@ -65,7 +67,7 @@ const ForgotPasswordPage: React.FC = () => {
         setIsSendingCode(true);
         try {
             await sendEmailCode(email, 'back_password');
-            toast.success('验证码已发送，请注意查收');
+            toast.success(t('forgot.codeSent'));
             setIsSendingCode(false);
             // 开始60秒倒计时
             setCountdown(60);
@@ -93,14 +95,14 @@ const ForgotPasswordPage: React.FC = () => {
 
         // 表单验证
         if (emailError || !email || !code || !password) {
-            toast.warning('请填写完整的找回密码信息');
+            toast.warning(t('forgot.incomplete'));
             return;
         }
 
         setIsResetting(true);
         try {
             await resetPassword(email, code, password);
-            toast.success('密码重置成功！请使用新密码登录');
+            toast.success(t('forgot.success'));
             // 跳转到登录页面，携带当前URL参数
             navigate(`/login${location.search}`);
         } catch (error) {
@@ -111,19 +113,19 @@ const ForgotPasswordPage: React.FC = () => {
     };
 
     return (
-        <AuthLayout title="找回密码">
+        <AuthLayout title={t('forgot.title')}>
             {isLoggedIn ? (
                 <div className="text-center text-default-600">
-                    <p>您已登录，正在跳转...</p>
+                    <p>{t('shared.loggedInRedirect')}</p>
                 </div>
             ) : (
                 <form onSubmit={handleResetPassword} className="space-y-6">
                     {/* 邮箱输入 */}
                     <div>
                         <Input
-                            label="邮箱"
+                            label={t('shared.emailLabel')}
                             type="email"
-                            placeholder="请输入您的邮箱地址"
+                            placeholder={t('shared.emailPlaceholder')}
                             value={email}
                             onChange={handleEmailChange}
                             onBlur={() => validateEmail(email)}
@@ -138,8 +140,8 @@ const ForgotPasswordPage: React.FC = () => {
                     <div className="flex items-start space-x-2">
                         <div className="flex-grow">
                             <Input
-                                label="邮箱验证码"
-                                placeholder="请输入验证码"
+                                label={t('shared.emailCodeLabel')}
+                                placeholder={t('shared.codePlaceholder')}
                                 value={code}
                                 onChange={(e) => setCode(e.target.value)}
                                 fullWidth
@@ -154,7 +156,7 @@ const ForgotPasswordPage: React.FC = () => {
                                 disabled={!!emailError || !email || isSendingCode || countdown > 0}
                                 className="h-10 shrink-0"
                             >
-                                {isSendingCode ? <Spinner size="sm" /> : (countdown > 0 ? `${countdown}s` : '发送验证码')}
+                                {isSendingCode ? <Spinner size="sm" /> : (countdown > 0 ? t('shared.countdownSeconds', { count: countdown }) : t('shared.sendCode'))}
                             </Button>
                         </div>
                     </div>
@@ -162,9 +164,9 @@ const ForgotPasswordPage: React.FC = () => {
                     {/* 新密码输入 */}
                     <div>
                         <Input
-                            label="新密码"
+                            label={t('forgot.newPasswordLabel')}
                             type={showPassword ? 'text' : 'password'}
-                            placeholder="请输入您的新密码"
+                            placeholder={t('forgot.newPasswordPlaceholder')}
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             fullWidth
@@ -185,13 +187,13 @@ const ForgotPasswordPage: React.FC = () => {
                         disabled={isResetting}
                         className="!mt-8"
                     >
-                        {isResetting ? <Spinner size="sm" color="white" /> : '重置密码'}
+                        {isResetting ? <Spinner size="sm" color="white" /> : t('forgot.submit')}
                     </Button>
 
                     {/* 导航链接 */}
                     <div className="text-center mt-4 space-y-2">
                         <Link to={`/register${location.search}`} className="block text-sm text-primary-600 hover:text-primary-500">
-                            还没有账户？立即注册
+                            {t('forgot.noAccountRegister')}
                         </Link>
                     </div>
                 </form>

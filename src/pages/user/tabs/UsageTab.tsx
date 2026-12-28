@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { Card, CardBody, Spinner, Button } from '@heroui/react';
 import { Activity, AlertCircle, RefreshCw, Info, Zap } from 'lucide-react';
 import { resetQuotaApi } from '../../../services/userApi';
@@ -9,8 +10,10 @@ import { ResetQuotaModal } from '../../../components/ResetQuotaModal';
 import { useWhiteLabel } from '../../../contexts/WhiteLabelContext';
 import ExpiredPackageNotice from '../../../components/user/ExpiredPackageNotice';
 import { useIsMobile } from '../../../hooks/useIsMobile';
+import { formatMoney } from '../../../i18n/format';
 
 export const UsageSection: React.FC<Partial<QuotaProps>> = ({ usage, user, team }) => {
+  const { t } = useTranslation('user-orders');
   const mobile = useIsMobile();
   const own = useLimitUsage(!usage);
   const state = usage ?? own;
@@ -52,7 +55,7 @@ export const UsageSection: React.FC<Partial<QuotaProps>> = ({ usage, user, team 
       <div className={`flex flex-wrap items-center gap-3 ${mobile ? 'justify-end' : 'justify-between'}`}>
         {!mobile && <div className="flex items-center gap-2">
           <Activity size={18} className="text-primary" />
-          <h2 className="text-lg font-bold text-default-900">使用额度</h2>
+          <h2 className="text-lg font-bold text-default-900">{t('usage.title')}</h2>
         </div>}
         <div className="flex flex-wrap items-center gap-2">
           {showReset && (
@@ -63,7 +66,7 @@ export const UsageSection: React.FC<Partial<QuotaProps>> = ({ usage, user, team 
               startContent={<Zap size={14} />}
               onPress={() => setResetModalOpen(true)}
             >
-              ¥{resetInfo?.price} 重置配额
+              {t('usage.resetQuota', { price: formatMoney(resetInfo?.price ?? 0) })}
             </Button>
           )}
           <Button
@@ -74,7 +77,7 @@ export const UsageSection: React.FC<Partial<QuotaProps>> = ({ usage, user, team 
             onPress={fetchUsage}
             isLoading={loading}
           >
-            刷新
+            {t('actions.refresh')}
           </Button>
         </div>
       </div>
@@ -84,7 +87,7 @@ export const UsageSection: React.FC<Partial<QuotaProps>> = ({ usage, user, team 
           <CardBody className="p-6">
             <div className="flex items-center justify-center py-10">
               <Spinner size="lg" color="primary" />
-              <span className="ml-3 text-default-600">加载中...</span>
+              <span className="ml-3 text-default-600">{t('state.loading')}</span>
             </div>
           </CardBody>
         </Card>
@@ -96,10 +99,10 @@ export const UsageSection: React.FC<Partial<QuotaProps>> = ({ usage, user, team 
             <div className="flex items-start gap-4 p-4 bg-danger/10 rounded-lg">
               <AlertCircle size={20} className="text-danger flex-shrink-0 mt-1" />
               <div>
-                <h3 className="font-semibold text-danger mb-2">加载失败</h3>
+                <h3 className="font-semibold text-danger mb-2">{t('state.loadFailed')}</h3>
                 <p className="text-default-600 text-sm">{error}</p>
                 <Button size="sm" color="primary" className="mt-3" onPress={fetchUsage}>
-                  重试
+                  {t('actions.retry')}
                 </Button>
               </div>
             </div>
@@ -112,7 +115,7 @@ export const UsageSection: React.FC<Partial<QuotaProps>> = ({ usage, user, team 
           {data.limits.length === 0 ? (
             <Card>
               <CardBody className="p-8 text-center text-default-500">
-                当前套餐暂无额度限制信息
+                {t('usage.empty')}
               </CardBody>
             </Card>
           ) : (
