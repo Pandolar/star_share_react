@@ -136,7 +136,7 @@ const AdminLayout: React.FC = () => {
         </button>
         {item.key !== 'security' && (
           <button type="button" className={`admin-nav-star ${fav ? 'is-fav' : ''}`} aria-label={fav ? `取消常用${item.label}` : `加入常用${item.label}`} title={fav ? '取消常用' : '加入常用功能'} onClick={() => toggleFavorite(item.path)}>
-            <Star size={20} fill={fav ? 'currentColor' : 'none'}/>
+            <Star size={14} fill={fav ? 'currentColor' : 'none'}/>
           </button>
         )}
       </div>

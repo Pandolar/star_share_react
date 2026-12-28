@@ -1,7 +1,7 @@
 {
   "files": {
-    "main.css": "https://starstaticfiles02.niceaigc.com/starstatic/css/main.57d5c029.css",
-    "main.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/main.b5e39e2d.js",
+    "main.css": "https://starstaticfiles02.niceaigc.com/starstatic/css/main.549c3116.css",
+    "main.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/main.dcfcc06f.js",
     "starstatic/js/717.752f7b77.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/717.752f7b77.chunk.js",
     "starstatic/js/1500.a3237bc8.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/1500.a3237bc8.chunk.js",
     "starstatic/css/6883.4719a75e.chunk.css": "https://starstaticfiles02.niceaigc.com/starstatic/css/6883.4719a75e.chunk.css",
@@ -16,7 +16,7 @@
     "starstatic/js/4306.5ada7f34.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/4306.5ada7f34.chunk.js",
     "starstatic/js/7126.3f6ed74d.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/7126.3f6ed74d.chunk.js",
     "starstatic/js/5063.1f77bf29.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/5063.1f77bf29.chunk.js",
-    "starstatic/js/6336.7a5d88db.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/6336.7a5d88db.chunk.js",
+    "starstatic/js/6336.f7d21613.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/6336.f7d21613.chunk.js",
     "starstatic/js/4398.e6ee0603.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/4398.e6ee0603.chunk.js",
     "starstatic/js/5266.03ac37c1.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/5266.03ac37c1.chunk.js",
     "starstatic/js/9480.5f2145c7.chunk.js": "https://starstaticfiles02.niceaigc.com/starstatic/js/9480.5f2145c7.chunk.js",
@@ -111,7 +111,7 @@
   "entrypoints": [
     "starstatic/js/heroui.50b9bb7c.js",
     "starstatic/js/4879.e0dd883f.js",
-    "starstatic/css/main.57d5c029.css",
-    "starstatic/js/main.b5e39e2d.js"
+    "starstatic/css/main.549c3116.css",
+    "starstatic/js/main.dcfcc06f.js"
   ]
 }
