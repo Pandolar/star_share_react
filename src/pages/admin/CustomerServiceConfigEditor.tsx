@@ -368,6 +368,7 @@ export const CustomerServiceConfigEditor: React.FC<Props> = ({ value, onChange, 
             </Switch>
             <Button
               isIconOnly
+              size="sm"
               color="danger"
               variant="light"
               aria-label={`删除分类 ${index + 1}`}
@@ -514,7 +515,7 @@ export const CustomerServiceConfigEditor: React.FC<Props> = ({ value, onChange, 
               <Switch isSelected={reply.enabled === true} onValueChange={(enabled) => updateReply(index, { enabled })} isDisabled={disabled}>
                 启用
               </Switch>
-              <Button isIconOnly color="danger" variant="light" aria-label={`删除快捷回复 ${index + 1}`} onPress={() => {
+              <Button isIconOnly size="sm" color="danger" variant="light" aria-label={`删除快捷回复 ${index + 1}`} onPress={() => {
                 setConfirm({ title: '删除快捷回复', description: `确定删除快捷回复“${String(reply.title || reply.id)}”吗？保存配置后将无法恢复。`, danger: true, onConfirm: () => emit({ quick_replies: (config.quick_replies as JsonRecord[]).filter((_, current) => current !== index) }) });
               }} isDisabled={disabled}>
                 <Trash2 className="h-4 w-4" />
@@ -722,7 +723,7 @@ export const CustomerServiceConfigEditor: React.FC<Props> = ({ value, onChange, 
                 <Input label="端点名称" value={String(webhook.name ?? '')} onValueChange={(name) => updateWebhook(index, { name })} isDisabled={disabled} />
                 <Input label="端点 ID" value={String(webhook.id ?? '')} onValueChange={(id) => updateWebhook(index, { id: id.toLowerCase().replace(/[^a-z0-9_-]/g, '') })} isDisabled={disabled} description="小写字母、数字、_ 或 -" />
                 <Input label="HTTPS URL" type="url" value={String(webhook.url ?? '')} onValueChange={(url) => updateWebhook(index, { url })} isDisabled={disabled} description="仅公网 HTTPS；保存时会校验 DNS" />
-                <div className="flex items-center gap-2"><Switch isSelected={webhook.enabled === true} onValueChange={(enabled) => updateWebhook(index, { enabled })} isDisabled={disabled}>启用</Switch><Button isIconOnly aria-label="删除 Webhook" color="danger" variant="light" onPress={() => removeWebhook(index)} isDisabled={disabled}><Trash2 size={16} /></Button></div>
+                <div className="flex items-center gap-2"><Switch isSelected={webhook.enabled === true} onValueChange={(enabled) => updateWebhook(index, { enabled })} isDisabled={disabled}>启用</Switch><Button isIconOnly size="sm" aria-label="删除 Webhook" color="danger" variant="light" onPress={() => removeWebhook(index)} isDisabled={disabled}><Trash2 size={16} /></Button></div>
               </div>
             ))}
           </div>

@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Button, Checkbox, Chip, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Textarea } from '@heroui/react';
+import { Alert, Button, Checkbox, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Textarea } from '@heroui/react';
 import csKnowledgeApi from '../../services/csKnowledgeApi';
 import type { PolicyRevisionCandidate, PolicyRevisionJob } from '../../services/csKnowledgeApi';
+import { StatusChip } from '../../admin/ui';
 
 const statusLabels: Record<PolicyRevisionJob['items'][number]['status'], string> = {
   retiring: '正在停用旧版',
@@ -120,7 +121,7 @@ export default function CsPolicyRevisionDialog({ productId, productName, onClose
           {job.items.map((item) => <section key={item.id} className="rounded-lg border border-divider p-3 text-sm">
             <div className="flex items-start justify-between gap-3">
               <p className="font-medium">#{item.id} {item.question}</p>
-              <Chip size="sm" variant="flat" color={item.status === 'synced' ? 'success' : item.status === 'error' ? 'danger' : 'default'}>{statusLabels[item.status]}</Chip>
+              <StatusChip tone={item.status === 'synced' ? 'success' : item.status === 'error' ? 'danger' : 'neutral'}>{statusLabels[item.status]}</StatusChip>
             </div>
             {item.status === 'error' && <p className="mt-2 text-danger">{item.error || '知识库同步失败'}。可在「风险」中打开详情重试同步。</p>}
             {item.previous_answer !== undefined && <details className="mt-2">
@@ -132,9 +133,9 @@ export default function CsPolicyRevisionDialog({ productId, productName, onClose
           {job && <Button className="self-start" size="sm" variant="flat" onPress={() => setShowProgress(true)}>查看最近一次修订</Button>}
           <Textarea label="统一的新答案" description="填写可直接发给客户的完整答复。勾选条目后也可以单独调整。" value={answer}
             onValueChange={setAnswer} minRows={3} maxLength={8000} isDisabled={Boolean(busy)} />
-          <form className="flex items-end gap-2" onSubmit={(event) => { event.preventDefault(); if (!busy && keyword.trim()) void search(); }}>
+          <form className="admin-filter-bar" onSubmit={(event) => { event.preventDefault(); if (!busy && keyword.trim()) void search(); }}>
             <Input label="关键词或知识 ID" placeholder="例如：发票" value={keyword} onValueChange={setKeyword} maxLength={200} isDisabled={Boolean(busy)} />
-            <Button type="submit" isLoading={busy === 'search'} isDisabled={Boolean(busy) || !keyword.trim()}>查找已生效知识</Button>
+            <Button type="submit" color="primary" isLoading={busy === 'search'} isDisabled={Boolean(busy) || !keyword.trim()}>查找已生效知识</Button>
           </form>
           {results?.truncated && <Alert color="warning" title="仅显示最常出现的 40 条。可缩小关键词范围，或按知识 ID 查找。" />}
           {results?.items.length === 0 && <p className="text-sm text-default-500">当前产品没有匹配的已生效知识。请尝试其他关键词或知识 ID。</p>}

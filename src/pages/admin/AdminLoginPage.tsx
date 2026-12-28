@@ -4,9 +4,6 @@ import {
     Alert,
     Avatar,
     Button,
-    Card,
-    CardBody,
-    CardHeader,
     Divider,
     Form,
     Input,
@@ -91,17 +88,17 @@ const AdminLoginPage: React.FC = () => {
     };
 
     return (
-        <div className="min-h-screen bg-default-50 flex items-center justify-center p-4">
-            <Card shadow="lg" className="w-full max-w-md">
-                <CardHeader className="flex flex-col gap-3 pb-6">
+        <div className="admin-shell flex min-h-screen items-center justify-center p-4">
+            <section className="admin-panel w-full max-w-md">
+                <div className="flex flex-col gap-3 pb-6">
                     <Avatar color="primary" icon={<Shield className="h-7 w-7" />} size="lg" />
                     <div className="text-center">
                         <h1 className="text-2xl font-bold text-default-800">管理员登录</h1>
                         <p className="mt-1 text-sm text-default-600">独立账号、权限与会话审计</p>
                     </div>
-                </CardHeader>
+                </div>
                 <Divider />
-                <CardBody className="pt-6">
+                <div className="pt-6">
                     {errorMessage && <Alert color="danger" variant="flat" title="登录失败" description={errorMessage} className="mb-4" />}
                     {challengeToken ? (
                         <Form onSubmit={submitMfa} className="space-y-5">
@@ -136,8 +133,8 @@ const AdminLoginPage: React.FC = () => {
                             <Button type="submit" color="primary" size="lg" className="w-full font-medium" isLoading={isLoading} isDisabled={isLoading}>登录</Button>
                         </Form>
                     )}
-                </CardBody>
-            </Card>
+                </div>
+            </section>
         </div>
     );
 };

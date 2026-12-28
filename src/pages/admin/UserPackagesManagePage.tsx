@@ -9,7 +9,6 @@ import {
     TableCell,
     Input,
     Button,
-    Chip,
     Pagination,
     Modal,
     ModalContent,
@@ -17,9 +16,6 @@ import {
     ModalBody,
     ModalFooter,
     useDisclosure,
-    Card,
-    CardBody,
-    CardHeader,
     Select,
     SelectItem,
     Spinner,
@@ -29,7 +25,6 @@ import {
     Eye,
     Pencil,
     Trash2,
-    Filter,
     RefreshCw,
     ExternalLink,
 } from 'lucide-react';
@@ -41,7 +36,7 @@ import { showToast } from '../../components/Toast';
 import { LongTextPreview, PackageSummary, UserSummary } from '../../components/admin/AdminEntitySummary';
 import ExactSearchPopover from '../../components/admin/ExactSearchPopover';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
-import { AdminPageTitle } from '../../admin/ui';
+import { AdminPageTitle, Panel, StatusChip } from '../../admin/ui';
 import { AdminDateTimePicker } from '../../admin/date';
 
 const WAY_LABELS: Record<string, string> = {
@@ -251,23 +246,19 @@ const UserPackagesManagePage: React.FC = () => {
         };
 
         return (
-            <Chip
-                color={colorMap[status as keyof typeof colorMap] || 'default'}
-                variant="flat"
-                size="sm"
-            >
+            <StatusChip tone={colorMap[status as keyof typeof colorMap] || 'neutral'}>
                 {labelMap[status as keyof typeof labelMap] || status}
-            </Chip>
+            </StatusChip>
         );
     };
 
     const renderOrderStatus = (status: 'pending' | 'paid' | 'failed') => {
         const config = {
-            pending: { label: '待支付', color: 'warning' },
-            paid: { label: '已支付', color: 'success' },
-            failed: { label: '支付失败', color: 'danger' },
+            pending: { label: '待支付', tone: 'warning' },
+            paid: { label: '已支付', tone: 'success' },
+            failed: { label: '支付失败', tone: 'danger' },
         } as const;
-        return <Chip size="sm" variant="flat" color={config[status].color}>{config[status].label}</Chip>;
+        return <StatusChip tone={config[status].tone}>{config[status].label}</StatusChip>;
     };
 
     const openRelatedOrder = (orderId: string) => {
@@ -286,36 +277,34 @@ const UserPackagesManagePage: React.FC = () => {
     };
 
     return (
-        <div className="space-y-6">
-            <AdminPageTitle title="用户套餐记录" description="查看用户套餐发放、消耗与状态变更记录。" />
+        <div className="admin-page space-y-5">
+            <AdminPageTitle title="用户套餐记录" description="查看用户套餐发放、消耗与状态变更记录。" icon={<Eye className="h-5 w-5 text-default-500" />} />
 
-            {/* 搜索和筛选区域 */}
-            <Card>
-                <CardHeader>
-                    <div className="flex items-center gap-2">
-                        <Filter className="w-4 h-4" />
-                        <span className="font-medium">筛选条件</span>
-                    </div>
-                </CardHeader>
-                <CardBody>
-                    <div className="flex flex-col sm:flex-row gap-4">
-                        <Input
-                            placeholder="搜索用户ID、套餐ID或订单号..."
-                            value={searchInput}
-                            onValueChange={setSearchInput}
-                            startContent={<Search className="w-4 h-4 text-default-400" />}
-                            className="flex-1"
-                            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                        />
-                        <Select
-                            placeholder="选择状态"
-                            selectedKeys={[statusFilter]}
-                            onSelectionChange={(keys) => {
-                                setStatusFilter(String(Array.from(keys)[0] || 'all'));
-                                setCurrentPage(1);
-                            }}
-                            className="w-full sm:w-40"
-                        >
+            {/* 用户套餐记录表格 */}
+            <Panel
+                title="用户套餐记录列表"
+                actions={<span className="text-sm text-default-600">共 {total} 条记录</span>}
+            >
+                <div className="admin-filter-bar">
+                    <Input
+                        size="sm"
+                        placeholder="搜索用户ID、套餐ID或订单号..."
+                        value={searchInput}
+                        onValueChange={setSearchInput}
+                        startContent={<Search className="w-4 h-4 text-default-400" />}
+                        className="max-w-sm"
+                        onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                    />
+                    <Select
+                        size="sm"
+                        placeholder="选择状态"
+                        selectedKeys={[statusFilter]}
+                        onSelectionChange={(keys) => {
+                            setStatusFilter(String(Array.from(keys)[0] || 'all'));
+                            setCurrentPage(1);
+                        }}
+                        className="w-full sm:w-40"
+                    >
                             {statusOptions.map((option) => (
                                 <SelectItem key={option.key}>
                                     {option.label}
@@ -335,66 +324,54 @@ const UserPackagesManagePage: React.FC = () => {
                             onApply={() => { setExactFilters({ ...exactDraft }); setCurrentPage(1); }}
                             onClear={() => { setExactDraft({}); setExactFilters({}); setCurrentPage(1); }}
                         />
-                        <div className="flex gap-2">
-                            <Button
-                                color="primary"
-                                onPress={handleSearch}
-                                startContent={<Search className="w-4 h-4" />}
-                            >
-                                搜索
-                            </Button>
-                            <Button
-                                variant="bordered"
-                                onPress={handleReset}
-                                startContent={<RefreshCw className="w-4 h-4" />}
-                            >
-                                重置
-                            </Button>
-                        </div>
-                    </div>
-                </CardBody>
-            </Card>
-
-            {/* 统计信息 */}
-            <div className="flex justify-between items-center">
-                <div className="text-sm text-default-600">
-                    共 {total} 条记录
-                </div>
-            </div>
-
-            {/* 用户套餐记录表格 */}
-            <Card>
-                <CardBody className="p-0">
-                    <Table
-                        aria-label="用户套餐记录列表"
-                        isHeaderSticky
-                        classNames={{
-                            wrapper: "max-h-[640px] overflow-x-auto",
-                            table: "min-w-[1120px]",
-                        }}
+                    <Button
+                        size="sm"
+                        color="primary"
+                        onPress={handleSearch}
+                        startContent={<Search className="w-4 h-4" />}
                     >
-                        <TableHeader>
-                            <TableColumn width={160}>记录</TableColumn>
-                            <TableColumn width={250}>用户</TableColumn>
-                            <TableColumn width={280}>套餐</TableColumn>
-                            <TableColumn width={260}>关联订单 / 交易号</TableColumn>
-                            <TableColumn width={150}>权益状态</TableColumn>
-                            <TableColumn width={220}>备注</TableColumn>
-                            <TableColumn width={120}>操作</TableColumn>
-                        </TableHeader>
-                        <TableBody
-                            isLoading={loading}
-                            loadingContent={<Spinner label="加载中..." />}
-                            emptyContent="暂无用户套餐记录"
-                        >
+                        搜索
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="light"
+                        onPress={handleReset}
+                        startContent={<RefreshCw className="w-4 h-4" />}
+                    >
+                        重置
+                    </Button>
+                </div>
+
+                <Table
+                    aria-label="用户套餐记录列表"
+                    isHeaderSticky
+                    classNames={{
+                        wrapper: "max-h-[640px] overflow-x-auto",
+                        table: "min-w-[1120px]",
+                    }}
+                >
+                    <TableHeader>
+                        <TableColumn width={160}>记录</TableColumn>
+                        <TableColumn width={250}>用户</TableColumn>
+                        <TableColumn width={280}>套餐</TableColumn>
+                        <TableColumn width={260}>关联订单 / 交易号</TableColumn>
+                        <TableColumn width={150}>权益状态</TableColumn>
+                        <TableColumn width={220}>备注</TableColumn>
+                        <TableColumn width={120}>操作</TableColumn>
+                    </TableHeader>
+                    <TableBody
+                        isLoading={loading}
+                        loadingContent={<Spinner label="加载中..." />}
+                        emptyContent={<div className="admin-empty-hint">暂无用户套餐记录</div>}
+                    >
                             {userPackages.map((userPackage) => (
                                 <TableRow key={userPackage.id}>
                                     <TableCell>
                                         <div className="space-y-1">
                                             <p className="font-medium">记录 #{userPackage.id}</p>
-                                            <Chip size="sm" variant="flat" color={userPackage.way === 'exchange' ? 'secondary' : 'primary'}>
+                                            <StatusChip tone="accent">
                                                 {WAY_LABELS[userPackage.way || ''] || userPackage.way || '未知来源'}
-                                            </Chip>
+                                            </StatusChip>
                                             <p className="text-xs text-default-400">{dayjs(userPackage.created_at).format('YYYY-MM-DD HH:mm')}</p>
                                         </div>
                                     </TableCell>
@@ -484,12 +461,10 @@ const UserPackagesManagePage: React.FC = () => {
                             ))}
                         </TableBody>
                     </Table>
-                </CardBody>
-            </Card>
 
             {/* 分页 */}
             {totalPages > 0 && (
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div className="mt-3 flex flex-col sm:flex-row items-center justify-between gap-3">
                     <div className="flex items-center gap-2 text-sm text-default-600">
                         <span>每页</span>
                         <Select
@@ -518,6 +493,7 @@ const UserPackagesManagePage: React.FC = () => {
                     />
                 </div>
             )}
+            </Panel>
 
             {/* 查看用户套餐详情Modal */}
             <Modal
@@ -534,11 +510,11 @@ const UserPackagesManagePage: React.FC = () => {
                         {selectedUserPackage && (
                             <div className="space-y-4">
                                 <div className="grid gap-4 sm:grid-cols-2">
-                                    <div className="rounded-xl border border-divider p-3 sm:col-span-2">
+                                    <div className="sm:col-span-2">
                                         <p className="mb-2 text-sm text-default-500">用户</p>
                                         <UserSummary user={selectedUserPackage.user} userId={selectedUserPackage.user_id} />
                                     </div>
-                                    <div className="rounded-xl border border-divider p-3 sm:col-span-2">
+                                    <div className="sm:col-span-2">
                                         <p className="mb-2 text-sm text-default-500">套餐</p>
                                         <PackageSummary packageInfo={selectedUserPackage.package} packageId={selectedUserPackage.package_id} />
                                     </div>
@@ -658,7 +634,7 @@ const UserPackagesManagePage: React.FC = () => {
                     </ModalBody>
                     <ModalFooter>
                         <Button variant="light" isDisabled={deleting} onPress={() => setDeleteTarget(null)}>取消</Button>
-                        <Button color="danger" isLoading={deleting} onPress={() => void confirmDelete()}>确认删除</Button>
+                        <Button color="danger" variant="flat" isLoading={deleting} onPress={() => void confirmDelete()}>确认删除</Button>
                     </ModalFooter>
                 </ModalContent>
             </Modal>

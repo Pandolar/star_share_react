@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Card, CardBody, Chip, Input, NumberInput, Select, SelectItem, Switch, Tab, Tabs, Textarea } from '@heroui/react';
+import { Alert, Button, Input, NumberInput, Select, SelectItem, Switch, Tab, Tabs, Textarea } from '@heroui/react';
 import adminApiService from '../../services/adminApi';
 import { showToast } from '../../components/Toast';
+import { ErrorBlock, LoadingBlock, MetricCard, Panel, StatusChip } from '../../admin/ui';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import { CsCommandPanel } from './CsCommandPanel';
 import { CsAiConnectionsPanel } from './CsAiConnectionsPanel';
@@ -37,11 +38,7 @@ const HANDOFF_LABELS: Record<string, string> = {
 };
 
 const StatCard: React.FC<{ label: string; value: string | number; hint?: string; tone?: 'success' | 'warning' | 'danger' | 'default' | 'primary' | 'secondary' }> = ({ label, value, hint, tone = 'default' }) => (
-  <Card shadow="none" className="border border-divider"><CardBody className="gap-0.5 p-3">
-    <span className="text-xs text-default-500">{label}</span>
-    <span className={`text-xl font-bold ${({ success: 'text-success', warning: 'text-warning', danger: 'text-danger', primary: 'text-primary', secondary: 'text-secondary', default: 'text-foreground' } as Record<string, string>)[tone]}`}>{value}</span>
-    {hint && <span className="text-xs text-default-400">{hint}</span>}
-  </CardBody></Card>
+  <MetricCard label={label} value={value} detail={hint} tone={tone === 'success' ? 'good' : tone === 'danger' ? 'bad' : tone === 'primary' || tone === 'secondary' ? 'accent' : tone === 'warning' ? 'warning' : 'neutral'} />
 );
 
 // 纯 CSS 每日对比柱：自动回复 vs 建议采纳/驳回，悬浮可见精确数字，无图表库依赖。
@@ -135,28 +132,28 @@ export const CsAiManagementPanel: React.FC<Props> = ({ selectedConversationIds, 
     return () => { statsRequest.current += 1; };
   }, [activeTab, canReadConversation, refreshStats]);
   const manualAssist = !can('customer_service.assist.generate') && <Alert color="warning" variant="flat" title="未获授权使用人工 AI 助手" description="人工 AI 助手在会话中按需生成回复草稿，需要单独授予「AI 辅助生成」权限；此权限与 AI 代答和知识管理权限独立。" />;
-  if (!canManageAI) return <div className="admin-panel space-y-3">
-    {onClose && <div className="flex justify-end"><Button size="sm" onPress={onClose}>返回会话</Button></div>}
+  if (!canManageAI) return <Panel><div className="space-y-3">
+    {onClose && <div className="flex justify-end"><Button size="sm" variant="flat" onPress={onClose}>返回会话</Button></div>}
     {manualAssist}
     {canReadConversation && <CsKnowledgeWorkspace selectedConversationIds={selectedConversationIds} selectedProductId={selectedProductId} initialMessageId={knowledgeMessageId} onOpenConversation={onOpenConversation} />}
-  </div>;
+  </div></Panel>;
   const publishedAi = object(settings.ai);
   const strategyDirty = JSON.stringify(ai) !== JSON.stringify(publishedAi)
     || JSON.stringify(learning) !== JSON.stringify(object(settings.learning))
     || JSON.stringify(sla) !== JSON.stringify(object(settings.sla));
-  return <div className="admin-panel space-y-4">
-    <div className="flex justify-between items-center"><h2 className="font-semibold">客服自动化与知识管理</h2>{onClose && <Button size="sm" onPress={onClose}>关闭</Button>}</div>
+  return <Panel title="客服自动化与知识管理" actions={onClose && <Button size="sm" variant="flat" onPress={onClose}>关闭</Button>}>
+    <div className="space-y-4">
     {manualAssist}
     {!canReadConfig && <Alert color="warning" title="处理策略不可读" description="当前账号缺少“读取客服运行配置”权限；模型连接和已获授权的命令操作仍可使用。" />}
     {!canReadConversation && <Alert color="warning" title="会话数据不可读" description="当前账号缺少“查看客服会话”权限；知识审核、统计和命令任务记录不会加载。" />}
     {error && <Alert color="danger" title="客服自动化操作未完成" description={error} />}
     <Tabs aria-label="客服管理功能" selectedKey={activeTab} onSelectionChange={(key) => setActiveTab(String(key))}>
       <Tab key="config" title="处理策略">{!canReadConfig ? <div className="mt-3"><Alert color="warning" title="处理策略不可用" description="需要“读取客服运行配置”权限才能读取当前值并安全修改 AI 策略。" /></div> : !Object.keys(settings).length ? <div className="mt-3">
-        {error ? <div className="flex flex-wrap gap-2"><Button size="sm" variant="flat" isDisabled={busy} onPress={() => void run(loadSettings, '')}>重新加载处理策略</Button><Button size="sm" color="danger" variant="flat" isDisabled={busy} onPress={() => void stopAi()}>立即停止全部 AI</Button></div> : <p role="status" className="text-sm text-default-500">正在加载当前处理策略…</p>}
+        {error ? <div className="flex flex-wrap gap-2"><Button size="sm" variant="flat" isDisabled={busy} onPress={() => void run(loadSettings, '')}>重新加载处理策略</Button><Button size="sm" color="danger" variant="flat" isDisabled={busy} onPress={() => void stopAi()}>立即停止全部 AI</Button></div> : <LoadingBlock label="正在加载当前处理策略…" />}
       </div> : <div className="mt-3 space-y-3">
         <Alert color={publishedAi.enabled ? 'success' : 'default'} title={publishedAi.enabled ? `已生效：AI 代答（${publishedAi.mode === 'auto' ? '有依据时自动发送' : '先生成建议，人工确认'}）` : '已生效：人工模式，AI 代答关闭'} description={`外部依赖：${Object.entries(object(settings.integrations)).map(([key, value]) => `${({ chat: '对客回复', command: '指令理解', mining: '知识提炼', knowledge: '知识库', vision: '图片识别' } as Record<string, string>)[key] || key} ${value ? '已配置' : '未配置'}`).join(' · ')}。修改下方表单需要保存后才生效；保存失败会保留原运行设置。`} />
         {strategyDirty && <p className="text-sm text-warning-700">表单有尚未保存的修改；上方显示的是当前已生效的策略。</p>}
-        <Card><CardBody className="gap-3">
+        <div className="space-y-3">
           <p className="text-sm font-semibold">第 1 步 · 打开需要的开关</p>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="space-y-1"><Switch isSelected={ai.enabled === true} isDisabled={!can('customer_service.ai.manage')} onValueChange={(enabled) => setAi({ ...ai, enabled })}>启用 AI 代答</Switch><p className="text-xs text-default-500 pl-1">总开关。关闭时全部人工。建议知识库有一定数量且验收过再开。</p></div>
@@ -165,8 +162,8 @@ export const CsAiManagementPanel: React.FC<Props> = ({ selectedConversationIds, 
             {sla.enabled ? <NumberInput label="人工首次回复时限（秒）" value={number(sla.first_response_seconds)} step={30} onValueChange={(value) => setSla({ ...sla, first_response_seconds: value })} isDisabled={!can('customer_service.ai.manage')} /> : null}
             <div className="space-y-1 md:col-span-2"><NumberInput label="接管后多久没回复就交还 AI（分钟，0=不自动交还）" value={number(ai.takeover_expire_minutes)} step={5} onValueChange={(value) => setAi({ ...ai, takeover_expire_minutes: value })} isDisabled={!can('customer_service.ai.manage')} /><p className="text-xs text-default-500 pl-1">从客服最后一次回复开始计时：超过该时长没再回复，自动取消接管，未处理的用户消息交回 AI（若 AI 已开启）。敏感话题（退款、投诉等）的会话不会被自动交还。客服一回复就重新计时。</p></div>
           </div>
-        </CardBody></Card>
-        <Card><CardBody className="gap-3">
+        </div>
+        <div className="space-y-3">
           <p className="text-sm font-semibold">第 2 步 · AI 怎么回复（先小范围试用）</p>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="space-y-1"><Select label="回复策略" selectedKeys={[text(ai.mode) || 'draft']} onSelectionChange={(keys) => setAi({ ...ai, mode: String(Array.from(keys)[0]) })} isDisabled={!can('customer_service.ai.manage')}>
@@ -176,8 +173,8 @@ export const CsAiManagementPanel: React.FC<Props> = ({ selectedConversationIds, 
             <div className="space-y-1"><NumberInput label="自动发送门槛（0-1）" value={number(ai.auto_threshold)} step={0.05} onValueChange={(value) => setAi({ ...ai, auto_threshold: value })} isDisabled={!can('customer_service.ai.manage')} /><p className="text-xs text-default-500">AI 自评把握达到该分数、且知识库确有命中，才允许自动发送。建议 0.85-0.95。</p></div>
             <div className="space-y-1"><NumberInput label="生成建议门槛（0-1）" value={number(ai.draft_threshold)} step={0.05} onValueChange={(value) => setAi({ ...ai, draft_threshold: value })} isDisabled={!can('customer_service.ai.manage')} /><p className="text-xs text-default-500">低于该分数连建议都不生成，直接转人工。</p></div>
           </div>
-        </CardBody></Card>
-        <Card><CardBody className="gap-3">
+        </div>
+        <div className="space-y-3">
           <p className="text-sm font-semibold">第 3 步 · 哪些消息必须交给人工</p>
           <p className="text-xs text-default-500">命中任一词就整条转人工并推送通知；匹配不区分大小写，消息里包含该词即算命中。留空表示不启用该层。</p>
           <div className="grid gap-3 md:grid-cols-2">
@@ -185,22 +182,22 @@ export const CsAiManagementPanel: React.FC<Props> = ({ selectedConversationIds, 
             <KeywordInput label="敏感话题词（如：退款、投诉、发票）" value={strings(ai.forbidden_keywords)} onChange={(next) => setAi({ ...ai, forbidden_keywords: next })} isDisabled={!can('customer_service.ai.manage')} description="涉及资金、纠纷、账号处置的话题永远不由 AI 处理。" />
           </div>
           <p className="text-xs text-default-500">除关键词外，系统还会自动转人工：AI 没把握、知识库没有依据、图片识别不了、模型连续失败、超出每会话每日调用上限、建议长时间无人确认，以及模型自己判断用户情绪激动或反复未解决。</p>
-        </CardBody></Card>
-        <Card><CardBody className="gap-3">
+        </div>
+        <div className="space-y-3">
           <p className="text-sm font-semibold">通知</p>
           <div className="grid gap-3 md:grid-cols-2">
             <Switch isSelected={ai.notify_handoff === true} onValueChange={(value) => setAi({ ...ai, notify_handoff: value })}>有人工交接时通知我</Switch>
             <Switch isSelected={ai.notify_draft === true} onValueChange={(value) => setAi({ ...ai, notify_draft: value })}>有建议待确认时通知我</Switch>
           </div>
           <p className="text-xs text-default-500">Bark / 邮件 / Webhook 接收端在「系统配置 → 在线客服 → 管理员通知」设置；推送只带会话编号和原因，不含订单和聊天内容。</p>
-        </CardBody></Card>
+        </div>
         <details><summary className="text-sm">高级参数（一般不用改）</summary><div className="grid gap-3 md:grid-cols-2 mt-2">
           <div className="space-y-1"><NumberInput label="静默等待（秒）" value={number(ai.debounce_seconds)} onValueChange={(value) => setAi({ ...ai, debounce_seconds: value })} isDisabled={!can('customer_service.ai.manage')} /><p className="text-xs text-default-500">用户连发多条时先等这几秒合并成一个问题再处理。</p></div>
           <div className="space-y-1"><NumberInput label="最长合并等待（秒）" value={number(ai.max_wait_seconds)} onValueChange={(value) => setAi({ ...ai, max_wait_seconds: value })} isDisabled={!can('customer_service.ai.manage')} /><p className="text-xs text-default-500">用户一直在发消息时，最多等这么久必须开始处理。</p></div>
           <div className="space-y-1"><NumberInput label="模型响应超时（秒）" value={number(ai.timeout_seconds)} onValueChange={(value) => setAi({ ...ai, timeout_seconds: value })} isDisabled={!can('customer_service.ai.manage')} /><p className="text-xs text-default-500">超过该时间未返回就放弃并转人工。</p></div>
           <div className="space-y-1"><NumberInput label="每会话每日 AI 调用上限" value={number(ai.max_daily_calls)} onValueChange={(value) => setAi({ ...ai, max_daily_calls: value })} isDisabled={!can('customer_service.ai.manage')} /><p className="text-xs text-default-500">防止异常会话无限消耗模型额度，超出后当天转人工。</p></div>
         </div></details>
-        <details><summary className="text-sm">分组与分类路由</summary><div className="space-y-2 mt-2">{groups.map((group, index) => <div key={text(group.id)} className="grid grid-cols-3 gap-2"><Input label="分组ID" value={text(group.id)} isReadOnly /><Input label="名称" value={text(group.name)} onValueChange={(value) => setGroups(groups.map((g, i) => i === index ? { ...g, name: value } : g))} /><KeywordInput label="匹配分类ID" value={strings(group.category_ids)} onChange={(next) => setGroups(groups.map((g, i) => i === index ? { ...g, category_ids: next } : g))} /></div>)}<Button size="sm" onPress={() => setGroups([...groups, { id: `group_${Date.now()}`, name: '新分组', category_ids: [], enabled: true }])}>添加分组</Button></div></details>
+        <details><summary className="text-sm">分组与分类路由</summary><div className="space-y-2 mt-2">{groups.map((group, index) => <div key={text(group.id)} className="grid grid-cols-3 gap-2"><Input label="分组ID" value={text(group.id)} isReadOnly /><Input label="名称" value={text(group.name)} onValueChange={(value) => setGroups(groups.map((g, i) => i === index ? { ...g, name: value } : g))} /><KeywordInput label="匹配分类ID" value={strings(group.category_ids)} onChange={(next) => setGroups(groups.map((g, i) => i === index ? { ...g, category_ids: next } : g))} /></div>)}<Button size="sm" variant="flat" onPress={() => setGroups([...groups, { id: `group_${Date.now()}`, name: '新分组', category_ids: [], enabled: true }])}>添加分组</Button></div></details>
         <div className="flex gap-2"><Button color="primary" isDisabled={busy || !can('customer_service.ai.manage')} onPress={() => void run(async () => { const value = await adminApiService.updateCsAiConfig({ revision: settings.revision, ai, learning, sla, groups }); setSettings(value); setAi(object(value.ai)); setLearning(object(value.learning)); setSla(object(value.sla)); }, '策略已保存')}>保存策略</Button><Button color="danger" variant="flat" isDisabled={busy || !can('customer_service.ai.manage')} onPress={() => void stopAi()}>立即停止全部 AI</Button></div>
       </div>}</Tab>
       <Tab key="knowledge" title="知识管理"><CsKnowledgeWorkspace selectedConversationIds={selectedConversationIds} selectedProductId={selectedProductId} initialMessageId={knowledgeMessageId} onOpenConversation={onOpenConversation} /></Tab>
@@ -211,17 +208,17 @@ export const CsAiManagementPanel: React.FC<Props> = ({ selectedConversationIds, 
           <Select size="sm" label="统计周期" className="w-36" selectedKeys={[String(statsDays)]} isDisabled={busy} onSelectionChange={(keys) => setStatsDays(Number(Array.from(keys)[0] || 7))}>
             {[7, 14, 30, 90].map((days) => <SelectItem key={String(days)}>近 {days} 天</SelectItem>)}
           </Select>
-          <Button size="sm" isLoading={statsLoading && canReadConversation} isDisabled={statsLoading || !canReadConversation} onPress={() => void refreshStats()}>刷新统计</Button>
+          <Button size="sm" variant="flat" isLoading={statsLoading && canReadConversation} isDisabled={statsLoading || !canReadConversation} onPress={() => void refreshStats()}>刷新统计</Button>
         </div>
-        {canReadConversation && statsLoading && <p role="status" className="text-sm text-default-500">正在加载 AI 回复统计…</p>}
-        {canReadConversation && statsError && <Alert color="danger" title="AI 回复统计加载失败" description={statsError} />}
+        {canReadConversation && statsLoading && <LoadingBlock label="正在加载 AI 回复统计…" />}
+        {canReadConversation && statsError && <ErrorBlock error={statsError} onRetry={() => void refreshStats()} />}
         {canReadConversation && Object.keys(stats).length > 0 && <>
         <section className="space-y-2">
           <p className="text-sm font-semibold">回复概览（近 {number(stats.period_days) || statsDays} 天）</p>
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+          <div className="admin-metric-grid">
             {Object.entries(STAT_LABELS).map(([key, meta]) => <StatCard key={key} label={meta.label} value={number(stats[key])} hint={meta.hint} tone={key === 'rejected' && number(stats.rejected) > 0 ? 'warning' : key === 'auto_replies' ? 'primary' : 'default'} />)}
           </div>
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+          <div className="admin-metric-grid">
             <StatCard label="建议采纳率" value={(() => { const decided = number(stats.adopted) + number(stats.edited) + number(stats.rejected); return decided ? `${Math.round(((number(stats.adopted) + number(stats.edited)) / decided) * 100)}%` : '—'; })()} hint="采纳+改后发 ÷ 全部已处理建议" tone="success" />
             <StatCard label="原样采纳占比" value={(() => { const decided = number(stats.adopted) + number(stats.edited) + number(stats.rejected); return decided ? `${Math.round((number(stats.adopted) / decided) * 100)}%` : '—'; })()} hint="不改一字直接发送的比例" />
             <StatCard label="AI 处理占比" value={(() => { const total = number(stats.auto_replies) + number(stats.drafts); return total ? `${Math.round((number(stats.auto_replies) / total) * 100)}%` : '—'; })()} hint="自动直接回复 ÷ AI 全部回复" />
@@ -230,12 +227,12 @@ export const CsAiManagementPanel: React.FC<Props> = ({ selectedConversationIds, 
         </section>
         <section className="space-y-2">
           <p className="text-sm font-semibold">每日回复量<span className="ml-2 text-xs font-normal text-default-400">蓝=自动回复，绿=生成建议</span></p>
-          <Card shadow="none" className="border border-divider"><CardBody className="p-3"><DailyBars days={records(stats.daily)} /></CardBody></Card>
+          <DailyBars days={records(stats.daily)} />
         </section>
         <div className="grid gap-4 md:grid-cols-2">
           <section className="space-y-2">
             <p className="text-sm font-semibold">当前队列</p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="admin-metric-grid compact">
               {Object.entries(QUEUE_LABELS).map(([key, label]) => <StatCard key={key} label={label} value={number(object(stats.queue)[key])} tone={key === 'draft_pending' && number(object(stats.queue).draft_pending) > 0 ? 'warning' : 'default'} />)}
             </div>
             <p className="text-xs text-default-400">「建议待确认」是需要客服点发送的草稿；积压时先处理这些。</p>
@@ -255,7 +252,7 @@ export const CsAiManagementPanel: React.FC<Props> = ({ selectedConversationIds, 
         </div>
         <section className="space-y-2">
           <p className="text-sm font-semibold">知识库健康</p>
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+          <div className="admin-metric-grid">
             <StatCard label="已同步知识" value={number(object(stats.knowledge).synced)} tone="success" hint="引用前仍需核对风险和适用条件" />
             <StatCard label="待处理" value={number(object(stats.knowledge).pending)} tone={number(object(stats.knowledge).pending) > 0 ? 'warning' : 'default'} hint="启用知识治理后只统计今日推荐" />
             <StatCard label="同步失败" value={number(object(stats.knowledge).error)} tone={number(object(stats.knowledge).error) > 0 ? 'danger' : 'default'} hint="需重试同步" />
@@ -268,9 +265,9 @@ export const CsAiManagementPanel: React.FC<Props> = ({ selectedConversationIds, 
             <p className="text-sm font-semibold">最近质检记录</p>
             {records(stats.recent_audits).length === 0 && <p className="text-xs text-default-500">所选周期内暂无 AI 回复质检记录。</p>}
             <div className="space-y-1.5">{records(stats.recent_audits).map((item, index) => {
-              const meta = AUDIT_META[text(item.score)] || { label: text(item.score), color: 'default' as const };
-              return <div key={index} className="flex flex-wrap items-center gap-2 rounded-lg border border-divider px-2 py-1.5 text-xs">
-                <Chip size="sm" variant="flat" color={meta.color}>{meta.label}</Chip>
+              const meta = AUDIT_META[text(item.score)] || { label: text(item.score), color: 'neutral' as const };
+              return <div key={index} className="flex flex-wrap items-center gap-2 border-b border-divider py-1.5 text-xs last:border-b-0">
+                <StatusChip tone={meta.color}>{meta.label}</StatusChip>
                 <span className="text-default-500">会话 #{number(item.conversation_id)} · 消息 #{number(item.message_id)}</span>
                 <span className="text-default-400">{text(item.actor)} · {text(item.at).slice(0, 16).replace('T', ' ')}</span>
                 {!!item.comment && <span className="w-full text-default-600">{text(item.comment)}</span>}
@@ -287,5 +284,6 @@ export const CsAiManagementPanel: React.FC<Props> = ({ selectedConversationIds, 
         </div>
       </div></Tab>
     </Tabs>
-  </div>;
+    </div>
+  </Panel>;
 };

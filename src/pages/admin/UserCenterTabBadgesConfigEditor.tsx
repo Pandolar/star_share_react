@@ -57,7 +57,7 @@ export const UserCenterTabBadgesConfigEditor: React.FC<{
   };
 
   return (
-    <div className="space-y-4 rounded-medium border border-divider p-4">
+    <div className="space-y-4">
       <Switch
         isSelected={config.enabled}
         onValueChange={(enabled) => emit({ ...config, enabled })}

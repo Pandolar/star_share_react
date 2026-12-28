@@ -2,14 +2,9 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Button,
-  Card,
-  CardBody,
-  CardHeader,
-  Chip,
   Progress,
   Select,
   SelectItem,
-  Spinner,
   Table,
   TableBody,
   TableCell,
@@ -22,8 +17,6 @@ import {
   Activity,
   BadgeDollarSign,
   BarChart3,
-  Boxes,
-  CalendarDays,
   CircleDollarSign,
   CreditCard,
   Gift,
@@ -45,6 +38,7 @@ import {
   DashboardTrendPoint,
 } from '../../types/admin';
 import { showToast } from '../../components/Toast';
+import { AdminPageTitle, EmptyBlock, LoadingBlock, MetricCard, Panel, StatusChip } from '../../admin/ui';
 
 type MetricKey = keyof Pick<DashboardTrendPoint,
   'new_users' | 'paid_orders' | 'revenue' | 'paid_users' | 'first_paid_users' |
@@ -76,18 +70,18 @@ const SUMMARY_METRICS: Array<{
   format: 'integer' | 'currency' | 'percent';
   description: string;
 }> = [
-  { key: 'revenue', label: '现金收入', icon: <CircleDollarSign className="h-5 w-5" />, format: 'currency', description: '排除CDK兑换等非现金订单' },
-  { key: 'paid_orders', label: '支付订单', icon: <ShoppingCart className="h-5 w-5" />, format: 'integer', description: '筛选周期内成功现金支付' },
-  { key: 'new_users', label: '新增用户', icon: <UserPlus className="h-5 w-5" />, format: 'integer', description: '筛选周期内注册用户' },
-  { key: 'paid_users', label: '付费用户', icon: <Users className="h-5 w-5" />, format: 'integer', description: '成功现金支付去重用户' },
-  { key: 'first_paid_users', label: '首次付费用户', icon: <Target className="h-5 w-5" />, format: 'integer', description: '首次现金支付发生在周期内' },
-  { key: 'average_order_value', label: '客单价', icon: <BadgeDollarSign className="h-5 w-5" />, format: 'currency', description: '现金收入 / 支付订单' },
-  { key: 'payment_success_rate', label: '支付成功率', icon: <CreditCard className="h-5 w-5" />, format: 'percent', description: '成功订单 / 周期内创建订单' },
-  { key: 'new_user_paid_conversion', label: '新增付费转化', icon: <Activity className="h-5 w-5" />, format: 'percent', description: '周期新增用户中截至期末已付费比例' },
-  { key: 'arppu', label: '付费用户贡献', icon: <CircleDollarSign className="h-5 w-5" />, format: 'currency', description: '现金收入 / 付费用户' },
-  { key: 'repeat_purchase_rate', label: '复购用户率', icon: <RotateCcw className="h-5 w-5" />, format: 'percent', description: '周期内支付两次及以上用户占比' },
-  { key: 'package_grants', label: '套餐发放', icon: <PackageCheck className="h-5 w-5" />, format: 'integer', description: '购买、兑换与其他来源合计' },
-  { key: 'cdk_redemptions', label: 'CDK兑换', icon: <Gift className="h-5 w-5" />, format: 'integer', description: '周期内成功兑换数量' },
+  { key: 'revenue', label: '现金收入', icon: <CircleDollarSign className="h-4 w-4" />, format: 'currency', description: '排除CDK兑换等非现金订单' },
+  { key: 'paid_orders', label: '支付订单', icon: <ShoppingCart className="h-4 w-4" />, format: 'integer', description: '筛选周期内成功现金支付' },
+  { key: 'new_users', label: '新增用户', icon: <UserPlus className="h-4 w-4" />, format: 'integer', description: '筛选周期内注册用户' },
+  { key: 'paid_users', label: '付费用户', icon: <Users className="h-4 w-4" />, format: 'integer', description: '成功现金支付去重用户' },
+  { key: 'first_paid_users', label: '首次付费用户', icon: <Target className="h-4 w-4" />, format: 'integer', description: '首次现金支付发生在周期内' },
+  { key: 'average_order_value', label: '客单价', icon: <BadgeDollarSign className="h-4 w-4" />, format: 'currency', description: '现金收入 / 支付订单' },
+  { key: 'payment_success_rate', label: '支付成功率', icon: <CreditCard className="h-4 w-4" />, format: 'percent', description: '成功订单 / 周期内创建订单' },
+  { key: 'new_user_paid_conversion', label: '新增付费转化', icon: <Activity className="h-4 w-4" />, format: 'percent', description: '周期新增用户中截至期末已付费比例' },
+  { key: 'arppu', label: '付费用户贡献', icon: <CircleDollarSign className="h-4 w-4" />, format: 'currency', description: '现金收入 / 付费用户' },
+  { key: 'repeat_purchase_rate', label: '复购用户率', icon: <RotateCcw className="h-4 w-4" />, format: 'percent', description: '周期内支付两次及以上用户占比' },
+  { key: 'package_grants', label: '套餐发放', icon: <PackageCheck className="h-4 w-4" />, format: 'integer', description: '购买、兑换与其他来源合计' },
+  { key: 'cdk_redemptions', label: 'CDK兑换', icon: <Gift className="h-4 w-4" />, format: 'integer', description: '周期内成功兑换数量' },
 ];
 
 const currency = (value: number | undefined) => `¥${Number(value || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -164,7 +158,7 @@ const TrendChart: React.FC<{
   };
 
   const hoveredPoint = hover === null ? null : points[hover.index];
-  if (!data.length) return <div className="flex h-72 items-center justify-center text-sm text-default-400">当前筛选暂无趋势数据</div>;
+  if (!data.length) return <EmptyBlock text="当前筛选暂无趋势数据" />;
 
   return (
     <div className="relative w-full overflow-x-auto md:overflow-x-hidden" onMouseLeave={() => setHover(null)}>
@@ -220,9 +214,8 @@ const DistributionCard: React.FC<{
 }> = ({ title, data, color }) => {
   const total = data.reduce((sum, item) => sum + item.count, 0);
   return (
-    <Card shadow="sm">
-      <CardHeader><span className="font-semibold">{title}</span></CardHeader>
-      <CardBody className="space-y-3 pt-0">
+    <Panel title={title}>
+      <div className="space-y-3">
         {data.map((item) => {
           const ratio = total ? item.count / total * 100 : 0;
           return (
@@ -235,9 +228,9 @@ const DistributionCard: React.FC<{
             </div>
           );
         })}
-        {!total && <p className="text-sm text-default-400">当前筛选暂无数据</p>}
-      </CardBody>
-    </Card>
+        {!total && <EmptyBlock text="当前筛选暂无数据" />}
+      </div>
+    </Panel>
   );
 };
 
@@ -331,107 +324,91 @@ const OverviewDashboardPage: React.FC<{ embedded?: boolean }> = ({ embedded = fa
   ] : [], [data]);
 
   return (
-    <div className={embedded ? 'space-y-5' : 'space-y-6'}>
-      {!embedded && <div className="flex flex-col justify-between gap-3 xl:flex-row xl:items-center">
-        <div className="flex items-center gap-3">
-          <BarChart3 className="h-7 w-7 text-primary" />
-          <div>
-            <h1 className="text-2xl font-bold text-default-800">运营数据中心</h1>
-            <p className="text-sm text-default-500">从拉新、付费、套餐和CDK多个维度筛选并对比经营表现</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {data?.meta.generated_at && <Chip variant="flat">更新于 {dayjs(data.meta.generated_at).format('MM-DD HH:mm:ss')}</Chip>}
-          <Button variant="flat" startContent={<RefreshCw className="h-4 w-4" />} isLoading={loading} onPress={loadDashboard}>刷新</Button>
-        </div>
-      </div>}
+    <div className={embedded ? 'space-y-5' : 'admin-page space-y-5'}>
+      {!embedded && (
+        <AdminPageTitle
+          title="运营数据中心"
+          description="从拉新、付费、套餐和CDK多个维度筛选并对比经营表现"
+          icon={<BarChart3 className="h-5 w-5 text-default-500" />}
+          actions={<>
+            {data?.meta.generated_at && <StatusChip tone="neutral">更新于 {dayjs(data.meta.generated_at).format('MM-DD HH:mm:ss')}</StatusChip>}
+            <Button variant="flat" startContent={<RefreshCw className="h-4 w-4" />} isLoading={loading} onPress={loadDashboard}>刷新</Button>
+          </>}
+        />
+      )}
 
-      <Card shadow="sm">
-        <CardHeader className="flex-col items-start gap-1 pb-2">
-          <div className="flex items-center gap-2 font-semibold"><CalendarDays className="h-4 w-4" />运营筛选器</div>
-          <p className="text-xs text-default-500">默认展示今天；支持最长366天，小时粒度最多14天。</p>
-        </CardHeader>
-        <CardBody className="gap-4 pt-2">
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="flat" onPress={() => setPreset(1)}>今天</Button>
-            <Button size="sm" variant="flat" onPress={() => setPreset(7)}>近7天</Button>
-            <Button size="sm" variant="flat" onPress={() => setPreset(30)}>近30天</Button>
-            <Button size="sm" variant="flat" onPress={() => setPreset(90)}>近90天</Button>
+      <Panel title="运营筛选器" subtitle="默认展示今天；支持最长366天，小时粒度最多14天。">
+        <div className="admin-filter-bar">
+          <Button size="sm" variant="flat" onPress={() => setPreset(1)}>今天</Button>
+          <Button size="sm" variant="flat" onPress={() => setPreset(7)}>近7天</Button>
+          <Button size="sm" variant="flat" onPress={() => setPreset(30)}>近30天</Button>
+          <Button size="sm" variant="flat" onPress={() => setPreset(90)}>近90天</Button>
+          <AdminDatePicker aria-label="开始日期" label="开始日期" labelPlacement="outside" value={filters.start_date || ''} onValueChange={(value) => setFilters((current) => ({ ...current, start_date: value }))} />
+          <AdminDatePicker aria-label="结束日期" label="结束日期" labelPlacement="outside" value={filters.end_date || ''} onValueChange={(value) => setFilters((current) => ({ ...current, end_date: value }))} />
+          <Select size="sm" className="w-32" label="时间粒度" labelPlacement="outside" selectedKeys={[filters.granularity || 'auto']} onSelectionChange={(keys) => setFilters((current) => ({ ...current, granularity: String(Array.from(keys)[0] || 'auto') as DashboardQueryParams['granularity'] }))}>
+            <SelectItem key="auto">自动</SelectItem>
+            <SelectItem key="hour">按小时</SelectItem>
+            <SelectItem key="day">按天</SelectItem>
+          </Select>
+          <Select size="sm" className="w-40" label="新增用户状态" labelPlacement="outside" selectedKeys={[filters.user_status || 'all']} onSelectionChange={(keys) => setFilters((current) => ({ ...current, user_status: String(Array.from(keys)[0] || 'all') as DashboardQueryParams['user_status'] }))}>
+            <SelectItem key="all">全部用户</SelectItem>
+            <SelectItem key="active">仅正常账号</SelectItem>
+            <SelectItem key="disabled">仅禁用账号</SelectItem>
+          </Select>
+          <Select
+            size="sm"
+            className="w-64"
+            label="套餐范围"
+            labelPlacement="outside"
+            selectedKeys={[filters.package_id ? String(filters.package_id) : 'all']}
+            onSelectionChange={(keys) => {
+              const selected = String(Array.from(keys)[0] || 'all');
+              setFilters((current) => ({ ...current, package_id: selected === 'all' ? undefined : Number(selected) }));
+            }}
+          >
+            {[<SelectItem key="all">全部套餐</SelectItem>, ...(data?.package_options || []).map((item) => (
+              <SelectItem key={String(item.id)} textValue={`${item.package_name} ${item.category} ${item.level}`}>
+                {item.package_name} · {item.category}/{item.level}{item.status === 0 ? '（已下架）' : ''}
+              </SelectItem>
+            ))]}
+          </Select>
+          <div className="flex items-end gap-2">
+            <Button size="sm" color="primary" onPress={applyFilters}>应用</Button>
+            <Tooltip content="恢复今天默认筛选"><Button isIconOnly size="sm" variant="light" aria-label="重置运营筛选" onPress={resetFilters}><RotateCcw className="h-4 w-4" /></Button></Tooltip>
           </div>
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(10rem,1fr)_minmax(10rem,1fr)_11rem_12rem_minmax(16rem,1.5fr)_auto]">
-            <AdminDatePicker aria-label="开始日期" label="开始日期" labelPlacement="outside" value={filters.start_date || ''} onValueChange={(value) => setFilters((current) => ({ ...current, start_date: value }))} />
-            <AdminDatePicker aria-label="结束日期" label="结束日期" labelPlacement="outside" value={filters.end_date || ''} onValueChange={(value) => setFilters((current) => ({ ...current, end_date: value }))} />
-            <Select label="时间粒度" labelPlacement="outside" selectedKeys={[filters.granularity || 'auto']} onSelectionChange={(keys) => setFilters((current) => ({ ...current, granularity: String(Array.from(keys)[0] || 'auto') as DashboardQueryParams['granularity'] }))}>
-              <SelectItem key="auto">自动</SelectItem>
-              <SelectItem key="hour">按小时</SelectItem>
-              <SelectItem key="day">按天</SelectItem>
-            </Select>
-            <Select label="新增用户状态" labelPlacement="outside" selectedKeys={[filters.user_status || 'all']} onSelectionChange={(keys) => setFilters((current) => ({ ...current, user_status: String(Array.from(keys)[0] || 'all') as DashboardQueryParams['user_status'] }))}>
-              <SelectItem key="all">全部用户</SelectItem>
-              <SelectItem key="active">仅正常账号</SelectItem>
-              <SelectItem key="disabled">仅禁用账号</SelectItem>
-            </Select>
-            <Select
-              label="套餐范围"
-              labelPlacement="outside"
-              selectedKeys={[filters.package_id ? String(filters.package_id) : 'all']}
-              onSelectionChange={(keys) => {
-                const selected = String(Array.from(keys)[0] || 'all');
-                setFilters((current) => ({ ...current, package_id: selected === 'all' ? undefined : Number(selected) }));
-              }}
-            >
-              {[<SelectItem key="all">全部套餐</SelectItem>, ...(data?.package_options || []).map((item) => (
-                <SelectItem key={String(item.id)} textValue={`${item.package_name} ${item.category} ${item.level}`}>
-                  {item.package_name} · {item.category}/{item.level}{item.status === 0 ? '（已下架）' : ''}
-                </SelectItem>
-              ))]}
-            </Select>
-            <div className="flex items-end gap-2">
-              <Button color="primary" onPress={applyFilters}>应用</Button>
-              <Tooltip content="恢复今天默认筛选"><Button isIconOnly variant="flat" aria-label="重置运营筛选" onPress={resetFilters}><RotateCcw className="h-4 w-4" /></Button></Tooltip>
-            </div>
-          </div>
-          {data?.period.package_id && <Alert color="primary" variant="flat" title="套餐筛选说明" description={data.meta.package_filter_note} />}
-        </CardBody>
-      </Card>
+        </div>
+        {data?.period.package_id && <Alert color="primary" variant="flat" title="套餐筛选说明" description={data.meta.package_filter_note} />}
+      </Panel>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="font-semibold">本期：{periodLabel}</p>
           <p className="text-xs text-default-500">自动对比上期：{previousLabel}</p>
         </div>
-        <Chip color="primary" variant="flat">{data?.period.granularity === 'hour' ? '小时粒度' : '日粒度'}</Chip>
+        <StatusChip tone="accent">{data?.period.granularity === 'hour' ? '小时粒度' : '日粒度'}</StatusChip>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="admin-metric-grid">
         {SUMMARY_METRICS.map((metric) => {
           const current = Number(data?.summary[metric.key] || 0);
           const previous = Number(data?.previous_summary[metric.key] || 0);
           const change = compareChange(current, previous);
           return (
-            <Card key={metric.key} shadow="sm">
-              <CardBody className="gap-3">
-                <div className="flex items-start justify-between gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-50 text-primary">{metric.icon}</span>
-                  <Chip size="sm" variant="flat" className={change.tone}>{change.label}</Chip>
-                </div>
-                <div>
-                  <p className="text-sm text-default-500">{metric.label}</p>
-                  <p className="text-2xl font-bold text-default-900">{formatMetric(current, metric.format)}</p>
-                  <p className="mt-1 text-xs text-default-400">{metric.description}</p>
-                </div>
-              </CardBody>
-            </Card>
+            <MetricCard
+              key={metric.key}
+              label={metric.label}
+              value={formatMetric(current, metric.format)}
+              detail={<>{metric.description} · <span className={change.tone}>{change.label}</span></>}
+              icon={metric.icon}
+            />
           );
         })}
       </div>
 
-      <Card shadow="sm">
-        <CardHeader className="flex-col items-start gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <p className="font-semibold">运营趋势</p>
-            <p className="text-xs text-default-500">横轴为时间，纵轴随指标显示数量或金额；鼠标悬停数据点查看精确值。</p>
-          </div>
+      <Panel
+        title="运营趋势"
+        subtitle="横轴为时间，纵轴随指标显示数量或金额；鼠标悬停数据点查看精确值。"
+        actions={
           <div className="flex max-w-full gap-1 overflow-x-auto pb-1">
             {CHART_METRICS.map((metric) => (
               <Button key={metric.key} size="sm" color={metricKey === metric.key ? 'primary' : 'default'} variant={metricKey === metric.key ? 'solid' : 'flat'} onPress={() => setMetricKey(metric.key)}>
@@ -439,57 +416,46 @@ const OverviewDashboardPage: React.FC<{ embedded?: boolean }> = ({ embedded = fa
               </Button>
             ))}
           </div>
-        </CardHeader>
-        <CardBody className="pt-0">
-          {loading && !data ? <div className="flex h-80 items-center justify-center"><Spinner label="加载运营数据中..." /></div> : (
-            <TrendChart data={data?.trend || []} metric={activeMetric} granularity={data?.period.granularity || 'day'} />
-          )}
-        </CardBody>
-      </Card>
+        }
+      >
+        {loading && !data ? <LoadingBlock label="加载运营数据中..." /> : (
+          <TrendChart data={data?.trend || []} metric={activeMetric} granularity={data?.period.granularity || 'day'} />
+        )}
+      </Panel>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="admin-grid-2">
         <DistributionCard title="订单状态结构" data={data?.dimensions.order_status || []} color="warning" />
         <DistributionCard title="套餐获取来源" data={data?.dimensions.acquisition_sources || []} color="secondary" />
       </div>
 
-      <Card shadow="sm">
-        <CardHeader className="flex items-center gap-2"><Boxes className="h-4 w-4" /><span className="font-semibold">套餐经营表现</span></CardHeader>
-        <CardBody className="p-0">
-          <Table aria-label="套餐经营表现" removeWrapper>
-            <TableHeader>
-              <TableColumn>套餐</TableColumn>
-              <TableColumn align="end">支付订单</TableColumn>
-              <TableColumn align="end">现金收入</TableColumn>
-              <TableColumn align="end">客单价</TableColumn>
-            </TableHeader>
-            <TableBody emptyContent="当前筛选没有现金支付套餐数据">
-              {(data?.dimensions.top_packages || []).map((item) => (
-                <TableRow key={item.package_id}>
-                  <TableCell><div><p className="font-medium">{item.package_name}</p><p className="text-xs text-default-500">{item.category} · {item.level} · ID #{item.package_id}</p></div></TableCell>
-                  <TableCell className="text-right">{integer(item.paid_orders)}</TableCell>
-                  <TableCell className="text-right font-medium text-success">{currency(item.revenue)}</TableCell>
-                  <TableCell className="text-right">{currency(item.average_order_value)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardBody>
-      </Card>
+      <Panel title="套餐经营表现">
+        <Table aria-label="套餐经营表现" removeWrapper>
+          <TableHeader>
+            <TableColumn>套餐</TableColumn>
+            <TableColumn align="end">支付订单</TableColumn>
+            <TableColumn align="end">现金收入</TableColumn>
+            <TableColumn align="end">客单价</TableColumn>
+          </TableHeader>
+          <TableBody emptyContent={<div className="admin-empty-hint">当前筛选没有现金支付套餐数据</div>}>
+            {(data?.dimensions.top_packages || []).map((item) => (
+              <TableRow key={item.package_id}>
+                <TableCell><div><p className="font-medium">{item.package_name}</p><p className="text-xs text-default-500">{item.category} · {item.level} · ID #{item.package_id}</p></div></TableCell>
+                <TableCell className="text-right">{integer(item.paid_orders)}</TableCell>
+                <TableCell className="text-right font-medium text-success">{currency(item.revenue)}</TableCell>
+                <TableCell className="text-right">{currency(item.average_order_value)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Panel>
 
-      <div>
-        <div className="mb-3 flex items-center gap-2"><PackageCheck className="h-5 w-5 text-primary" /><h2 className="text-lg font-semibold">当前存量与待办</h2></div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <Panel title="当前存量与待办">
+        <div className="admin-metric-grid compact">
           {inventoryItems.map((item) => (
-            <Card key={item.label} shadow="sm">
-              <CardBody>
-                <p className="text-sm text-default-500">{item.label}</p>
-                <p className="mt-1 text-xl font-bold">{integer(item.value)}</p>
-                <p className="mt-1 text-xs text-default-400">{item.detail}</p>
-              </CardBody>
-            </Card>
+            <MetricCard key={item.label} label={item.label} value={integer(item.value)} detail={item.detail} />
           ))}
         </div>
-      </div>
+      </Panel>
 
       <Alert
         color="default"

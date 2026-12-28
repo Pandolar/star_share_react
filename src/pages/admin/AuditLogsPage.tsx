@@ -1,9 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Button,
-  Card,
-  CardBody,
-  Chip,
   Divider,
   Input,
   Modal,
@@ -28,6 +25,7 @@ import adminApiService from '../../services/adminApi';
 import { showToast } from '../../components/Toast';
 import type { AuditLogCatalogItem, AuditLogRecord, AuditLogRetentionMode, AuditLogRetentionPolicy } from '../../types/admin';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
+import { AdminPageTitle, Panel, StatusChip } from '../../admin/ui';
 
 const PAGE_SIZE = 20;
 
@@ -63,12 +61,12 @@ const RESULT_LABELS: Record<string, string> = {
   delete: '删除',
 };
 
-const TYPE_COLORS: Record<string, 'primary' | 'secondary' | 'success' | 'warning'> = {
+const TYPE_TONES: Record<string, 'accent' | 'success' | 'warning'> = {
   distributor_auth: 'warning',
-  user_session: 'primary',
+  user_session: 'accent',
   distributor_balance: 'success',
-  cdk_usage: 'secondary',
-  article_management: 'primary',
+  cdk_usage: 'accent',
+  article_management: 'accent',
 };
 
 const formatValue = (value: unknown): string => {
@@ -100,12 +98,12 @@ const describeLog = (record: AuditLogRecord): string => {
   return Object.entries(data).slice(0, 2).map(([key, value]) => `${key}: ${formatValue(value)}`).join(' · ') || '无附加信息';
 };
 
-const resultColor = (record: AuditLogRecord): 'success' | 'danger' | 'warning' | 'default' => {
+const resultTone = (record: AuditLogRecord): 'success' | 'danger' | 'warning' | 'neutral' => {
   const result = String(record.data.result || record.data.action || '');
   if (result === 'success' || result === 'admin_recharge') return 'success';
   if (result === 'invalid_credentials' || result === 'disabled' || result === 'login_forbidden') return 'danger';
   if (result === 'admin_deduct' || result === 'generate_cdk') return 'warning';
-  return 'default';
+  return 'neutral';
 };
 
 const AuditLogsPage: React.FC = () => {
@@ -248,80 +246,81 @@ const AuditLogsPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <ShieldCheck className="h-7 w-7 text-primary" />
-          <div>
-            <h1 className="text-2xl font-bold">审计日志</h1>
-            <p className="text-sm text-default-500">统一查看安全审计、资金流水和关键业务记录</p>
-          </div>
-        </div>
-        <div className="flex gap-2">{canUpdateRetention && <Tooltip content="按日志类型设置永久、按天或按最新条数保留"><Button variant="flat" startContent={<Settings2 size={16} />} onPress={openRetention}>保留策略</Button></Tooltip>}<Button variant="flat" startContent={<RefreshCw size={16} />} onPress={load} isLoading={loading}>刷新</Button></div>
-      </div>
+    <div className="admin-page space-y-5">
+      <AdminPageTitle
+        title="审计日志"
+        description="统一查看安全审计、资金流水和关键业务记录"
+        icon={<ShieldCheck className="h-5 w-5 text-default-500" />}
+        actions={<>
+          {canUpdateRetention && <Tooltip content="按日志类型设置永久、按天或按最新条数保留"><Button size="sm" variant="flat" startContent={<Settings2 size={16} />} onPress={openRetention}>保留策略</Button></Tooltip>}
+          <Button size="sm" variant="flat" startContent={<RefreshCw size={16} />} onPress={load} isLoading={loading}>刷新</Button>
+        </>}
+      />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="admin-metric-grid">
         {typeOptions.map((item) => (
-          <Card
+          <button
             key={item.type}
-            isPressable
-            shadow="sm"
-            className={type === item.type ? 'border-2 border-primary bg-primary-50' : 'border border-divider'}
-            onPress={() => { setType(item.type); setPage(1); }}
+            type="button"
+            onClick={() => { setType(item.type); setPage(1); }}
+            className={`admin-metric-card cursor-pointer text-left ${type === item.type ? 'border-2 border-primary bg-primary-50' : ''}`}
           >
-            <CardBody className="gap-1 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-medium">{item.label}</span>
-                <Chip size="sm" variant="flat" color={TYPE_COLORS[item.type] || 'default'}>{item.count}</Chip>
-              </div>
-              <p className="text-xs text-default-500 line-clamp-2">{item.description}</p>
-              <p className="text-[11px] text-primary-600">{retentionLabel(retention, item.type)}</p>
-            </CardBody>
-          </Card>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium">{item.label}</span>
+              <StatusChip tone={type === item.type ? 'accent' : 'neutral'}>{item.count}</StatusChip>
+            </div>
+            <p className="mt-1 text-xs text-default-500 line-clamp-2">{item.description}</p>
+            <p className="mt-2 text-xs text-primary">{retentionLabel(retention, item.type)}</p>
+          </button>
         ))}
       </div>
 
-      <Card shadow="sm"><CardBody className="grid gap-3 lg:grid-cols-[minmax(16rem,1fr)_12rem_10rem_10rem_auto]">
-        <Input
-          value={queryInput}
-          onValueChange={setQueryInput}
-          onKeyDown={(event) => { if (event.key === 'Enter') applyFilters(); }}
-          placeholder="搜索账号、IP、卡密、操作人或日志内容"
-          startContent={<Search size={16} />}
-        />
-        <Select selectedKeys={[type]} onSelectionChange={(keys) => { setType(String(Array.from(keys)[0] || 'all')); setPage(1); }} aria-label="日志类型">
-          {typeOptions.map((item) => <SelectItem key={item.type}>{item.label}</SelectItem>)}
-        </Select>
-        <Input value={userIdInput} onValueChange={setUserIdInput} inputMode="numeric" placeholder="用户ID" />
-        <Input value={refIdInput} onValueChange={setRefIdInput} inputMode="numeric" placeholder="关联ID" />
-        <div className="flex gap-2"><Button color="primary" onPress={applyFilters}>查询</Button><Button variant="flat" onPress={resetFilters}>重置</Button></div>
-      </CardBody></Card>
+      <Panel>
+        <div className="admin-filter-bar">
+          <Input
+            size="sm"
+            className="max-w-sm"
+            value={queryInput}
+            onValueChange={setQueryInput}
+            onKeyDown={(event) => { if (event.key === 'Enter') applyFilters(); }}
+            placeholder="搜索账号、IP、卡密、操作人或日志内容"
+            startContent={<Search size={16} />}
+          />
+          <Select size="sm" className="w-40" selectedKeys={[type]} onSelectionChange={(keys) => { setType(String(Array.from(keys)[0] || 'all')); setPage(1); }} aria-label="日志类型">
+            {typeOptions.map((item) => <SelectItem key={item.type}>{item.label}</SelectItem>)}
+          </Select>
+          <Input size="sm" className="w-28" value={userIdInput} onValueChange={setUserIdInput} inputMode="numeric" placeholder="用户ID" />
+          <Input size="sm" className="w-28" value={refIdInput} onValueChange={setRefIdInput} inputMode="numeric" placeholder="关联ID" />
+          <Button size="sm" color="primary" onPress={applyFilters}>查询</Button>
+          <Button size="sm" variant="light" onPress={resetFilters}>重置</Button>
+        </div>
 
-      <Table aria-label="统一审计日志列表" classNames={{ wrapper: 'min-h-80' }}>
-        <TableHeader>
-          <TableColumn>时间 / 类型</TableColumn>
-          <TableColumn>对象</TableColumn>
-          <TableColumn>摘要</TableColumn>
-          <TableColumn>来源</TableColumn>
-          <TableColumn>详情</TableColumn>
-        </TableHeader>
-        <TableBody isLoading={loading} loadingContent={<Spinner label="加载审计日志中..." />} emptyContent="没有符合条件的日志">
-          {rows.map((record) => (
-            <TableRow key={record.id}>
-              <TableCell><div className="space-y-1"><p className="whitespace-nowrap text-sm">{record.created_at || '-'}</p><Chip size="sm" variant="flat" color={TYPE_COLORS[record.type] || 'default'}>{record.type_label}</Chip></div></TableCell>
-              <TableCell><div className="space-y-1 text-xs"><p>日志 #{record.id}</p><p className="text-default-500">用户 {record.user_id ?? '-'} · 关联 {record.ref_id ?? '-'}</p></div></TableCell>
-              <TableCell><div className="max-w-md space-y-1"><p className="text-sm">{describeLog(record)}</p>{Boolean(record.data.result || record.data.action) && <Chip size="sm" variant="flat" color={resultColor(record)}>{RESULT_LABELS[String(record.data.result || record.data.action)] || String(record.data.result || record.data.action)}</Chip>}</div></TableCell>
-              <TableCell><div className="max-w-52 text-xs"><p className="truncate" title={String(record.data.ip || record.data.ip_address || '')}>{String(record.data.ip || record.data.ip_address || '-')}</p><p className="truncate text-default-400" title={String(record.data.operator || record.data.user_agent || '')}>{String(record.data.operator || record.data.user_agent || '-')}</p></div></TableCell>
-              <TableCell><Button isIconOnly size="sm" variant="flat" aria-label={`查看日志 ${record.id} 详情`} onPress={() => setSelected(record)}><Eye size={16} /></Button></TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+        <Table aria-label="统一审计日志列表" classNames={{ wrapper: 'min-h-80' }}>
+          <TableHeader>
+            <TableColumn>时间 / 类型</TableColumn>
+            <TableColumn>对象</TableColumn>
+            <TableColumn>摘要</TableColumn>
+            <TableColumn>来源</TableColumn>
+            <TableColumn>详情</TableColumn>
+          </TableHeader>
+          <TableBody isLoading={loading} loadingContent={<Spinner label="加载审计日志中..." />} emptyContent={<div className="admin-empty-hint">没有符合条件的日志</div>}>
+            {rows.map((record) => (
+              <TableRow key={record.id}>
+                <TableCell><div className="space-y-1"><p className="whitespace-nowrap text-sm">{record.created_at || '-'}</p><StatusChip tone={TYPE_TONES[record.type] || 'neutral'}>{record.type_label}</StatusChip></div></TableCell>
+                <TableCell><div className="space-y-1 text-xs"><p>日志 #{record.id}</p><p className="text-default-500">用户 {record.user_id ?? '-'} · 关联 {record.ref_id ?? '-'}</p></div></TableCell>
+                <TableCell><div className="max-w-md space-y-1"><p className="text-sm">{describeLog(record)}</p>{Boolean(record.data.result || record.data.action) && <StatusChip tone={resultTone(record)}>{RESULT_LABELS[String(record.data.result || record.data.action)] || String(record.data.result || record.data.action)}</StatusChip>}</div></TableCell>
+                <TableCell><div className="max-w-52 text-xs"><p className="truncate" title={String(record.data.ip || record.data.ip_address || '')}>{String(record.data.ip || record.data.ip_address || '-')}</p><p className="truncate text-default-400" title={String(record.data.operator || record.data.user_agent || '')}>{String(record.data.operator || record.data.user_agent || '-')}</p></div></TableCell>
+                <TableCell><Button isIconOnly size="sm" variant="flat" aria-label={`查看日志 ${record.id} 详情`} onPress={() => setSelected(record)}><Eye size={16} /></Button></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
 
-      <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
-        <p className="text-sm text-default-500">共 {total} 条，当前第 {page}/{Math.max(1, Math.ceil(total / PAGE_SIZE))} 页</p>
-        {total > PAGE_SIZE && <Pagination page={page} total={Math.ceil(total / PAGE_SIZE)} onChange={setPage} showControls />}
-      </div>
+        <div className="admin-pager">
+          <span>共 {total} 条，当前第 {page}/{Math.max(1, Math.ceil(total / PAGE_SIZE))} 页</span>
+          {total > PAGE_SIZE && <Pagination page={page} total={Math.ceil(total / PAGE_SIZE)} onChange={setPage} showControls />}
+        </div>
+      </Panel>
 
       <Modal isOpen={retentionOpen} onClose={() => setRetentionOpen(false)} size="3xl" scrollBehavior="inside">
         <ModalContent>
@@ -333,15 +332,13 @@ const AuditLogsPage: React.FC = () => {
               const mode = retentionMode(retentionDraft, item.type);
               const rule = retentionDraft[item.type];
               return (
-                <Card key={item.type} shadow="none" className="border border-divider">
-                  <CardBody className="grid items-center gap-3 md:grid-cols-[minmax(12rem,1fr)_12rem_13rem]">
-                    <div><div className="flex items-center gap-2"><p className="font-medium">{item.label}</p><Chip size="sm" variant="flat">当前 {item.count.toLocaleString('zh-CN')} 条</Chip></div><p className="mt-1 text-xs text-default-500">{item.description}</p></div>
-                    <Select aria-label={`${item.label}保留方式`} isDisabled={item.type === 'site_management'} selectedKeys={[mode]} onSelectionChange={(keys) => setRetentionMode(item.type, String(Array.from(keys)[0] || 'forever') as AuditLogRetentionMode)}>
-                      {RETENTION_OPTIONS.map((option) => <SelectItem key={option.key}>{option.label}</SelectItem>)}
-                    </Select>
-                    {mode === 'forever' ? <p className="text-sm text-default-500">不自动删除</p> : <Input type="number" min={1} max={mode === 'days' ? 3650 : 10000000} value={String(rule?.value || '')} onValueChange={(value) => setRetentionValue(item.type, value)} endContent={<span className="whitespace-nowrap text-xs text-default-400">{mode === 'days' ? '天' : '条'}</span>} aria-label={`${item.label}保留${mode === 'days' ? '天数' : '条数'}`} />}
-                  </CardBody>
-                </Card>
+                <div key={item.type} className="admin-form-grid">
+                  <div><div className="flex items-center gap-2"><p className="font-medium">{item.label}</p><StatusChip>当前 {item.count.toLocaleString('zh-CN')} 条</StatusChip></div><p className="mt-1 text-xs text-default-500">{item.description}</p></div>
+                  <Select aria-label={`${item.label}保留方式`} isDisabled={item.type === 'site_management'} selectedKeys={[mode]} onSelectionChange={(keys) => setRetentionMode(item.type, String(Array.from(keys)[0] || 'forever') as AuditLogRetentionMode)}>
+                    {RETENTION_OPTIONS.map((option) => <SelectItem key={option.key}>{option.label}</SelectItem>)}
+                  </Select>
+                  {mode === 'forever' ? <p className="text-sm text-default-500">不自动删除</p> : <Input type="number" min={1} max={mode === 'days' ? 3650 : 10000000} value={String(rule?.value || '')} onValueChange={(value) => setRetentionValue(item.type, value)} endContent={<span className="whitespace-nowrap text-xs text-default-400">{mode === 'days' ? '天' : '条'}</span>} aria-label={`${item.label}保留${mode === 'days' ? '天数' : '条数'}`} />}
+                </div>
               );
             })}
           </ModalBody>
@@ -354,20 +351,25 @@ const AuditLogsPage: React.FC = () => {
           <ModalHeader className="flex items-center gap-2"><FileClock className="h-5 w-5 text-primary" />日志详情 #{selected?.id}</ModalHeader>
           <ModalBody className="gap-4">
             {selected && <>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Card shadow="none" className="border border-divider"><CardBody><p className="text-xs text-default-500">类型</p><p>{selected.type_label}（{selected.type}）</p></CardBody></Card>
-                <Card shadow="none" className="border border-divider"><CardBody><p className="text-xs text-default-500">发生时间</p><p>{selected.created_at || '-'}</p></CardBody></Card>
-                <Card shadow="none" className="border border-divider"><CardBody><p className="text-xs text-default-500">用户ID</p><p>{selected.user_id ?? '-'}</p></CardBody></Card>
-                <Card shadow="none" className="border border-divider"><CardBody><p className="text-xs text-default-500">关联ID</p><p>{selected.ref_id ?? '-'}</p></CardBody></Card>
+              <div className="admin-kv-grid">
+                <div><span>类型</span><strong>{selected.type_label}（{selected.type}）</strong></div>
+                <div><span>发生时间</span><strong>{selected.created_at || '-'}</strong></div>
+                <div><span>用户ID</span><strong>{selected.user_id ?? '-'}</strong></div>
+                <div><span>关联ID</span><strong>{selected.ref_id ?? '-'}</strong></div>
               </div>
-              <div className="overflow-hidden rounded-xl border border-divider">
-                {Object.entries(selected.data).map(([key, value]) => (
-                  <div key={key} className="grid gap-1 border-b border-divider px-4 py-3 last:border-b-0 sm:grid-cols-[11rem_1fr]">
-                    <code className="text-xs text-default-500">{key}</code>
-                    <pre className="whitespace-pre-wrap break-all font-sans text-sm">{formatValue(value)}</pre>
-                  </div>
-                ))}
-                {Object.keys(selected.data).length === 0 && <p className="p-4 text-sm text-default-500">无附加字段</p>}
+              <div className="admin-table-wrap">
+                {Object.keys(selected.data).length === 0 ? <p className="admin-empty-hint">无附加字段</p> : (
+                  <table className="admin-table">
+                    <tbody>
+                      {Object.entries(selected.data).map(([key, value]) => (
+                        <tr key={key}>
+                          <td><code>{key}</code></td>
+                          <td><pre className="whitespace-pre-wrap break-all font-sans text-sm">{formatValue(value)}</pre></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
               </div>
             </>}
           </ModalBody>

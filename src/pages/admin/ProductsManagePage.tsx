@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert, Button, Card, CardBody, Checkbox, Chip, Code, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader,
+  Alert, Button, Checkbox, Code, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader,
   Select, SelectItem, Spinner, Tab, Tabs, Textarea,
 } from '@heroui/react';
 import { Copy, KeyRound, Layers, RefreshCw, ShieldCheck } from 'lucide-react';
@@ -8,6 +8,7 @@ import csProductApi, { CsAgentAccess, CsProduct } from '../../services/csProduct
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import { showToast } from '../../components/Toast';
 import AdminConfirmDialog, { type ConfirmRequest } from '../../admin/ConfirmDialog';
+import { AdminPageTitle, EmptyBlock, ErrorBlock, LoadingBlock, Panel, StatusChip } from '../../admin/ui';
 
 type Draft = {
   id?: number; key: string; name: string; domains: string; app_key: string; dataset_id: string; dataset_key: string;
@@ -229,30 +230,29 @@ export default function ProductsManagePage() {
     finally { setBusy(false); }
   };
 
-  return <main className="admin-panel space-y-5">
-    <header className="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-semibold">客服产品接入</h1>
-        <p className="mt-1 text-sm text-default-500">一套客服后端服务多个产品；会话与知识按产品隔离，默认产品沿用现有配置与知识库。</p>
-      </div>
-      <div className="flex gap-2">
-        <Button variant="flat" startContent={<RefreshCw size={16} />} isLoading={loading} isDisabled={busy || loading} onPress={() => void load()}>刷新产品</Button>
-        <Button color="primary" isDisabled={!canManage || busy} onPress={() => setEditor(emptyDraft())}>新建产品</Button>
-      </div>
-    </header>
-    {error && <Alert color="danger" title="产品列表加载失败" description={error} />}
+  return <main className="admin-page space-y-5">
+    <AdminPageTitle
+      title="客服产品接入"
+      description="一套客服后端服务多个产品；会话与知识按产品隔离，默认产品沿用现有配置与知识库。"
+      icon={<Layers className="h-5 w-5 text-default-500" />}
+      actions={<>
+        <Button size="sm" variant="flat" startContent={<RefreshCw size={16} />} isLoading={loading} isDisabled={busy || loading} onPress={() => void load()}>刷新产品</Button>
+        <Button size="sm" color="primary" isDisabled={!canManage || busy} onPress={() => setEditor(emptyDraft())}>新建产品</Button>
+      </>}
+    />
+    {error && <ErrorBlock error={error} onRetry={() => void load()} />}
     {!canManage && <Alert color="warning" variant="flat" title="只读" description="需要「客服知识管理」权限才能创建或修改产品。" />}
 
-    {loading ? <Spinner label="正在加载产品…" /> : rows.map((product) => <Card key={product.key} shadow="none" className="border border-divider">
-      <CardBody className="gap-3 p-5">
+    {loading ? <LoadingBlock label="正在加载产品…" /> : rows.map((product) => <Panel key={product.key}>
+      <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-semibold">{product.name}</h2>
-            <Chip size="sm" variant="flat" color={product.is_default ? 'default' : product.status === 'active' ? 'success' : 'warning'}>{product.is_default ? '默认产品' : product.status === 'active' ? '启用中' : '已停用'}</Chip>
+            <StatusChip tone={product.is_default ? 'neutral' : product.status === 'active' ? 'success' : 'danger'}>{product.is_default ? '默认产品' : product.status === 'active' ? '启用中' : '已停用'}</StatusChip>
             <Code>{product.key}</Code>
             {product.usage && <span className="text-xs text-default-500">会话 {product.usage.conversations} · 知识 {product.usage.knowledge} · 待审 {product.usage.pending}</span>}
-            {!product.is_default && !product.has_app_key && <Chip size="sm" color="warning" variant="flat">未配置 Dify 应用（AI 关闭）</Chip>}
-            {!product.is_default && !product.dataset_id && <Chip size="sm" color="warning" variant="flat">未配置知识库</Chip>}
+            {!product.is_default && !product.has_app_key && <StatusChip tone="warning">未配置 Dify 应用（AI 关闭）</StatusChip>}
+            {!product.is_default && !product.dataset_id && <StatusChip tone="warning">未配置知识库</StatusChip>}
           </div>
           {!product.is_default && <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="flat" startContent={<Layers size={14} />} isDisabled={!canManage || busy} onPress={() => openCopy(product)}>从其他产品复制知识</Button>
@@ -260,11 +260,11 @@ export default function ProductsManagePage() {
           </div>}
         </div>
 
-        <div className="grid gap-2 text-sm sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded border border-divider p-2"><p className="text-xs text-default-500">组件标识 widget_key</p><p className="break-all font-mono text-xs">{product.widget_key || '—'}</p></div>
-          <div className="rounded border border-divider p-2"><p className="text-xs text-default-500">知识库 dataset_id</p><p className="break-all font-mono text-xs">{product.dataset_id || '—'}</p></div>
-          <div className="rounded border border-divider p-2"><p className="text-xs text-default-500">允许域名</p><p className="break-all text-xs">{product.is_default ? '跟随全局站点配置' : (product.domains.length ? product.domains.join('、') : '未限制（不建议）')}</p></div>
-          <div className="rounded border border-divider p-2"><p className="text-xs text-default-500">密钥状态</p><p className="text-xs">Dify 应用 {product.has_app_key ? '已配置' : '未配置'} · 知识库 {product.has_dataset_key ? '已配置' : '未配置'} · 签名密钥 {product.has_token_secret ? '已配置' : '—'}</p></div>
+        <div className="admin-resource-list">
+          <div><span>组件标识 widget_key</span><strong className="break-all font-mono">{product.widget_key || '—'}</strong></div>
+          <div><span>知识库 dataset_id</span><strong className="break-all font-mono">{product.dataset_id || '—'}</strong></div>
+          <div><span>允许域名</span><strong className="break-all">{product.is_default ? '跟随全局站点配置' : (product.domains.length ? product.domains.join('、') : '未限制（不建议）')}</strong></div>
+          <div><span>密钥状态</span><strong>Dify 应用 {product.has_app_key ? '已配置' : '未配置'} · 知识库 {product.has_dataset_key ? '已配置' : '未配置'} · 签名密钥 {product.has_token_secret ? '已配置' : '—'}</strong></div>
         </div>
 
         {!product.is_default && <div className="flex flex-wrap gap-2">
@@ -278,9 +278,9 @@ export default function ProductsManagePage() {
           <Button size="sm" variant="flat" startContent={<ShieldCheck size={14} />} isDisabled={!canManage || busy} onPress={() => void openAgentAccess(product)}>第三方坐席凭据</Button>
         </div>}
         <Docs product={product} />
-      </CardBody>
-    </Card>)}
-    {!loading && !error && !rows.length && <Alert color="warning" title="暂无客服产品" description="请先创建产品，或在全局客服配置中启用默认产品。" />}
+      </div>
+    </Panel>)}
+    {!loading && !error && !rows.length && <EmptyBlock text="暂无客服产品" detail="请先创建产品，或在全局客服配置中启用默认产品。" />}
 
     <Modal isOpen={Boolean(editor)} onClose={() => !busy && setEditor(null)} size="4xl" scrollBehavior="inside">
       <ModalContent><ModalHeader>{editor?.id ? `编辑产品 · ${editor.name}` : '新建客服产品'}</ModalHeader>

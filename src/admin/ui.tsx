@@ -36,6 +36,10 @@ export const MetricCard: React.FC<{label:string; value:React.ReactNode; detail?:
 export const LoadingBlock: React.FC<{label?:string}> = ({label='正在加载数据…'}) => <div className="admin-state-block" role="status"><Spinner size="sm" color="primary"/><span>{label}</span></div>;
 export const EmptyBlock: React.FC<{text:string; detail?:string}> = ({text,detail}) => <div className="admin-state-block"><CheckCircle2 className="h-5 w-5 opacity-50"/><div><strong>{text}</strong>{detail && <p>{detail}</p>}</div></div>;
 export const ErrorBlock: React.FC<{error:string; onRetry?:()=>void}> = ({error,onRetry}) => <div className="admin-state-block is-error"><AlertTriangle className="h-5 w-5"/><div><strong>加载失败</strong><p>{error}</p></div>{onRetry && <Button size="sm" variant="flat" startContent={<RefreshCw className="h-3.5 w-3.5"/>} onPress={onRetry}>重试</Button>}</div>;
+/** 后台统一的状态标签：同一尺寸，按语义取色。 */
+export const StatusChip: React.FC<{ tone?: 'neutral' | 'success' | 'warning' | 'danger' | 'accent'; children: React.ReactNode; className?: string }> = ({ tone = 'neutral', children, className = '' }) => (
+  <span className={`admin-chip tone-${tone} ${className}`}>{children}</span>
+);
 
 export const Sparkline: React.FC<{points:{value:number|null; label?:string}[]; height?:number; color?:string; empty?:string}> = ({points,height=140,empty='所选时段暂无采集数据'}) => {
   const gradientId = React.useId().replace(/:/g,'');

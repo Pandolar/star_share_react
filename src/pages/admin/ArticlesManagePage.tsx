@@ -3,9 +3,6 @@ import type { FC, ReactNode } from 'react';
 import {
   Alert,
   Button,
-  Card,
-  CardBody,
-  Chip,
   Divider,
   Input,
   Modal,
@@ -57,6 +54,7 @@ import { showToast } from '../../components/Toast';
 import type { ArticleStatus, ArticleSummary, SaveArticleRequest } from '../../types/admin';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import { useDebouncedValue } from '../../admin/useAdminDraft';
+import { AdminPageTitle, Panel, StatusChip } from '../../admin/ui';
 
 const EMPTY_ARTICLE: SaveArticleRequest = {
   identifier: '',
@@ -274,55 +272,56 @@ const ArticlesManagePage: FC = () => {
   const applySearch = () => setQuery(queryInput.trim());
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <FileText className="h-7 w-7 text-primary" />
-          <div><h1 className="text-2xl font-bold">文章管理</h1><p className="text-sm text-default-500">维护独立 Markdown 单页，不展示分类或其他文章</p></div>
+    <div className="admin-page space-y-5">
+      <AdminPageTitle
+        title="文章管理"
+        description="维护独立 Markdown 单页，不展示分类或其他文章"
+        icon={<FileText className="h-5 w-5 text-default-500" />}
+        actions={<>
+          <Button size="sm" variant="flat" startContent={<RefreshCw size={16} />} onPress={load} isLoading={loading}>刷新</Button>
+          {canCreate && <Button size="sm" color="primary" startContent={<FilePlus2 size={16} />} onPress={openCreate}>新增文章</Button>}
+        </>}
+      />
+
+      <div className="admin-callout"><strong>公开地址规则</strong><p>文章发布后通过 /star/doc/标识符 访问；草稿、撤回或删除后该地址返回 404。图片请使用可公开访问的 HTTPS 地址。</p></div>
+
+      <Panel>
+        <div className="admin-filter-bar">
+          <Input size="sm" className="max-w-sm" value={queryInput} onValueChange={setQueryInput} onKeyDown={(event) => { if (event.key === 'Enter') applySearch(); }} placeholder="搜索标题或标识符" startContent={<Search size={16} />} />
+          <Button size="sm" color="primary" onPress={applySearch}>查询</Button>
+          {query && <Button size="sm" variant="light" onPress={() => { setQueryInput(''); setQuery(''); }}>重置</Button>}
         </div>
-        <div className="flex gap-2">
-          <Button variant="flat" startContent={<RefreshCw size={16} />} onPress={load} isLoading={loading}>刷新</Button>
-          {canCreate && <Button color="primary" startContent={<FilePlus2 size={16} />} onPress={openCreate}>新增文章</Button>}
-        </div>
-      </div>
 
-      <Alert color="primary" variant="flat" title="公开地址规则" description="文章发布后通过 /star/doc/标识符 访问；草稿、撤回或删除后该地址返回 404。图片请使用可公开访问的 HTTPS 地址。" />
-
-      <Card shadow="sm"><CardBody className="flex flex-col gap-3 sm:flex-row">
-        <Input value={queryInput} onValueChange={setQueryInput} onKeyDown={(event) => { if (event.key === 'Enter') applySearch(); }} placeholder="搜索标题或标识符" startContent={<Search size={16} />} />
-        <Button color="primary" onPress={applySearch}>查询</Button>
-        {query && <Button variant="flat" onPress={() => { setQueryInput(''); setQuery(''); }}>重置</Button>}
-      </CardBody></Card>
-
-      <Table aria-label="文章列表" classNames={{ wrapper: 'min-h-80' }}>
-        <TableHeader>
-          <TableColumn>文章</TableColumn>
-          <TableColumn>公开地址</TableColumn>
-          <TableColumn>状态</TableColumn>
-          <TableColumn>更新时间</TableColumn>
-          <TableColumn align="end">操作</TableColumn>
-        </TableHeader>
-        <TableBody isLoading={loading} loadingContent={<Spinner label="加载文章中..." />} emptyContent="暂无文章，点击右上角新增">
-          {filteredRows.map((row) => (
-            <TableRow key={row.identifier}>
-              <TableCell><div className="max-w-sm"><p className="font-medium">{row.title}</p><p className="truncate text-xs text-default-500">{row.description || '无摘要'}</p></div></TableCell>
-              <TableCell><code className="text-xs">/star/doc/{row.identifier}</code></TableCell>
-              <TableCell><Chip color={row.status === 'published' ? 'success' : 'default'} variant="flat">{row.status === 'published' ? '已发布' : '草稿'}</Chip></TableCell>
-              <TableCell><span className="whitespace-nowrap text-sm">{formatTime(row.updated_at)}</span></TableCell>
-              <TableCell>
-                <div className="flex justify-end gap-1">
-                  {canUpdate && <Tooltip content="编辑"><Button isIconOnly size="sm" variant="light" aria-label={`编辑${row.title}`} onPress={() => void openEdit(row.identifier)}><Pencil size={16} /></Button></Tooltip>}
-                  <Tooltip content="复制链接"><Button isIconOnly size="sm" variant="light" aria-label={`复制${row.title}链接`} onPress={() => void copyLink(row.identifier)}><Copy size={16} /></Button></Tooltip>
-                  <Tooltip content="打开公开页"><Button isIconOnly size="sm" variant="light" aria-label={`打开${row.title}`} onPress={() => window.open(publicUrl(row.identifier), '_blank', 'noopener,noreferrer')} isDisabled={row.status !== 'published'}><ExternalLink size={16} /></Button></Tooltip>
-                  {canPublish && <Button size="sm" variant="flat" color={row.status === 'published' ? 'warning' : 'success'} onPress={() => void changeStatus(row, row.status === 'published' ? 'draft' : 'published')} isDisabled={saving}>{row.status === 'published' ? '撤回' : '发布'}</Button>}
-                  {canDelete && <Tooltip content="删除"><Button isIconOnly size="sm" color="danger" variant="light" aria-label={`删除${row.title}`} onPress={() => confirmDelete(row)}><Trash2 size={16} /></Button></Tooltip>}
-                </div>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      <p className="text-sm text-default-500">共 {filteredRows.length} 篇文章</p>
+        <Table aria-label="文章列表" classNames={{ wrapper: 'min-h-80' }}>
+          <TableHeader>
+            <TableColumn>文章</TableColumn>
+            <TableColumn>公开地址</TableColumn>
+            <TableColumn>状态</TableColumn>
+            <TableColumn>更新时间</TableColumn>
+            <TableColumn align="end">操作</TableColumn>
+          </TableHeader>
+          <TableBody isLoading={loading} loadingContent={<Spinner label="加载文章中..." />} emptyContent={<div className="admin-empty-hint">暂无文章，点击右上角新增</div>}>
+            {filteredRows.map((row) => (
+              <TableRow key={row.identifier}>
+                <TableCell><div className="max-w-sm"><p className="font-medium">{row.title}</p><p className="truncate text-xs text-default-500">{row.description || '无摘要'}</p></div></TableCell>
+                <TableCell><code className="text-xs">/star/doc/{row.identifier}</code></TableCell>
+                <TableCell><StatusChip tone={row.status === 'published' ? 'success' : 'neutral'}>{row.status === 'published' ? '已发布' : '草稿'}</StatusChip></TableCell>
+                <TableCell><span className="whitespace-nowrap text-sm">{formatTime(row.updated_at)}</span></TableCell>
+                <TableCell>
+                  <div className="flex justify-end gap-1">
+                    {canUpdate && <Tooltip content="编辑"><Button isIconOnly size="sm" variant="light" aria-label={`编辑${row.title}`} onPress={() => void openEdit(row.identifier)}><Pencil size={16} /></Button></Tooltip>}
+                    <Tooltip content="复制链接"><Button isIconOnly size="sm" variant="light" aria-label={`复制${row.title}链接`} onPress={() => void copyLink(row.identifier)}><Copy size={16} /></Button></Tooltip>
+                    <Tooltip content="打开公开页"><Button isIconOnly size="sm" variant="light" aria-label={`打开${row.title}`} onPress={() => window.open(publicUrl(row.identifier), '_blank', 'noopener,noreferrer')} isDisabled={row.status !== 'published'}><ExternalLink size={16} /></Button></Tooltip>
+                    {canPublish && <Button size="sm" variant="flat" color={row.status === 'published' ? 'warning' : 'success'} onPress={() => void changeStatus(row, row.status === 'published' ? 'draft' : 'published')} isDisabled={saving}>{row.status === 'published' ? '撤回' : '发布'}</Button>}
+                    {canDelete && <Tooltip content="删除"><Button isIconOnly size="sm" color="danger" variant="light" aria-label={`删除${row.title}`} onPress={() => confirmDelete(row)}><Trash2 size={16} /></Button></Tooltip>}
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        <p className="admin-footnote">共 {filteredRows.length} 篇文章</p>
+      </Panel>
 
       <Modal isOpen={editorOpen} onClose={() => setEditorOpen(false)} size="5xl" scrollBehavior="inside" classNames={{ base: 'max-h-[96vh]' }}>
         <ModalContent>
@@ -369,7 +368,7 @@ const ArticlesManagePage: FC = () => {
         <ModalContent>
           <ModalHeader>确认删除文章</ModalHeader>
           <ModalBody><Alert color="danger" title={`删除“${pendingDelete?.title || ''}”`} description={`删除后 /star/doc/${pendingDelete?.identifier || ''} 将立即返回 404，且无法从系统配置恢复。`} /></ModalBody>
-          <ModalFooter><Button variant="light" onPress={() => setDeleteOpen(false)}>取消</Button><Button color="danger" isLoading={deleting} onPress={() => void remove()}>确认删除</Button></ModalFooter>
+          <ModalFooter><Button variant="light" onPress={() => setDeleteOpen(false)}>取消</Button><Button color="danger" variant="flat" isLoading={deleting} onPress={() => void remove()}>确认删除</Button></ModalFooter>
         </ModalContent>
       </Modal>
     </div>

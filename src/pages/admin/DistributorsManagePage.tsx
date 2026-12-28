@@ -2,10 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Alert,
     Button,
-    Card,
-    CardBody,
-    CardHeader,
-    Chip,
     Divider,
     Form,
     Input,
@@ -36,7 +32,6 @@ import {
 import {
     ArrowLeft,
     CheckCircle2,
-    Globe,
     Plus,
     RefreshCw,
     Search,
@@ -57,7 +52,7 @@ import { AdminQuoteList, SpreadFields, validRule } from '../../components/site/A
 import { percent } from '../../components/site/distributorPricing';
 import distributorLifecycleApi, { LifecycleRisk } from '../../services/distributorLifecycleApi';
 import { useDebouncedValue } from '../../admin/useAdminDraft';
-import { ErrorBlock } from '../../admin/ui';
+import { AdminPageTitle, EmptyBlock, ErrorBlock, LoadingBlock, MetricCard, Panel, StatusChip } from '../../admin/ui';
 import { AdminDatePicker } from '../../admin/date';
 
 type PermissionKey = 'can_login' | 'can_generate_cdk' | 'can_withdraw' | 'can_create_sub_distributor';
@@ -1075,9 +1070,9 @@ const DistributorsManagePage: React.FC = () => {
                 placeholder="内部备注，不会展示给分销商客户"
                 isDisabled={mode === 'edit' && !canUpdate}
             />
-            <Card shadow="none">
-                <CardHeader className="font-medium">权限开关</CardHeader>
-                <CardBody className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-3">
+                <p className="font-medium">权限开关</p>
+                <div className="grid gap-4 sm:grid-cols-2">
                     {PERMISSIONS.map(({ key, label, description }) => (
                         <div key={key} className="space-y-1">
                             <Switch
@@ -1090,8 +1085,8 @@ const DistributorsManagePage: React.FC = () => {
                             <p className="pl-10 text-xs text-default-500">{description}</p>
                         </div>
                     ))}
-                </CardBody>
-            </Card>
+                </div>
+            </div>
         </div>
     );
 
@@ -1126,9 +1121,9 @@ const DistributorsManagePage: React.FC = () => {
                 </Select>
                 <div className="flex gap-2">
                     <Button color="primary" onPress={applySearch}>查询</Button>
-                    <Button variant="flat" onPress={resetFilters}>重置</Button>
+                    <Button variant="light" onPress={resetFilters}>重置</Button>
                     <Tooltip content="刷新列表">
-                        <Button isIconOnly variant="flat" aria-label="刷新列表" onPress={fetchDistributors}><RefreshCw className="h-4 w-4" /></Button>
+                        <Button isIconOnly size="sm" variant="light" aria-label="刷新列表" onPress={fetchDistributors}><RefreshCw className="h-4 w-4" /></Button>
                     </Tooltip>
                 </div>
             </div>
@@ -1144,7 +1139,7 @@ const DistributorsManagePage: React.FC = () => {
                     <TableColumn>创建时间</TableColumn>
                     <TableColumn>操作</TableColumn>
                 </TableHeader>
-                <TableBody isLoading={loading} loadingContent={<Spinner label="正在加载分销商…" />} emptyContent={listError ? <ErrorBlock error={listError} onRetry={fetchDistributors} /> : '没有符合条件的分销商'}>
+                <TableBody isLoading={loading} loadingContent={<Spinner label="正在加载分销商…" />} emptyContent={listError ? <ErrorBlock error={listError} onRetry={fetchDistributors} /> : <div className="admin-empty-hint">没有符合条件的分销商</div>}>
                     {distributors.map((distributor) => (
                         <TableRow key={distributor.id}>
                             <TableCell>
@@ -1154,23 +1149,19 @@ const DistributorsManagePage: React.FC = () => {
                                 </div>
                             </TableCell>
                             <TableCell>
-                                <Chip
-                                    color={distributor.status === 1 ? 'success' : 'danger'}
-                                    variant="flat"
-                                    size="sm"
-                                    startContent={distributor.status === 1 ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
-                                >
+                                <StatusChip tone={distributor.business_status === 'closed' ? 'danger' : distributor.business_status === 'paused' ? 'warning' : distributor.status === 1 ? 'success' : 'danger'} className="gap-1">
+                                    {distributor.status === 1 ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
                                     {distributor.business_status === 'closed' ? '已关停' : distributor.business_status === 'paused' ? '暂停经营' : distributor.status === 1 ? '营业中' : '账号停用'}
-                                </Chip>
+                                </StatusChip>
                             </TableCell>
-                            <TableCell><Chip size="sm" color="secondary" variant="flat">L{distributor.level || 1}</Chip></TableCell>
+                            <TableCell><StatusChip tone="accent">L{distributor.level || 1}</StatusChip></TableCell>
                             <TableCell><span className="font-medium">{formatMoney(distributor.balance)}</span></TableCell>
                             <TableCell>
                                 <div className="space-y-1">
                                     <p className="text-sm">{discountSummary(distributor)}</p>
-                                    <Chip size="sm" variant="flat" color={distributor.discount_active === false ? 'warning' : 'success'}>
+                                    <StatusChip tone={distributor.discount_active === false ? 'danger' : 'success'}>
                                         {distributor.discount_active === false ? '折扣已到期' : `折扣至 ${formatDate(distributor.expires_at)}`}
-                                    </Chip>
+                                    </StatusChip>
                                 </div>
                             </TableCell>
                             <TableCell>
@@ -1245,25 +1236,23 @@ const DistributorsManagePage: React.FC = () => {
                 title="这里是卡密进货价（代理向你买入卡密的折扣），与站点分账比例无关"
                 description="结算顺序：该代理专属·指定套餐 → 该代理专属·整体 → 等级默认·指定套餐 → 等级默认·整体 → 原价。这里的数字是进货价折扣（0.8 = 8 折，即按主站价 80% 进货），不是分成比例。"
             />
-            <Card shadow="none" className="border border-default-200">
-                <CardBody className="gap-2 p-4">
-                    <p className="font-medium">等级默认折扣（只读参考，仅在该代理专属留空时生效）</p>
-                    <div className="flex flex-wrap gap-2">
-                        <Chip size="sm" variant="flat">当前等级 L{currentLevel}</Chip>
-                        <Chip size="sm" variant="flat" color={levelRule.overall != null ? 'primary' : 'default'}>
-                            整体：{levelRule.overall != null ? discountText(Number(levelRule.overall)) : '未设置'}
-                        </Chip>
-                        {Object.entries(levelPackageRates).map(([packageId, rate]) => (
-                            <Chip key={packageId} size="sm" variant="bordered">
-                                {packageOptions.find((item) => String(item.id) === packageId)?.package_name || `套餐 ${packageId}`}：{discountText(Number(rate))}
-                            </Chip>
-                        ))}
-                    </div>
-                    <p className="text-xs text-default-500">等级默认折扣由管理员在「系统设置 · 等级折扣」统一维护，此处只读；代理专属留空时才会用它结算。</p>
-                </CardBody>
-            </Card>
+            <div className="space-y-2">
+                <p className="font-medium">等级默认折扣（只读参考，仅在该代理专属留空时生效）</p>
+                <div className="flex flex-wrap gap-2">
+                    <StatusChip>当前等级 L{currentLevel}</StatusChip>
+                    <StatusChip tone={levelRule.overall != null ? 'accent' : 'neutral'}>
+                        整体：{levelRule.overall != null ? discountText(Number(levelRule.overall)) : '未设置'}
+                    </StatusChip>
+                    {Object.entries(levelPackageRates).map(([packageId, rate]) => (
+                        <StatusChip key={packageId}>
+                            {packageOptions.find((item) => String(item.id) === packageId)?.package_name || `套餐 ${packageId}`}：{discountText(Number(rate))}
+                        </StatusChip>
+                    ))}
+                </div>
+                <p className="text-xs text-default-500">等级默认折扣由管理员在「系统设置 · 等级折扣」统一维护，此处只读；代理专属留空时才会用它结算。</p>
+            </div>
             {discountLoading ? (
-                <div className="flex min-h-60 items-center justify-center"><Spinner label="加载进货价配置中..." /></div>
+                <LoadingBlock label="加载进货价配置中..." />
             ) : (
                 <>
                     <NumberInput
@@ -1284,7 +1273,7 @@ const DistributorsManagePage: React.FC = () => {
                             <TableColumn>生效折扣</TableColumn>
                             <TableColumn>到手进货价</TableColumn>
                         </TableHeader>
-                        <TableBody emptyContent="暂无在售套餐，请先在套餐管理中上架套餐">
+                        <TableBody emptyContent={<div className="admin-empty-hint">暂无在售套餐，请先在套餐管理中上架套餐</div>}>
                             {packageOptions.map((item) => {
                                 const { rate, source } = effectiveDiscountOf(item.id);
                                 const arrival = item.price != null && rate != null ? Number(item.price) * rate : undefined;
@@ -1318,7 +1307,7 @@ const DistributorsManagePage: React.FC = () => {
                                                     <p className="text-xs text-default-500">来自{source}</p>
                                                 </div>
                                             ) : (
-                                                <Chip size="sm" variant="flat">原价</Chip>
+                                                <StatusChip>原价</StatusChip>
                                             )}
                                         </TableCell>
                                         <TableCell>
@@ -1342,14 +1331,9 @@ const DistributorsManagePage: React.FC = () => {
 
     const renderWalletTab = () => (
         <div className="space-y-5">
-            <div className="grid gap-4 sm:grid-cols-2">
-                <Card shadow="none"><CardBody><p className="text-sm text-default-500">当前余额</p><p className="mt-1 text-3xl font-semibold">{formatMoney(detail?.balance)}</p></CardBody></Card>
-                <Card shadow="none">
-                    <CardBody>
-                        <p className="text-sm text-default-500">操作后余额</p>
-                        <p className={`mt-1 text-3xl font-semibold ${projectedBalance < 0 ? 'text-danger' : ''}`}>{formatMoney(projectedBalance)}</p>
-                    </CardBody>
-                </Card>
+            <div className="admin-metric-grid">
+                <MetricCard label="当前余额" value={formatMoney(detail?.balance)} />
+                <MetricCard label="操作后余额" value={formatMoney(projectedBalance)} tone={projectedBalance < 0 ? 'bad' : 'neutral'} />
             </div>
             <Form className="grid gap-4 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); handleBalanceChange(); }}>
                 <Select
@@ -1376,10 +1360,10 @@ const DistributorsManagePage: React.FC = () => {
                     <Button size="sm" variant="flat" isLoading={transferLoading} startContent={<RefreshCw className="h-4 w-4" />} onPress={() => detail && loadTransferInfo(detail)}>刷新可划转</Button>
                 </div>
                 <p className="text-xs text-default-500">仅一级代理本人的可用收益可以转为进货余额，不含下级份额。</p>
-                <div className="grid gap-4 sm:grid-cols-3">
-                    <Card shadow="none"><CardBody><p className="text-sm text-default-500">累计净佣金</p><p className="mt-1 text-2xl font-semibold">{formatMoney(transferInfo?.earned_net)}</p></CardBody></Card>
-                    <Card shadow="none"><CardBody><p className="text-sm text-default-500">累计已划转</p><p className="mt-1 text-2xl font-semibold">{formatMoney(transferInfo?.transferred)}</p></CardBody></Card>
-                    <Card shadow="none"><CardBody><p className="text-sm text-default-500">可划转净佣金</p><p className={`mt-1 text-2xl font-semibold ${Number(transferInfo?.available || 0) > 0 ? 'text-primary' : 'text-default-400'}`}>{formatMoney(transferInfo?.available)}</p></CardBody></Card>
+                <div className="admin-metric-grid compact">
+                    <MetricCard label="累计净佣金" value={formatMoney(transferInfo?.earned_net)} />
+                    <MetricCard label="累计已划转" value={formatMoney(transferInfo?.transferred)} />
+                    <MetricCard label="可划转净佣金" value={formatMoney(transferInfo?.available)} tone={Number(transferInfo?.available || 0) > 0 ? 'accent' : 'neutral'} />
                 </div>
                 {transferInfo && !transferInfo.is_first_level && (
                     <Alert color="warning" title="二级代理不可划转" description="二级代理的收益由一级代理线下结算；平台只对一级代理划转。可在「收益与对账」查看其流水。" />
@@ -1413,7 +1397,7 @@ const DistributorsManagePage: React.FC = () => {
                         <TableColumn>说明</TableColumn>
                         <TableColumn>时间</TableColumn>
                     </TableHeader>
-                    <TableBody isLoading={balanceLoading} loadingContent={<Spinner label="加载流水中..." />} emptyContent="暂无余额流水">
+                    <TableBody isLoading={balanceLoading} loadingContent={<Spinner label="加载流水中..." />} emptyContent={<div className="admin-empty-hint">暂无余额流水</div>}>
                         {balanceLogs.map((log) => (
                             <TableRow key={log.id}>
                                 <TableCell>
@@ -1447,7 +1431,7 @@ const DistributorsManagePage: React.FC = () => {
                     description="以下账号来自分销商列表并按上级代理筛选；管理端暂未提供独立的下级代理查询接口，数据最多展示 1000 条。"
                 />
                 {subsLoading ? (
-                    <div className="flex min-h-40 items-center justify-center"><Spinner label="加载下级代理中..." /></div>
+                    <LoadingBlock label="加载下级代理中..." />
                 ) : (
                     <Table aria-label="直属二级代理列表">
                         <TableHeader>
@@ -1457,14 +1441,14 @@ const DistributorsManagePage: React.FC = () => {
                             <TableColumn>余额</TableColumn>
                             <TableColumn>创建时间</TableColumn>
                         </TableHeader>
-                        <TableBody emptyContent="该代理暂无直属二级账号">
+                        <TableBody emptyContent={<div className="admin-empty-hint">该代理暂无直属二级账号</div>}>
                             {(subAccounts || []).map((item) => (
                                 <TableRow key={item.id}>
                                     <TableCell>
                                         <p className="font-medium">{item.username}</p>
                                         <p className="text-xs text-default-500">ID {item.id}</p>
                                     </TableCell>
-                                    <TableCell><Chip size="sm" variant="flat" color={item.status === 1 ? 'success' : 'danger'}>{item.status === 1 ? '启用' : '停用'}</Chip></TableCell>
+                                    <TableCell><StatusChip tone={item.status === 1 ? 'success' : 'danger'}>{item.status === 1 ? '启用' : '停用'}</StatusChip></TableCell>
                                     <TableCell>L{item.level || 1}</TableCell>
                                     <TableCell>{formatMoney(item.balance)}</TableCell>
                                     <TableCell>{formatDateTime(item.created_at)}</TableCell>
@@ -1480,7 +1464,7 @@ const DistributorsManagePage: React.FC = () => {
 
     const renderBusinessTab = () => {
         if (businessLoading) {
-            return <div className="flex min-h-60 items-center justify-center"><Spinner label="加载经营配置中..." /></div>;
+            return <LoadingBlock label="加载经营配置中..." />;
         }
         if (detailSites.length > 1 && !businessSite) {
             return <div className="space-y-3"><p className="font-medium">该代理有 {sitesTotal} 个站点，请选择要查看或修改的站点。</p><Select label="选择站点" placeholder="选择站点" onSelectionChange={(keys) => {
@@ -1501,9 +1485,8 @@ const DistributorsManagePage: React.FC = () => {
                         title="该代理还没有站点"
                         description="域名、公告、品牌、客服、功能开关、套餐售价与分账规则都挂在站点上；创建站点后即可在这里统一配置。"
                     />
-                    <div className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-default-200 p-6 text-center">
-                        <Globe className="h-8 w-8 text-default-400" />
-                        <p className="text-sm text-default-500">创建后默认白牌、纯 CDK 兑换、不计佣，可再逐项调整。</p>
+                    <EmptyBlock text="创建后默认白牌、纯 CDK 兑换、不计佣，可再逐项调整。" />
+                    <div className="flex justify-center">
                         <Button color="primary" startContent={<Plus className="h-4 w-4" />} isDisabled={!canManageSite} onPress={openSiteCreateModal}>
                             为该代理创建站点
                         </Button>
@@ -1521,14 +1504,14 @@ const DistributorsManagePage: React.FC = () => {
                     setBusinessPackages([]);
                     setCatalogReady(false);
                 }}>{detailSites.map((site) => <SelectItem key={String(site.id)}>{site.name} · #{site.id}</SelectItem>)}</Select>}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-divider p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
                         <span className="font-medium">{businessSite.name}</span>
-                        <Chip size="sm" variant="flat" color={businessSite.status === 'active' ? 'success' : 'warning'}>
+                        <StatusChip tone={businessSite.status === 'active' ? 'success' : 'warning'}>
                             {SITE_STATUS_LABEL[businessSite.status] || businessSite.status}
-                        </Chip>
+                        </StatusChip>
                         {businessSite.domains.length > 0
-                            ? businessSite.domains.map((domain) => <Chip key={domain} size="sm" variant="bordered">{domain}</Chip>)
+                            ? businessSite.domains.map((domain) => <StatusChip key={domain}>{domain}</StatusChip>)
                             : <span className="text-sm text-default-500">未配置域名</span>}
                     </div>
                     <Button size="sm" color="danger" variant="flat" startContent={<Trash2 className="h-4 w-4" />} isDisabled={!canManageSite} onPress={siteDeleteModal.onOpen}>
@@ -1552,14 +1535,16 @@ const DistributorsManagePage: React.FC = () => {
                     </Tab>
                     <Tab key="pricing" title="套餐与售价">
                         <div className="py-3">
-                            {!catalogReady ? <Spinner label="正在加载套餐" /> : <AdminPricingTable
-                                site={businessSite}
-                                items={businessPackages}
-                                canManage={canManageSite}
-                                canFinancial={canManageSiteFinance}
-                                busy={businessBusy}
-                                onSave={saveBusinessPackages}
-                            />}
+                            <Panel>
+                                {!catalogReady ? <LoadingBlock label="正在加载套餐" /> : <AdminPricingTable
+                                    site={businessSite}
+                                    items={businessPackages}
+                                    canManage={canManageSite}
+                                    canFinancial={canManageSiteFinance}
+                                    busy={businessBusy}
+                                    onSave={saveBusinessPackages}
+                                />}
+                            </Panel>
                         </div>
                     </Tab>
                 </Tabs>
@@ -1571,80 +1556,32 @@ const DistributorsManagePage: React.FC = () => {
         if (!detail) return null;
         return (
             <>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <Button variant="light" startContent={<ArrowLeft className="h-4 w-4" />} onPress={backToList}>返回列表</Button>
-                    <div className="flex flex-wrap gap-2">
-                        <Button as="a" href={`/star-admin/distributor-customers?distributor_id=${detail.id}`} variant="flat">注册客户</Button>
-                        {can('commission.read') && <Button as="a" href={`/star-admin/distributor-orders?distributor_id=${detail.id}`} variant="flat">销售订单</Button>}
-                        {can('distributor.withdrawal.manage') && <Button as="a" href={`/star-admin/withdrawals?distributor_id=${detail.id}`} variant="flat">提现记录</Button>}
-                        {canUpdate && detail.business_status !== 'closed' && <Button variant="flat" onPress={async () => {
-                            const paused = detail.business_status === 'paused';
-                            try {
-                                await distributorLifecycleApi.action(detail.id, paused ? 'resume' : 'pause');
-                                setDetail({ ...detail, business_status: paused ? 'active' : 'paused' });
-                                await fetchDistributors();
-                            } catch (error) { showToast(error instanceof Error ? error.message : '操作失败', 'error'); }
-                        }}>{detail.business_status === 'paused' ? '恢复经营' : '暂停经营'}</Button>}
-                        {canUpdate && detail.business_status !== 'closed' && (
-                            <Button
-                                variant="flat"
-                                color={detail.status === 1 ? 'warning' : 'success'}
-                                startContent={<ShieldCheck className="h-4 w-4" />}
-                                onPress={() => openStatusModal(detail)}
-                            >
-                                {detail.status === 1 ? '停用账号' : '启用账号'}
-                            </Button>
-                        )}
-                        {canDelete && (
-                            <Button variant="flat" color="danger" startContent={<Trash2 className="h-4 w-4" />} onPress={() => openDeleteModal(detail)}>
-                                删除账号
-                            </Button>
-                        )}
-                        {canUpdate && can('distributor.close') && detail.business_status !== 'closed' && <Button variant="flat" color="danger" onPress={() => void openCloseModal(detail)}>永久关停</Button>}
-                    </div>
-                </div>
-
-                <Card shadow="sm">
-                    <CardBody className="gap-4">
+                <Panel>
+                    <div className="space-y-4">
                         <div className="flex flex-wrap items-center gap-3">
                             <h2 className="text-2xl font-semibold text-foreground">{detail.username}</h2>
-                            <Chip color={detail.status === 1 ? 'success' : 'danger'} variant="flat" size="sm">
+                            <StatusChip tone={detail.status === 1 ? 'success' : 'danger'}>
                                 {detail.status === 1 ? '启用' : '停用'}
-                            </Chip>
-                            <Chip color="secondary" variant="flat" size="sm">等级 L{detail.level || 1}</Chip>
+                            </StatusChip>
+                            <StatusChip tone="accent">等级 L{detail.level || 1}</StatusChip>
                             <span className="text-xs text-default-500">ID {detail.id}</span>
                         </div>
-                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                            <div className="rounded-lg bg-default-50 p-3">
-                                <p className="text-xs text-default-500">余额</p>
-                                <p className="mt-1 text-xl font-semibold">{formatMoney(detail.balance)}</p>
-                            </div>
-                            <div className="rounded-lg bg-default-50 p-3">
-                                <p className="text-xs text-default-500">账号状态</p>
-                                <p className="mt-1 text-xl font-semibold">{detail.status === 1 ? '启用' : '停用'}</p>
-                            </div>
-                            <div className="rounded-lg bg-default-50 p-3">
-                                <p className="text-xs text-default-500">等级</p>
-                                <p className="mt-1 text-xl font-semibold">L{detail.level || 1}</p>
-                            </div>
-                            <div className="rounded-lg bg-default-50 p-3">
-                                <p className="text-xs text-default-500">折扣有效期</p>
-                                <p className="mt-1 text-xl font-semibold">{formatDate(detail.expires_at)}</p>
-                                <Chip className="mt-2" size="sm" color={detail.discount_active === false ? 'warning' : 'success'} variant="flat">
-                                    {detail.discount_active === false ? '已到期，按原价结算' : '折扣有效'}
-                                </Chip>
-                            </div>
+                        <div className="admin-metric-grid">
+                            <MetricCard label="余额" value={formatMoney(detail.balance)} />
+                            <MetricCard label="账号状态" value={detail.status === 1 ? '启用' : '停用'} />
+                            <MetricCard label="等级" value={`L${detail.level || 1}`} />
+                            <MetricCard label="折扣有效期" value={formatDate(detail.expires_at)} detail={<StatusChip tone={detail.discount_active === false ? 'danger' : 'success'}>{detail.discount_active === false ? '已到期，按原价结算' : '折扣有效'}</StatusChip>} />
                         </div>
-                    </CardBody>
-                </Card>
+                    </div>
+                </Panel>
 
-                <Card shadow="sm">
-                    <CardBody>
-                        <Tabs aria-label="分销商详情分类" variant="underlined" selectedKey={detailTab} onSelectionChange={handleDetailTabChange}>
-                            <Tab key="account" title="账号与权限">
-                                <div className="space-y-5 py-3">
+                <Tabs aria-label="分销商详情分类" variant="underlined" selectedKey={detailTab} onSelectionChange={handleDetailTabChange}>
+                    <Tab key="account" title="账号与权限">
+                        <div className="py-3">
+                            <Panel>
+                                <div className="space-y-5">
                                     {renderAccountForm('edit')}
-                                    <div className="rounded-lg bg-default-50 p-4">
+                                    <div>
                                         <p className="text-sm font-medium">分销商后台地址</p>
                                         <Snippet hideSymbol className="mt-2" codeString={loginUrl} onCopy={() => showToast('登录地址已复制', 'success')}>{loginUrl}</Snippet>
                                     </div>
@@ -1654,44 +1591,67 @@ const DistributorsManagePage: React.FC = () => {
                                         </div>
                                     )}
                                 </div>
-                            </Tab>
-                            {can('site.read') && <Tab key="sites" title="站点与经营配置"><div className="py-3">{renderBusinessTab()}</div></Tab>}
-                            <Tab key="discount" title="进货价">
-                                <div className="py-3">{renderDiscountTab()}</div>
-                            </Tab>
-                            <Tab key="wallet" title="钱包流水">
-                                <div className="py-3">{renderWalletTab()}</div>
-                            </Tab>
-                            <Tab key="subs" title="下级代理">
-                                <div className="py-3">{renderSubsTab()}</div>
-                            </Tab>
-                        </Tabs>
-                    </CardBody>
-                </Card>
+                            </Panel>
+                        </div>
+                    </Tab>
+                    {can('site.read') && <Tab key="sites" title="站点与经营配置"><div className="py-3">{renderBusinessTab()}</div></Tab>}
+                    <Tab key="discount" title="进货价">
+                        <div className="py-3"><Panel>{renderDiscountTab()}</Panel></div>
+                    </Tab>
+                    <Tab key="wallet" title="钱包流水">
+                        <div className="py-3"><Panel>{renderWalletTab()}</Panel></div>
+                    </Tab>
+                    <Tab key="subs" title="下级代理">
+                        <div className="py-3"><Panel>{renderSubsTab()}</Panel></div>
+                    </Tab>
+                </Tabs>
             </>
         );
     };
 
     return (
-        <div className="space-y-6">
-            <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <div className="flex items-center gap-2">
-                        <Users className="h-6 w-6 text-primary" />
-                        <h1 className="text-2xl font-semibold text-foreground">分销商管理</h1>
-                    </div>
-                    <p className="mt-1 text-sm text-default-500">
-                        {detail
-                            ? '集中管理该代理的账号权限、经营配置、进货价、钱包流水、名下站点与下级代理。'
-                            : '管理账号权限、余额、进货价和卡密生成规则；域名、公告、品牌、功能与套餐售价在详情的「经营配置」里设置。'}
-                    </p>
-                </div>
-                {!detail && canCreate && canManageSite && canManageSiteFinance && (
+        <div className="admin-page space-y-5">
+            <AdminPageTitle
+                title="分销商管理"
+                description={detail
+                    ? '集中管理该代理的账号权限、经营配置、进货价、钱包流水、名下站点与下级代理。'
+                    : '管理账号权限、余额、进货价和卡密生成规则；域名、公告、品牌、功能与套餐售价在详情的「经营配置」里设置。'}
+                icon={<Users className="h-5 w-5 text-default-500" />}
+                actions={detail ? <>
+                    <Button variant="light" startContent={<ArrowLeft className="h-4 w-4" />} onPress={backToList}>返回列表</Button>
+                    <Button as="a" href={`/star-admin/distributor-customers?distributor_id=${detail.id}`} variant="flat">注册客户</Button>
+                    {can('commission.read') && <Button as="a" href={`/star-admin/distributor-orders?distributor_id=${detail.id}`} variant="flat">销售订单</Button>}
+                    {can('distributor.withdrawal.manage') && <Button as="a" href={`/star-admin/withdrawals?distributor_id=${detail.id}`} variant="flat">提现记录</Button>}
+                    {canUpdate && detail.business_status !== 'closed' && <Button variant="flat" onPress={async () => {
+                        const paused = detail.business_status === 'paused';
+                        try {
+                            await distributorLifecycleApi.action(detail.id, paused ? 'resume' : 'pause');
+                            setDetail({ ...detail, business_status: paused ? 'active' : 'paused' });
+                            await fetchDistributors();
+                        } catch (error) { showToast(error instanceof Error ? error.message : '操作失败', 'error'); }
+                    }}>{detail.business_status === 'paused' ? '恢复经营' : '暂停经营'}</Button>}
+                    {canUpdate && detail.business_status !== 'closed' && (
+                        <Button
+                            variant="flat"
+                            color={detail.status === 1 ? 'warning' : 'success'}
+                            startContent={<ShieldCheck className="h-4 w-4" />}
+                            onPress={() => openStatusModal(detail)}
+                        >
+                            {detail.status === 1 ? '停用账号' : '启用账号'}
+                        </Button>
+                    )}
+                    {canDelete && (
+                        <Button variant="flat" color="danger" startContent={<Trash2 className="h-4 w-4" />} onPress={() => openDeleteModal(detail)}>
+                            删除账号
+                        </Button>
+                    )}
+                    {canUpdate && can('distributor.close') && detail.business_status !== 'closed' && <Button variant="flat" color="danger" onPress={() => void openCloseModal(detail)}>永久关停</Button>}
+                </> : (canCreate && canManageSite && canManageSiteFinance && (
                     <Button color="primary" startContent={<Plus className="h-4 w-4" />} onPress={openCreateModal}>创建分销商</Button>
-                )}
-            </header>
+                ))}
+            />
 
-            {detail ? renderDetail() : <Card shadow="sm"><CardBody className="gap-4">{renderList()}</CardBody></Card>}
+            {detail ? renderDetail() : <Panel>{renderList()}</Panel>}
 
             <Modal isOpen={createModal.isOpen} onOpenChange={createModal.onOpenChange} size="3xl" scrollBehavior="inside">
                 <ModalContent>

@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Chip, Input, Select, SelectItem, Switch, Textarea } from '@heroui/react';
+import { Alert, Button, Input, Select, SelectItem, Switch, Textarea } from '@heroui/react';
 import adminApiService from '../../services/adminApi';
 import { showToast } from '../../components/Toast';
+import { StatusChip } from '../../admin/ui';
 
 type Scene = 'package_self' | 'package_whitelabel' | 'package_recall_self' | 'package_recall_whitelabel' | 'team_self' | 'team_whitelabel';
 type Template = { enabled: boolean; format: 'text' | 'html'; subject: string; text: string; html: string };
@@ -187,8 +188,8 @@ export const ExpiryNoticeTemplatesEditor: React.FC<{
   return <div className="space-y-4">
     <Alert color="primary" variant="flat" title="保持原有提醒时间和邮件内容。编辑后先保存为草稿，发布后才影响定时发送。自营与白牌模板分开。" />
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <Chip size="sm" variant="flat">当前发布版本 v{parsed.active.revision}</Chip>
-      {parsed.draft && <Chip size="sm" color="warning" variant="flat">草稿基于 v{parsed.draft.base_revision}{draftSaved ? ' · 已保存' : ' · 未保存'}</Chip>}
+      <StatusChip>当前发布版本 v{parsed.active.revision}</StatusChip>
+      {parsed.draft && <StatusChip tone="warning">草稿基于 v{parsed.draft.base_revision}{draftSaved ? ' · 已保存' : ' · 未保存'}</StatusChip>}
     </div>
     <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
       <Select label="提醒场景" selectedKeys={[scene]} onSelectionChange={(keys) => {
@@ -219,7 +220,7 @@ export const ExpiryNoticeTemplatesEditor: React.FC<{
     <div className="flex flex-wrap items-end gap-3">
       <Button variant="flat" isDisabled={disabled || isBusy} isLoading={busy === 'preview'} onPress={() => void callPreview()}>预览样例</Button>
       <Input type="email" label="测试收件邮箱" value={recipient} onValueChange={setRecipient} className="max-w-sm" isDisabled={disabled || isBusy} />
-      <Button color="secondary" variant="flat" isDisabled={disabled || !recipient.trim() || isBusy} isLoading={busy === 'test'} onPress={() => void sendTest()}>发送测试邮件</Button>
+      <Button variant="flat" isDisabled={disabled || !recipient.trim() || isBusy} isLoading={busy === 'test'} onPress={() => void sendTest()}>发送测试邮件</Button>
       <Button variant="light" isDisabled={disabled || isBusy} isLoading={busy === 'defaults'} onPress={() => void restoreDefaults()}>载入默认模板草稿</Button>
       <Button variant="flat" isDisabled={disabled || isBusy} isLoading={busy === 'history'} onPress={() => void loadHistory()}>查看历史版本</Button>
       <Button color="primary" isDisabled={disabled || isBusy || !parsed.draft || !draftSaved} isLoading={busy === 'publish'} onPress={() => void publish()}>发布草稿</Button>
@@ -232,7 +233,7 @@ export const ExpiryNoticeTemplatesEditor: React.FC<{
       <Button color="warning" variant="flat" isDisabled={isBusy || !historyRevision} isLoading={busy === 'rollback'} onPress={() => void rollback()}>恢复为新草稿</Button>
     </section>}
     {preview && <section className="space-y-2 rounded-lg border border-divider p-3">
-      <div className="flex items-center gap-2"><h3 className="font-semibold">安全清洗后的预览</h3><Chip size="sm" variant="flat">{preview.is_html ? 'HTML' : '纯文本'}</Chip></div>
+      <div className="flex items-center gap-2"><h3 className="font-semibold">安全清洗后的预览</h3><StatusChip>{preview.is_html ? 'HTML' : '纯文本'}</StatusChip></div>
       <p className="font-medium">{preview.subject}</p>
       {preview.is_html ? <iframe title="安全邮件模板预览" sandbox="" srcDoc={preview.body} className="h-80 w-full rounded border border-divider bg-white" /> : <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded bg-default-100 p-3 text-sm">{preview.body}</pre>}
     </section>}

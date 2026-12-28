@@ -43,7 +43,7 @@ export const McpConfigEditor: React.FC<{ value: string; onChange: (value: string
     ...config, agents: config.agents.map((agent, position) => position === index ? { ...agent, ...patch } : agent),
   });
   return (
-    <div className="space-y-4 rounded-medium border border-divider p-4">
+    <div className="space-y-4">
       <Switch isSelected={config.enabled} onValueChange={(enabled) => emit({ ...config, enabled })} isDisabled={disabled}>启用 MCP 网关</Switch>
       <p className="text-sm text-default-500">默认关闭。每个 Agent 使用独立令牌，实际工具权限为授权列表与绑定管理员当前角色权限的交集；禁用账号或移除角色后即时收窄。令牌保存后仅保留摘要，不会回显。</p>
       <div className="flex items-center justify-between">

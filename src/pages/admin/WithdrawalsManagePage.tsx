@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Card, CardBody, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Select, SelectItem } from '@heroui/react';
+import { Alert, Button, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Select, SelectItem } from '@heroui/react';
+import { WalletCards } from 'lucide-react';
 import adminWalletApi, { WithdrawalStatus } from '../../services/adminWalletApi';
 import type { Withdrawal } from '../../services/walletApi';
-import { EmptyBlock, ErrorBlock, LoadingBlock } from '../../admin/ui';
+import { AdminPageTitle, EmptyBlock, ErrorBlock, LoadingBlock, Panel, StatusChip } from '../../admin/ui';
 
 const labels: Record<WithdrawalStatus, string> = { pending: '待审核', processing: '处理中', paid: '已付款', rejected: '已驳回' };
 const recipientLabel = (row: Withdrawal) => row.recipient_type === 'alipay' ? '支付宝' : '微信';
@@ -50,16 +51,22 @@ export default function WithdrawalsManagePage() {
   const close = () => { if (!saving) { setSelected(null); setNextStatus(null); } };
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
-  return <section className="space-y-5">
-    <header><h1 className="text-2xl font-semibold">提现审核</h1><p className="mt-1 text-sm text-default-500">审核提现申请并记录付款凭证。</p></header>
-    <Card><CardBody className="admin-filter-bar">
-      <Select className="w-48" label="状态" selectedKeys={[status || 'all']} onChange={event => { setStatus(event.target.value === 'all' ? '' : event.target.value as WithdrawalStatus); setPage(1); }}>
-        {Object.entries({all: '全部', ...labels}).map(([key, label]) => <SelectItem key={key}>{label}</SelectItem>)}
-      </Select>
-      <Button variant="flat" onPress={() => void load()} isLoading={loading}>刷新</Button>
-    </CardBody></Card>
-    <Card><CardBody>{loading ? <LoadingBlock label="正在加载提现申请…" /> : listError ? <ErrorBlock error={listError} onRetry={load} /> : rows.length === 0 ? <EmptyBlock text="当前筛选暂无提现申请" /> : <div className="divide-y">{rows.map((row) => <div className="flex flex-wrap items-center justify-between gap-3 py-4" key={row.id}><div><p className="font-medium">提现申请 #{row.id} · <span className="tabular-nums">¥{row.amount}</span></p><p className="text-sm text-default-500">{recipientLabel(row)} · {labels[row.status]} · {row.created_at ? new Date(row.created_at).toLocaleString('zh-CN') : '-'}</p></div><div className="flex gap-2">{row.status === 'pending' && <Button size="sm" color="primary" onPress={() => openReview(row, 'processing')}>查看并开始处理</Button>}{row.status === 'processing' && <Button size="sm" color="primary" onPress={() => openReview(row, 'paid')}>确认付款</Button>}</div></div>)}</div>}</CardBody></Card>
-    <div className="flex items-center justify-between"><Button size="sm" variant="flat" isDisabled={page <= 1 || loading} onPress={() => setPage((value) => value - 1)}>上一页</Button><span className="text-sm text-default-500">第 {page} / {totalPages} 页</span><Button size="sm" variant="flat" isDisabled={page >= totalPages || loading} onPress={() => setPage((value) => value + 1)}>下一页</Button></div>
+  return <div className="admin-page space-y-5">
+    <AdminPageTitle title="提现审核" description="审核提现申请并记录付款凭证。" icon={<WalletCards className="h-5 w-5 text-default-500" />} />
+    <Panel>
+      <div className="admin-filter-bar">
+        <Select size="sm" className="w-48" label="状态" selectedKeys={[status || 'all']} onChange={event => { setStatus(event.target.value === 'all' ? '' : event.target.value as WithdrawalStatus); setPage(1); }}>
+          {Object.entries({all: '全部', ...labels}).map(([key, label]) => <SelectItem key={key}>{label}</SelectItem>)}
+        </Select>
+        <Button size="sm" variant="flat" onPress={() => void load()} isLoading={loading}>刷新</Button>
+      </div>
+      {loading ? <LoadingBlock label="正在加载提现申请…" /> : listError ? <ErrorBlock error={listError} onRetry={load} /> : rows.length === 0 ? <EmptyBlock text="当前筛选暂无提现申请" /> : <div className="admin-list-rows">{rows.map((row) => <div className="admin-list-row" key={row.id}><div><strong>提现申请 #{row.id} · <span className="tabular-nums">¥{row.amount}</span></strong><small>{recipientLabel(row)} · <StatusChip tone={row.status === 'paid' ? 'success' : row.status === 'rejected' ? 'danger' : 'warning'}>{labels[row.status]}</StatusChip> · {row.created_at ? new Date(row.created_at).toLocaleString('zh-CN') : '-'}</small></div><div><div className="flex flex-wrap justify-end gap-2">{row.status === 'pending' && <Button size="sm" color="primary" onPress={() => openReview(row, 'processing')}>查看并开始处理</Button>}{row.status === 'processing' && <Button size="sm" color="primary" onPress={() => openReview(row, 'paid')}>确认付款</Button>}</div></div></div>)}</div>}
+      <div className="admin-pager">
+        <span>第 {page} / {totalPages} 页</span>
+        <Button size="sm" variant="flat" isDisabled={page <= 1 || loading} onPress={() => setPage((value) => value - 1)}>上一页</Button>
+        <Button size="sm" variant="flat" isDisabled={page >= totalPages || loading} onPress={() => setPage((value) => value + 1)}>下一页</Button>
+      </div>
+    </Panel>
     <Modal isOpen={Boolean(selected)} onClose={close} isDismissable={!saving}>
       <ModalContent>
         <ModalHeader>{nextStatus === 'processing' ? '确认开始处理提现' : nextStatus === 'paid' ? '确认提现已付款' : '驳回提现申请'}</ModalHeader>
@@ -83,5 +90,5 @@ export default function WithdrawalsManagePage() {
         </ModalFooter>
       </ModalContent>
     </Modal>
-  </section>;
+  </div>;
 }

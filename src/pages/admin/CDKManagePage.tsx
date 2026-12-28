@@ -14,7 +14,6 @@ import {
     DropdownTrigger,
     DropdownMenu,
     DropdownItem,
-    Chip,
     Pagination,
     Modal,
     ModalContent,
@@ -23,9 +22,6 @@ import {
     ModalFooter,
     NumberInput,
     useDisclosure,
-    Card,
-    CardBody,
-    CardHeader,
     Textarea,
     Select,
     SelectItem,
@@ -41,7 +37,6 @@ import {
     Trash2,
     Eye,
     CreditCard,
-    Filter,
     RefreshCw,
     Gift,
     Copy,
@@ -56,7 +51,7 @@ import adminApiService from '../../services/adminApi';
 import { CDK, CreateCDKRequest, UpdateCDKRequest, CDKQueryParams, Package as PackageType, SourceDomainStats } from '../../types/admin';
 import { showToast } from '../../components/Toast';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
-import { AdminPageTitle } from '../../admin/ui';
+import { AdminPageTitle, MetricCard, Panel, StatusChip } from '../../admin/ui';
 import { AdminDatePicker } from '../../admin/date';
 
 const statusOptions = [
@@ -101,10 +96,10 @@ const getDisplayStatus = (cdk: CDK): 'unused' | 'used' | 'disabled' | 'expired' 
     return cdk.status;
 };
 
-const statusColorMap: Record<string, 'success' | 'default' | 'warning' | 'danger'> = {
+const statusToneMap: Record<string, 'success' | 'neutral' | 'warning' | 'danger'> = {
     unused: 'success',
-    used: 'default',
-    expired: 'warning',
+    used: 'neutral',
+    expired: 'danger',
     disabled: 'danger',
 };
 
@@ -671,9 +666,9 @@ const CDKManagePage: React.FC = () => {
     const renderStatusChip = (cdk: CDK) => {
         const status = getDisplayStatus(cdk);
         return (
-            <Chip color={statusColorMap[status]} variant="flat" size="sm">
+            <StatusChip tone={statusToneMap[status]}>
                 {statusLabelMap[status]}
-            </Chip>
+            </StatusChip>
         );
     };
 
@@ -717,167 +712,31 @@ const CDKManagePage: React.FC = () => {
     );
 
     const statCards = [
-        { key: 'total', label: 'CDK 总数', value: stats.total, icon: <CreditCard className="w-5 h-5" />, accent: 'text-primary', bg: 'bg-primary/10' },
-        { key: 'available', label: '可用', value: stats.available, icon: <CheckCircle className="w-5 h-5" />, accent: 'text-success', bg: 'bg-success/10' },
-        { key: 'used', label: '已使用', value: stats.used, icon: <Gift className="w-5 h-5" />, accent: 'text-default-600', bg: 'bg-default-100' },
-        { key: 'expired', label: '已过期', value: stats.expired, icon: <Clock className="w-5 h-5" />, accent: 'text-warning', bg: 'bg-warning/10' },
+        { key: 'total', label: 'CDK 总数', value: stats.total, icon: <CreditCard className="h-4 w-4" />, tone: 'accent' as const },
+        { key: 'available', label: '可用', value: stats.available, icon: <CheckCircle className="h-4 w-4" />, tone: 'good' as const },
+        { key: 'used', label: '已使用', value: stats.used, icon: <Gift className="h-4 w-4" />, tone: 'neutral' as const },
+        { key: 'expired', label: '已过期', value: stats.expired, icon: <Clock className="h-4 w-4" />, tone: 'warning' as const },
     ];
 
     return (
         <div className="space-y-6">
-            <AdminPageTitle title="CDK管理" description="管理兑换卡密的生成、状态、来源与使用记录。" icon={<CreditCard className="mr-2 inline-block h-6 w-6 text-primary" />} />
-
-            {/* 概览统计 */}
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-                {statCards.map((item) => (
-                    <Card key={item.key} shadow="sm">
-                        <CardBody className="flex flex-row items-center gap-4">
-                            <div className={`rounded-large p-3 ${item.bg} ${item.accent}`}>{item.icon}</div>
-                            <div className="min-w-0">
-                                <p className="text-sm text-default-500">{item.label}</p>
-                                <p className={`text-2xl font-semibold ${item.accent}`}>{item.value}</p>
-                            </div>
-                        </CardBody>
-                    </Card>
-                ))}
-            </div>
-
-            {/* 兑换来源 */}
-            {sourceStats && (
-                <div className="flex flex-wrap items-center gap-2 text-sm text-default-600">
-                    <span>兑换来源（共 {sourceStats.total} 次）：</span>
-                    {sourceStats.domains.length === 0 && <span className="text-default-400">暂无记录</span>}
-                    {sourceStats.domains.slice(0, 5).map((item) => (
-                        <Chip key={item.label} size="sm" variant="flat">
-                            {item.label} {item.count}
-                        </Chip>
-                    ))}
-                </div>
-            )}
-
-            {/* 筛选条件 */}
-            <Card shadow="sm">
-                <CardHeader className="pb-1">
-                    <div className="flex items-center gap-2">
-                        <Filter className="w-4 h-4" />
-                        <span className="font-medium">筛选条件</span>
-                        <span className="text-xs font-normal text-default-400">支持组合筛选，回车直接搜索</span>
-                    </div>
-                </CardHeader>
-                <CardBody className="pt-2">
-                    <div className="admin-filter-grid">
-                        <Input
-                            size="sm"
-                            className="admin-filter-search"
-                            aria-label="搜索卡密 订单号 备注"
-                            placeholder="搜索卡密 / 订单号 / 备注"
-                            value={searchInput}
-                            onValueChange={setSearchInput}
-                            startContent={<Search className="w-4 h-4 text-default-400" />}
-                            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                        />
-                        <Select
-                            size="sm"
-                            aria-label="状态筛选"
-                            placeholder="选择状态"
-                            selectedKeys={[statusFilter]}
-                            onSelectionChange={(keys) => {
-                                setStatusFilter(String(Array.from(keys)[0] || 'all'));
-                                setCurrentPage(1);
-                            }}
-                        >
-                            {statusOptions.map((option) => (
-                                <SelectItem key={option.key}>{option.label}</SelectItem>
-                            ))}
-                        </Select>
-                        <Select
-                            size="sm"
-                            aria-label="套餐筛选"
-                            placeholder="选择套餐"
-                            selectedKeys={[packageFilter]}
-                            onSelectionChange={(keys) => {
-                                setPackageFilter(String(Array.from(keys)[0] || 'all'));
-                                setCurrentPage(1);
-                            }}
-                            isDisabled={packagesLoading}
-                        >
-                            {[
-                                <SelectItem key="all">全部套餐</SelectItem>,
-                                ...packages.map((pkg) => (
-                                    <SelectItem key={String(pkg.id)}>{pkg.package_name}</SelectItem>
-                                )),
-                            ]}
-                        </Select>
-                        <Select
-                            size="sm"
-                            aria-label="所属代理筛选"
-                            placeholder="选择所属代理"
-                            selectedKeys={[distributorFilter]}
-                            onSelectionChange={(keys) => {
-                                setDistributorFilter(String(Array.from(keys)[0] || 'all'));
-                                setCurrentPage(1);
-                            }}
-                        >
-                            {[
-                                <SelectItem key="all">全部代理</SelectItem>,
-                                <SelectItem key="self">自营</SelectItem>,
-                                ...distributors.map((d) => (
-                                    <SelectItem key={String(d.id)}>{d.username}</SelectItem>
-                                )),
-                            ]}
-                        </Select>
-                        <AdminDatePicker
-                            aria-label="开始日期"
-                            label="创建开始"
-                            value={dateFrom}
-                            onValueChange={(value) => { setDateFrom(value); setCurrentPage(1); }}
-                        />
-                        <AdminDatePicker
-                            aria-label="结束日期"
-                            label="创建结束"
-                            value={dateTo}
-                            onValueChange={(value) => { setDateTo(value); setCurrentPage(1); }}
-                        />
-                        <Input
-                            size="sm"
-                            aria-label="兑换来源域名"
-                            placeholder="筛选兑换来源域名"
-                            value={sourceDomainFilter}
-                            onValueChange={(value) => { setSourceDomainFilter(value); setCurrentPage(1); }}
-                        />
-                        <div className="admin-filter-actions">
-                            <Button size="sm" color="primary" onPress={handleSearch} startContent={<Search className="w-4 h-4" />}>
-                                搜索
-                            </Button>
-                            <Button size="sm" variant="bordered" onPress={handleReset} startContent={<RefreshCw className="w-4 h-4" />}>
-                                重置
-                            </Button>
-                        </div>
-                    </div>
-                </CardBody>
-            </Card>
-
-            {/* 操作栏 */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-wrap items-center gap-2 text-sm text-default-600">
-                    <span>共 {total} 个CDK</span>
-                    {crossPageSelection.size > 0 && (
-                        <Chip size="sm" color="primary" variant="flat">已选 {crossPageSelection.size}</Chip>
-                    )}
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                    <Button variant="bordered" startContent={<RefreshCw className="w-4 h-4" />} onPress={handleRefresh}>
+            <AdminPageTitle
+                title="CDK管理"
+                description="管理兑换卡密的生成、状态、来源与使用记录。"
+                icon={<CreditCard className="h-5 w-5 text-default-500" />}
+                actions={<>
+                    <Button size="sm" variant="flat" startContent={<RefreshCw className="w-4 h-4" />} onPress={handleRefresh}>
                         刷新
                     </Button>
                     {canExport && crossPageSelection.size > 0 && (
-                        <Button variant="flat" color="primary" startContent={<Copy className="w-4 h-4" />} onPress={() => void handleCopySelectedCDKs()}>
+                        <Button size="sm" variant="flat" startContent={<Copy className="w-4 h-4" />} onPress={() => void handleCopySelectedCDKs()}>
                             复制选中
                         </Button>
                     )}
                     {canExport && (
                         <Dropdown>
                             <DropdownTrigger>
-                                <Button variant="flat" startContent={<Download className="w-4 h-4" />}>导出 / 复制</Button>
+                                <Button size="sm" variant="flat" startContent={<Download className="w-4 h-4" />}>导出 / 复制</Button>
                             </DropdownTrigger>
                             <DropdownMenu aria-label="CDK导出与复制操作">
                                 <DropdownItem key="copy-filtered" startContent={<Copy className="w-4 h-4" />} onPress={() => void handleCopyAllFiltered()}>复制全部筛选结果</DropdownItem>
@@ -891,6 +750,7 @@ const CDKManagePage: React.FC = () => {
                         <Dropdown>
                             <DropdownTrigger>
                                 <Button
+                                    size="sm"
                                     variant="flat"
                                     startContent={<MoreVertical className="w-4 h-4" />}
                                     isDisabled={crossPageSelection.size === 0}
@@ -912,127 +772,249 @@ const CDKManagePage: React.FC = () => {
                         </Dropdown>
                     )}
                     {canCreate && (
-                        <Button color="primary" startContent={<Plus className="w-4 h-4" />} onPress={openCreate}>
+                        <Button size="sm" color="primary" startContent={<Plus className="w-4 h-4" />} onPress={openCreate}>
                             批量生成
                         </Button>
                     )}
-                </div>
+                </>}
+            />
+
+            {/* 概览统计 */}
+            <div className="admin-metric-grid">
+                {statCards.map((item) => (
+                    <MetricCard key={item.key} label={item.label} value={item.value} tone={item.tone} icon={item.icon} />
+                ))}
             </div>
 
-            {/* 列表 */}
-            <Card>
-                <CardBody className="p-0">
-                    <Table
-                        aria-label="CDK列表"
-                        isHeaderSticky
-                        onRowAction={(key) => {
-                            const cdk = cdks.find((item) => item.id === Number(key));
-                            if (cdk) openDetail(cdk);
-                        }}
-                        classNames={{
-                            wrapper: "max-h-[600px] overflow-x-auto",
-                            table: "min-w-[980px]",
+            {/* 兑换来源 */}
+            {sourceStats && (
+                <div className="flex flex-wrap items-center gap-2 text-sm text-default-600">
+                    <span>兑换来源（共 {sourceStats.total} 次）：</span>
+                    {sourceStats.domains.length === 0 && <span className="text-default-400">暂无记录</span>}
+                    {sourceStats.domains.slice(0, 5).map((item) => (
+                        <StatusChip key={item.label}>
+                            {item.label} {item.count}
+                        </StatusChip>
+                    ))}
+                </div>
+            )}
+
+            {/* 筛选条件 */}
+            <Panel>
+                <div className="admin-filter-bar">
+                    <Input
+                        size="sm"
+                        className="max-w-sm"
+                        aria-label="搜索卡密 订单号 备注"
+                        placeholder="搜索卡密 / 订单号 / 备注"
+                        value={searchInput}
+                        onValueChange={setSearchInput}
+                        startContent={<Search className="w-4 h-4 text-default-400" />}
+                        onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                    />
+                    <Select
+                        size="sm"
+                        className="w-36"
+                        aria-label="状态筛选"
+                        placeholder="选择状态"
+                        selectedKeys={[statusFilter]}
+                        onSelectionChange={(keys) => {
+                            setStatusFilter(String(Array.from(keys)[0] || 'all'));
+                            setCurrentPage(1);
                         }}
                     >
-                        <TableHeader>
-                            <TableColumn width={56} align="center">
-                                <div onClick={(event) => event.stopPropagation()}>
-                                    <Checkbox
-                                        aria-label="选择当前页全部CDK"
-                                        isSelected={isCurrentPageSelected}
-                                        isIndeterminate={isCurrentPagePartiallySelected}
-                                        isDisabled={!canExport}
-                                        onValueChange={toggleCurrentPageSelection}
-                                    />
-                                </div>
-                            </TableColumn>
-                            <TableColumn>卡密</TableColumn>
-                            <TableColumn>套餐</TableColumn>
-                            <TableColumn>所属代理</TableColumn>
-                            <TableColumn>状态</TableColumn>
-                            <TableColumn>有效期</TableColumn>
-                            <TableColumn>使用次数</TableColumn>
-                            <TableColumn>创建时间</TableColumn>
-                            <TableColumn width={80}>操作</TableColumn>
-                        </TableHeader>
-                        <TableBody
-                            isLoading={loading}
-                            loadingContent={<Spinner label="加载中..." />}
-                            emptyContent="暂无CDK数据"
-                        >
-                            {cdks.map((cdk) => (
-                                <TableRow key={cdk.id} className="cursor-pointer">
-                                    <TableCell>
-                                        <div onClick={(event) => event.stopPropagation()}>
-                                            <Checkbox
-                                                aria-label={`选择 CDK ${cdk.cdk}`}
-                                                isSelected={crossPageSelection.has(cdk.id)}
-                                                isDisabled={!canExport}
-                                                onValueChange={(isSelected) => toggleCDKSelection(cdk, isSelected)}
-                                            />
-                                        </div>
-                                    </TableCell>
-                                    <TableCell>
-                                        <div onClick={(event) => event.stopPropagation()}>
-                                            <Snippet hideSymbol size="sm" codeString={cdk.cdk}>{cdk.cdk}</Snippet>
-                                        </div>
-                                    </TableCell>
-                                    <TableCell>
-                                        <div className="flex items-center gap-2">
-                                            <Package className="w-4 h-4 text-default-400" />
-                                            <span className="text-sm">
-                                                {cdk.package_name
-                                                    || packages.find((p) => p.id === cdk.package_id)?.package_name
-                                                    || `套餐ID: ${cdk.package_id}`}
-                                            </span>
-                                        </div>
-                                    </TableCell>
-                                    <TableCell>
-                                        {cdk.distributor_id ? (
-                                            <Chip size="sm" variant="flat" color="primary">
-                                                {cdk.distributor_name || `代理#${cdk.distributor_id}`}
-                                            </Chip>
-                                        ) : (
-                                            <Chip size="sm" variant="flat" color="success">自营</Chip>
-                                        )}
-                                    </TableCell>
-                                    <TableCell>{renderStatusChip(cdk)}</TableCell>
-                                    <TableCell>
-                                        {cdk.expires_at ? (
-                                            <div className="text-sm">
-                                                <div className={dayjs(cdk.expires_at).isBefore(dayjs()) ? 'text-danger' : 'text-default-600'}>
-                                                    {dayjs(cdk.expires_at).format('YYYY-MM-DD HH:mm')}
-                                                </div>
-                                                {dayjs(cdk.expires_at).isBefore(dayjs()) && (
-                                                    <span className="text-xs text-warning">已过期</span>
-                                                )}
+                        {statusOptions.map((option) => (
+                            <SelectItem key={option.key}>{option.label}</SelectItem>
+                        ))}
+                    </Select>
+                    <Select
+                        size="sm"
+                        className="w-44"
+                        aria-label="套餐筛选"
+                        placeholder="选择套餐"
+                        selectedKeys={[packageFilter]}
+                        onSelectionChange={(keys) => {
+                            setPackageFilter(String(Array.from(keys)[0] || 'all'));
+                            setCurrentPage(1);
+                        }}
+                        isDisabled={packagesLoading}
+                    >
+                        {[
+                            <SelectItem key="all">全部套餐</SelectItem>,
+                            ...packages.map((pkg) => (
+                                <SelectItem key={String(pkg.id)}>{pkg.package_name}</SelectItem>
+                            )),
+                        ]}
+                    </Select>
+                    <Select
+                        size="sm"
+                        className="w-40"
+                        aria-label="所属代理筛选"
+                        placeholder="选择所属代理"
+                        selectedKeys={[distributorFilter]}
+                        onSelectionChange={(keys) => {
+                            setDistributorFilter(String(Array.from(keys)[0] || 'all'));
+                            setCurrentPage(1);
+                        }}
+                    >
+                        {[
+                            <SelectItem key="all">全部代理</SelectItem>,
+                            <SelectItem key="self">自营</SelectItem>,
+                            ...distributors.map((d) => (
+                                <SelectItem key={String(d.id)}>{d.username}</SelectItem>
+                            )),
+                        ]}
+                    </Select>
+                    <AdminDatePicker
+                        className="w-44"
+                        aria-label="开始日期"
+                        label="创建开始"
+                        value={dateFrom}
+                        onValueChange={(value) => { setDateFrom(value); setCurrentPage(1); }}
+                    />
+                    <AdminDatePicker
+                        className="w-44"
+                        aria-label="结束日期"
+                        label="创建结束"
+                        value={dateTo}
+                        onValueChange={(value) => { setDateTo(value); setCurrentPage(1); }}
+                    />
+                    <Input
+                        size="sm"
+                        className="w-44"
+                        aria-label="兑换来源域名"
+                        placeholder="筛选兑换来源域名"
+                        value={sourceDomainFilter}
+                        onValueChange={(value) => { setSourceDomainFilter(value); setCurrentPage(1); }}
+                    />
+                    <div className="flex items-end gap-2">
+                        <Button size="sm" color="primary" onPress={handleSearch} startContent={<Search className="w-4 h-4" />}>
+                            搜索
+                        </Button>
+                        <Button size="sm" variant="light" onPress={handleReset} startContent={<RefreshCw className="w-4 h-4" />}>
+                            重置
+                        </Button>
+                    </div>
+                    <span className="admin-date-hint">支持组合筛选，回车直接搜索</span>
+                </div>
+                <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-default-600">
+                    <span>共 {total} 个CDK</span>
+                    {crossPageSelection.size > 0 && (
+                        <StatusChip tone="accent">已选 {crossPageSelection.size}</StatusChip>
+                    )}
+                </div>
+
+                {/* 列表 */}
+                <Table
+                    aria-label="CDK列表"
+                    isHeaderSticky
+                    onRowAction={(key) => {
+                        const cdk = cdks.find((item) => item.id === Number(key));
+                        if (cdk) openDetail(cdk);
+                    }}
+                    classNames={{
+                        wrapper: "max-h-[600px] overflow-x-auto",
+                        table: "min-w-[980px]",
+                    }}
+                >
+                    <TableHeader>
+                        <TableColumn width={56} align="center">
+                            <div onClick={(event) => event.stopPropagation()}>
+                                <Checkbox
+                                    aria-label="选择当前页全部CDK"
+                                    isSelected={isCurrentPageSelected}
+                                    isIndeterminate={isCurrentPagePartiallySelected}
+                                    isDisabled={!canExport}
+                                    onValueChange={toggleCurrentPageSelection}
+                                />
+                            </div>
+                        </TableColumn>
+                        <TableColumn>卡密</TableColumn>
+                        <TableColumn>套餐</TableColumn>
+                        <TableColumn>所属代理</TableColumn>
+                        <TableColumn>状态</TableColumn>
+                        <TableColumn>有效期</TableColumn>
+                        <TableColumn>使用次数</TableColumn>
+                        <TableColumn>创建时间</TableColumn>
+                        <TableColumn width={80}>操作</TableColumn>
+                    </TableHeader>
+                    <TableBody
+                        isLoading={loading}
+                        loadingContent={<Spinner label="加载中..." />}
+                        emptyContent={<span className="admin-empty-hint">暂无CDK数据</span>}
+                    >
+                        {cdks.map((cdk) => (
+                            <TableRow key={cdk.id} className="cursor-pointer">
+                                <TableCell>
+                                    <div onClick={(event) => event.stopPropagation()}>
+                                        <Checkbox
+                                            aria-label={`选择 CDK ${cdk.cdk}`}
+                                            isSelected={crossPageSelection.has(cdk.id)}
+                                            isDisabled={!canExport}
+                                            onValueChange={(isSelected) => toggleCDKSelection(cdk, isSelected)}
+                                        />
+                                    </div>
+                                </TableCell>
+                                <TableCell>
+                                    <div onClick={(event) => event.stopPropagation()}>
+                                        <Snippet hideSymbol size="sm" codeString={cdk.cdk}>{cdk.cdk}</Snippet>
+                                    </div>
+                                </TableCell>
+                                <TableCell>
+                                    <div className="flex items-center gap-2">
+                                        <Package className="w-4 h-4 text-default-400" />
+                                        <span className="text-sm">
+                                            {cdk.package_name
+                                                || packages.find((p) => p.id === cdk.package_id)?.package_name
+                                                || `套餐ID: ${cdk.package_id}`}
+                                        </span>
+                                    </div>
+                                </TableCell>
+                                <TableCell>
+                                    {cdk.distributor_id ? (
+                                        <StatusChip tone="accent">
+                                            {cdk.distributor_name || `代理#${cdk.distributor_id}`}
+                                        </StatusChip>
+                                    ) : (
+                                        <StatusChip tone="success">自营</StatusChip>
+                                    )}
+                                </TableCell>
+                                <TableCell>{renderStatusChip(cdk)}</TableCell>
+                                <TableCell>
+                                    {cdk.expires_at ? (
+                                        <div className="text-sm">
+                                            <div className={dayjs(cdk.expires_at).isBefore(dayjs()) ? 'text-danger' : 'text-default-600'}>
+                                                {dayjs(cdk.expires_at).format('YYYY-MM-DD HH:mm')}
                                             </div>
-                                        ) : (
-                                            <span className="text-sm text-default-400">永不过期</span>
-                                        )}
-                                    </TableCell>
-                                    <TableCell>
-                                        <span className="text-sm text-default-600">{cdk.use_count || 0} / {cdk.max_uses || 1}</span>
-                                    </TableCell>
-                                    <TableCell>
-                                        <span className="text-sm text-default-600">{dayjs(cdk.created_at).format('YYYY-MM-DD HH:mm')}</span>
-                                    </TableCell>
-                                    <TableCell>
-                                        <div onClick={(event) => event.stopPropagation()}>
-                                            {renderRowActions(cdk)}
+                                            {dayjs(cdk.expires_at).isBefore(dayjs()) && (
+                                                <span className="text-xs text-warning">已过期</span>
+                                            )}
                                         </div>
-                                    </TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                </CardBody>
-            </Card>
+                                    ) : (
+                                        <span className="text-sm text-default-400">永不过期</span>
+                                    )}
+                                </TableCell>
+                                <TableCell>
+                                    <span className="text-sm text-default-600">{cdk.use_count || 0} / {cdk.max_uses || 1}</span>
+                                </TableCell>
+                                <TableCell>
+                                    <span className="text-sm text-default-600">{dayjs(cdk.created_at).format('YYYY-MM-DD HH:mm')}</span>
+                                </TableCell>
+                                <TableCell>
+                                    <div onClick={(event) => event.stopPropagation()}>
+                                        {renderRowActions(cdk)}
+                                    </div>
+                                </TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </Panel>
 
             {/* 分页 */}
             {totalPages > 0 && (
-                <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
-                    <div className="flex items-center gap-2 text-sm text-default-600">
+                <div className="admin-pager">
+                    <div className="mr-auto flex items-center gap-2 text-sm text-default-600">
                         <span>每页</span>
                         <Select
                             aria-label="每页数量"

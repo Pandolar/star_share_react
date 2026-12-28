@@ -13,7 +13,6 @@ import {
     DropdownTrigger,
     DropdownMenu,
     DropdownItem,
-    Chip,
     Pagination,
     Modal,
     ModalContent,
@@ -22,9 +21,6 @@ import {
     ModalFooter,
     NumberInput,
     useDisclosure,
-    Card,
-    CardBody,
-    CardHeader,
     Textarea,
     Select,
     SelectItem,
@@ -38,12 +34,10 @@ import {
     Edit,
     Trash2,
     Eye,
-    Filter,
     RefreshCw,
     Gift,
     DollarSign,
     Clock,
-    Star,
 } from 'lucide-react';
 import dayjs from 'dayjs';
 import adminApiService from '../../services/adminApi';
@@ -52,7 +46,7 @@ import { showToast } from '../../components/Toast';
 import { PriceImpactSummary } from '../../utils/confirmPriceImpact';
 import type { ImpactPreview } from '../../types/site';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
-import { AdminPageTitle } from '../../admin/ui';
+import { AdminPageTitle, Panel, StatusChip } from '../../admin/ui';
 
 /**
  * 套餐管理页面
@@ -315,37 +309,15 @@ const PackagesManagePage: React.FC = () => {
 
     // 状态渲染
     const renderStatus = (status: number) => (
-        <Chip
-            color={status === 1 ? 'success' : 'danger'}
-            variant="flat"
-            size="sm"
-        >
+        <StatusChip tone={status === 1 ? 'success' : 'danger'}>
             {status === 1 ? '上架' : '下架'}
-        </Chip>
+        </StatusChip>
     );
 
     // 等级渲染
-    const renderLevel = (level: string) => {
-        const colorMap: Record<string, 'default' | 'primary' | 'secondary' | 'success' | 'warning' | 'danger'> = {
-            '基础': 'default',
-            '黄金': 'warning',
-            '钻石': 'primary',
-            '终极': 'danger',
-            'Supreme': 'secondary',
-            'VIP': 'secondary',
-        };
-
-        return (
-            <Chip
-                color={colorMap[level] || 'default'}
-                variant="flat"
-                size="sm"
-                startContent={<Star className="w-3 h-3" />}
-            >
-                {level}
-            </Chip>
-        );
-    };
+    const renderLevel = (level: string) => (
+        <span className="admin-method-tag">{level}</span>
+    );
 
     // 操作按钮渲染
     const renderActions = (pkg: PackageType) => (
@@ -388,173 +360,152 @@ const PackagesManagePage: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            <AdminPageTitle title="套餐管理" description="维护会员套餐、定价、权益与可用状态。" />
-
-            {/* 搜索和筛选区域 */}
-            <Card>
-                <CardHeader>
-                    <div className="flex items-center gap-2">
-                        <Filter className="w-4 h-4" />
-                        <span className="font-medium">筛选条件</span>
-                    </div>
-                </CardHeader>
-                <CardBody>
-                    <div className="flex flex-col sm:flex-row gap-4">
-                        <Input
-                            placeholder="搜索套餐名称..."
-                            value={searchInput}
-                            onValueChange={setSearchInput}
-                            startContent={<Search className="w-4 h-4 text-default-400" />}
-                            className="flex-1"
-                            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                        />
-                        <Select
-                            placeholder="选择类型"
-                            selectedKeys={[categoryFilter]}
-                            onSelectionChange={(keys) => {
-                                setCategoryFilter(String(Array.from(keys)[0] || 'all'));
-                                setCurrentPage(1);
-                            }}
-                            className="w-full sm:w-40"
-                        >
-                            {categoryOptions.map((option) => (
-                                <SelectItem key={option.key}>
-                                    {option.label}
-                                </SelectItem>
-                            ))}
-                        </Select>
-                        <Select
-                            aria-label="套餐状态"
-                            selectedKeys={[statusFilter]}
-                            onSelectionChange={(keys) => {
-                                setStatusFilter(String(Array.from(keys)[0] || '1'));
-                                setCurrentPage(1);
-                            }}
-                            className="w-full sm:w-36"
-                        >
-                            <SelectItem key="1">已上架</SelectItem>
-                            <SelectItem key="0">已下架</SelectItem>
-                            <SelectItem key="all">全部状态</SelectItem>
-                        </Select>
-                        <div className="flex gap-2">
-                            <Button
-                                color="primary"
-                                onPress={handleSearch}
-                                startContent={<Search className="w-4 h-4" />}
-                            >
-                                搜索
-                            </Button>
-                            <Button
-                                variant="bordered"
-                                onPress={handleReset}
-                                startContent={<RefreshCw className="w-4 h-4" />}
-                            >
-                                重置
-                            </Button>
-                        </div>
-                    </div>
-                </CardBody>
-            </Card>
-
-            {/* 操作区域 */}
-            <div className="flex justify-between items-center">
-                <div className="text-sm text-default-600">
-                    共 {total} 个套餐
-                </div>
-                {canCreate && <Button
-                    color="primary"
-                    startContent={<Plus className="w-4 h-4" />}
-                    onPress={openCreateModal}
-                >
-                    添加套餐
-                </Button>}
-            </div>
+            <AdminPageTitle
+                title="套餐管理"
+                description="维护会员套餐、定价、权益与可用状态。"
+                icon={<Gift className="h-5 w-5 text-default-500" />}
+                actions={canCreate && (
+                    <Button size="sm" color="primary" startContent={<Plus className="w-4 h-4" />} onPress={openCreateModal}>
+                        添加套餐
+                    </Button>
+                )}
+            />
 
             {/* 套餐表格 */}
-            <Card>
-                <CardBody className="p-0">
-                    <Table
-                        aria-label="套餐列表"
-                        isHeaderSticky
-                        classNames={{
-                            wrapper: "max-h-[600px] overflow-x-auto",
-                            table: "min-w-[1100px]",
+            <Panel>
+                <div className="admin-filter-bar">
+                    <Input
+                        size="sm"
+                        className="max-w-sm"
+                        placeholder="搜索套餐名称..."
+                        value={searchInput}
+                        onValueChange={setSearchInput}
+                        startContent={<Search className="w-4 h-4 text-default-400" />}
+                        onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                    />
+                    <Select
+                        size="sm"
+                        className="w-40"
+                        placeholder="选择类型"
+                        selectedKeys={[categoryFilter]}
+                        onSelectionChange={(keys) => {
+                            setCategoryFilter(String(Array.from(keys)[0] || 'all'));
+                            setCurrentPage(1);
                         }}
                     >
-                        <TableHeader>
-                            <TableColumn width={100}>ID</TableColumn>
-                            <TableColumn>套餐信息</TableColumn>
-                            <TableColumn>价格</TableColumn>
-                            <TableColumn>时长</TableColumn>
-                            <TableColumn>等级</TableColumn>
-                            <TableColumn>优先级</TableColumn>
-                            <TableColumn>状态</TableColumn>
-                            <TableColumn>备注</TableColumn>
-                            <TableColumn width={80}>操作</TableColumn>
-                        </TableHeader>
-                        <TableBody
-                            isLoading={loading}
-                            loadingContent={<Spinner label="加载中..." />}
-                            emptyContent="暂无套餐数据"
-                        >
-                            {packages.map((pkg) => (
-                                <TableRow key={pkg.id} onDoubleClick={() => { if (canUpdate) openEditModal(pkg); }}>
-                                    <TableCell>{pkg.id}</TableCell>
-                                    <TableCell>
-                                        <div className="space-y-1">
-                                            <div className="font-medium">{pkg.package_name}</div>
-                                            <div className="text-sm text-default-500">{pkg.category}</div>
-                                        </div>
-                                    </TableCell>
-                                    <TableCell>
-                                        <div className="flex items-center gap-1 text-sm font-medium text-success">
-                                            <DollarSign className="w-3 h-3" />
-                                            ¥{pkg.price}
-                                        </div>
-                                    </TableCell>
-                                    <TableCell>
-                                        <div className="flex items-center gap-1 text-xs text-default-500">
-                                            <Clock className="w-3 h-3" />
-                                            {pkg.duration}天
-                                        </div>
-                                    </TableCell>
-                                    <TableCell>{renderLevel(pkg.level)}</TableCell>
-                                    <TableCell>
-                                        <Chip variant="flat" size="sm">
-                                            {pkg.priority}
-                                        </Chip>
-                                    </TableCell>
-                                    <TableCell>
-                                        <Switch
-                                            size="sm"
-                                            color="success"
-                                            isSelected={pkg.status === 1}
-                                            isDisabled={!canUpdate || statusUpdatingId !== null}
-                                            onValueChange={(selected) => void handleStatusChange(pkg, selected ? 1 : 0)}
-                                            aria-label={`${pkg.package_name}${pkg.status === 1 ? '下架' : '上架'}`}
-                                        >
-                                            <span className={pkg.status === 1 ? 'text-success-700' : 'text-default-500'}>
-                                                {statusUpdatingId === pkg.id ? '更新中' : pkg.status === 1 ? '已上架' : '已下架'}
-                                            </span>
-                                        </Switch>
-                                    </TableCell>
-                                    <TableCell>
-                                        <div className="max-w-40 truncate text-sm text-default-600">
-                                            {pkg.remarks || '-'}
-                                        </div>
-                                    </TableCell>
-                                    <TableCell>{renderActions(pkg)}</TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                </CardBody>
-            </Card>
+                        {categoryOptions.map((option) => (
+                            <SelectItem key={option.key}>
+                                {option.label}
+                            </SelectItem>
+                        ))}
+                    </Select>
+                    <Select
+                        size="sm"
+                        className="w-36"
+                        aria-label="套餐状态"
+                        selectedKeys={[statusFilter]}
+                        onSelectionChange={(keys) => {
+                            setStatusFilter(String(Array.from(keys)[0] || '1'));
+                            setCurrentPage(1);
+                        }}
+                    >
+                        <SelectItem key="1">已上架</SelectItem>
+                        <SelectItem key="0">已下架</SelectItem>
+                        <SelectItem key="all">全部状态</SelectItem>
+                    </Select>
+                    <div className="flex items-end gap-2">
+                        <Button size="sm" color="primary" onPress={handleSearch} startContent={<Search className="w-4 h-4" />}>
+                            搜索
+                        </Button>
+                        <Button size="sm" variant="light" onPress={handleReset} startContent={<RefreshCw className="w-4 h-4" />}>
+                            重置
+                        </Button>
+                    </div>
+                </div>
+                <div className="mb-3 text-sm text-default-600">
+                    共 {total} 个套餐
+                </div>
+                <Table
+                    aria-label="套餐列表"
+                    isHeaderSticky
+                    classNames={{
+                        wrapper: "max-h-[600px] overflow-x-auto",
+                        table: "min-w-[1100px]",
+                    }}
+                >
+                    <TableHeader>
+                        <TableColumn width={100}>ID</TableColumn>
+                        <TableColumn>套餐信息</TableColumn>
+                        <TableColumn>价格</TableColumn>
+                        <TableColumn>时长</TableColumn>
+                        <TableColumn>等级</TableColumn>
+                        <TableColumn>优先级</TableColumn>
+                        <TableColumn>状态</TableColumn>
+                        <TableColumn>备注</TableColumn>
+                        <TableColumn width={80}>操作</TableColumn>
+                    </TableHeader>
+                    <TableBody
+                        isLoading={loading}
+                        loadingContent={<Spinner label="加载中..." />}
+                        emptyContent={<span className="admin-empty-hint">暂无套餐数据</span>}
+                    >
+                        {packages.map((pkg) => (
+                            <TableRow key={pkg.id} onDoubleClick={() => { if (canUpdate) openEditModal(pkg); }}>
+                                <TableCell>{pkg.id}</TableCell>
+                                <TableCell>
+                                    <div className="space-y-1">
+                                        <div className="font-medium">{pkg.package_name}</div>
+                                        <div className="text-sm text-default-500">{pkg.category}</div>
+                                    </div>
+                                </TableCell>
+                                <TableCell>
+                                    <div className="flex items-center gap-1 text-sm font-medium text-success">
+                                        <DollarSign className="w-3 h-3" />
+                                        ¥{pkg.price}
+                                    </div>
+                                </TableCell>
+                                <TableCell>
+                                    <div className="flex items-center gap-1 text-xs text-default-500">
+                                        <Clock className="w-3 h-3" />
+                                        {pkg.duration}天
+                                    </div>
+                                </TableCell>
+                                <TableCell>{renderLevel(pkg.level)}</TableCell>
+                                <TableCell>
+                                    <StatusChip>
+                                        {pkg.priority}
+                                    </StatusChip>
+                                </TableCell>
+                                <TableCell>
+                                    <Switch
+                                        size="sm"
+                                        color="success"
+                                        isSelected={pkg.status === 1}
+                                        isDisabled={!canUpdate || statusUpdatingId !== null}
+                                        onValueChange={(selected) => void handleStatusChange(pkg, selected ? 1 : 0)}
+                                        aria-label={`${pkg.package_name}${pkg.status === 1 ? '下架' : '上架'}`}
+                                    >
+                                        <span className={pkg.status === 1 ? 'text-success-700' : 'text-default-500'}>
+                                            {statusUpdatingId === pkg.id ? '更新中' : pkg.status === 1 ? '已上架' : '已下架'}
+                                        </span>
+                                    </Switch>
+                                </TableCell>
+                                <TableCell>
+                                    <div className="max-w-40 truncate text-sm text-default-600">
+                                        {pkg.remarks || '-'}
+                                    </div>
+                                </TableCell>
+                                <TableCell>{renderActions(pkg)}</TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </Panel>
 
             {/* 分页 */}
             {totalPages > 0 && (
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 text-sm text-default-600">
+                <div className="admin-pager">
+                    <div className="mr-auto flex items-center gap-2 text-sm text-default-600">
                         <span>每页</span>
                         <Select
                             aria-label="每页数量"

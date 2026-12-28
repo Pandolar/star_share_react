@@ -2,8 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Button,
-  Card,
-  CardBody,
   Checkbox,
   Chip,
   Divider,
@@ -45,6 +43,7 @@ import type {
 } from '../../types/admin';
 import { showToast } from '../../components/Toast';
 import { useDebouncedValue } from '../../admin/useAdminDraft';
+import { AdminPageTitle, Panel, StatusChip } from '../../admin/ui';
 
 const emptyAccountForm = {
   username: '',
@@ -393,66 +392,66 @@ const AdministratorManagePage: React.FC = () => {
   ].filter(Boolean) as Array<{ key: string; title: string }>;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <UserCog className="h-6 w-6 text-primary" />
-          <div>
-            <h1 className="text-2xl font-bold">管理员与角色</h1>
-            <p className="text-sm text-default-500">六个固定角色、独立会话与安全审计</p>
-          </div>
-        </div>
-        <Button isIconOnly variant="flat" aria-label="刷新" isLoading={loading} onPress={() => void load()}>
-          <RefreshCw className="h-4 w-4" />
-        </Button>
-      </div>
+    <div className="admin-page space-y-5">
+      <AdminPageTitle
+        title="管理员与角色"
+        description="六个固定角色、独立会话与安全审计"
+        icon={<UserCog className="h-5 w-5 text-default-500" />}
+        actions={<>
+          {tab === 'accounts' && can('administrator.account.create') && (
+            <Button color="primary" startContent={<Plus className="h-4 w-4" />} onPress={openCreateAccount}>
+              创建管理员
+            </Button>
+          )}
+          <Button isIconOnly size="sm" variant="light" aria-label="刷新" isLoading={loading} onPress={() => void load()}>
+            <RefreshCw className="h-4 w-4" />
+          </Button>
+        </>}
+      />
 
-      <Tabs
-        selectedKey={tab}
-        onSelectionChange={(key) => { setTab(String(key)); setPage(1); setQueryInput(''); }}
-      >
-        {availableTabs.map((item) => <Tab key={item.key} title={item.title} />)}
-      </Tabs>
+      <Panel>
+        <div className="space-y-4">
+          <Tabs
+            selectedKey={tab}
+            onSelectionChange={(key) => { setTab(String(key)); setPage(1); setQueryInput(''); }}
+          >
+            {availableTabs.map((item) => <Tab key={item.key} title={item.title} />)}
+          </Tabs>
 
-      {(tab === 'accounts' || tab === 'audit') && (
-        <Card>
-          <CardBody className="flex flex-col gap-3 sm:flex-row">
-            <Input
-              value={queryInput}
-              onValueChange={setQueryInput}
-              placeholder={tab === 'accounts' ? '搜索账号、姓名或邮箱' : '搜索账号、动作、资源或请求编号'}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') { setPage(1); }
-              }}
-            />
-            <Button color="primary" onPress={() => { setPage(1); }}>查询</Button>
-            <Button variant="flat" onPress={() => { setQueryInput(''); setPage(1); }}>重置</Button>
-          </CardBody>
-        </Card>
-      )}
+          {(tab === 'accounts' || tab === 'audit') && (
+            <div className="admin-filter-bar">
+              <Input
+                size="sm"
+                className="max-w-sm"
+                value={queryInput}
+                onValueChange={setQueryInput}
+                placeholder={tab === 'accounts' ? '搜索账号、姓名或邮箱' : '搜索账号、动作、资源或请求编号'}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') { setPage(1); }
+                }}
+              />
+              <Button size="sm" color="primary" onPress={() => { setPage(1); }}>查询</Button>
+              <Button size="sm" variant="light" onPress={() => { setQueryInput(''); setPage(1); }}>重置</Button>
+            </div>
+          )}
 
-      {tab === 'accounts' && (
-        <>
-          <div className="flex justify-between">
-            <span className="text-sm text-default-500">共 {total} 个管理员</span>
-            {can('administrator.account.create') && (
-              <Button color="primary" startContent={<Plus className="h-4 w-4" />} onPress={openCreateAccount}>
-                创建管理员
-              </Button>
-            )}
-          </div>
+          {tab === 'accounts' && (
+            <>
+              <div className="flex justify-between">
+                <span className="text-sm text-default-500">共 {total} 个管理员</span>
+              </div>
           <Table aria-label="管理员账号列表" classNames={{ wrapper: 'min-h-72' }}>
             <TableHeader>
               <TableColumn>账号</TableColumn><TableColumn>固定角色</TableColumn><TableColumn>安全状态</TableColumn>
               <TableColumn>最近登录</TableColumn><TableColumn>状态</TableColumn><TableColumn>操作</TableColumn>
             </TableHeader>
-            <TableBody isLoading={loading} loadingContent={<Spinner label="加载中" />} emptyContent="暂无管理员">
+            <TableBody isLoading={loading} loadingContent={<Spinner label="加载中" />} emptyContent={<div className="admin-empty-hint">暂无管理员</div>}>
               {accounts.map((account) => (
                 <TableRow key={account.id}>
                   <TableCell>
                     <div>
                       <div className="font-medium">
-                        {account.display_name} {account.is_superadmin && <Chip size="sm" color="secondary" variant="flat">超级管理员</Chip>}
+                        {account.display_name} {account.is_superadmin && <StatusChip tone="accent">超级管理员</StatusChip>}
                       </div>
                       <p className="text-xs text-default-500">{account.username}{account.email ? ` · ${account.email}` : ''}</p>
                     </div>
@@ -460,18 +459,18 @@ const AdministratorManagePage: React.FC = () => {
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
                       {account.roles.length
-                        ? account.roles.map((role) => <Chip key={role.code} size="sm" variant="flat">{role.name}</Chip>)
+                        ? account.roles.map((role) => <StatusChip key={role.code} tone="neutral">{role.name}</StatusChip>)
                         : <span className="text-default-400">超级管理员无需角色</span>}
                     </div>
                   </TableCell>
                   <TableCell>
                     <div className="flex gap-1">
-                      <Chip size="sm" color={account.mfa_enabled ? 'success' : 'default'} variant="flat">MFA {account.mfa_enabled ? '已启用' : '未启用'}</Chip>
-                      {account.must_change_password && <Chip size="sm" color="warning" variant="flat">待改密</Chip>}
+                      <StatusChip tone={account.mfa_enabled ? 'success' : 'neutral'}>MFA {account.mfa_enabled ? '已启用' : '未启用'}</StatusChip>
+                      {account.must_change_password && <StatusChip tone="warning">待改密</StatusChip>}
                     </div>
                   </TableCell>
                   <TableCell><p>{formatTime(account.last_login_at)}</p><p className="text-xs text-default-400">{account.last_login_ip || '-'}</p></TableCell>
-                  <TableCell><Chip size="sm" color={account.status === 'active' ? 'success' : 'danger'} variant="flat">{account.status === 'active' ? '启用' : '禁用'}</Chip></TableCell>
+                  <TableCell><StatusChip tone={account.status === 'active' ? 'success' : 'danger'}>{account.status === 'active' ? '启用' : '禁用'}</StatusChip></TableCell>
                   <TableCell>{(can('administrator.account.update') || can('administrator.account.delete')) ? accountActions(account) : '-'}</TableCell>
                 </TableRow>
               ))}
@@ -487,10 +486,10 @@ const AdministratorManagePage: React.FC = () => {
             <TableHeader>
               <TableColumn>角色</TableColumn><TableColumn>权限数</TableColumn><TableColumn>已分配账号</TableColumn><TableColumn>权限详情</TableColumn>
             </TableHeader>
-            <TableBody isLoading={loading} loadingContent={<Spinner label="加载中" />} emptyContent="暂无角色">
+            <TableBody isLoading={loading} loadingContent={<Spinner label="加载中" />} emptyContent={<div className="admin-empty-hint">暂无角色</div>}>
               {roles.map((role) => (
                 <TableRow key={role.code}>
-                  <TableCell><div><div className="flex items-center gap-2 font-medium">{role.name}{role.customized && <Chip size="sm" color="warning" variant="flat">已自定义{role.updated_by ? ` · ${role.updated_by}` : ''}</Chip>}</div><p className="text-xs text-default-500">{role.code} · {role.description || '-'}</p></div></TableCell>
+                  <TableCell><div><div className="flex items-center gap-2 font-medium">{role.name}{role.customized && <StatusChip tone="warning">已自定义{role.updated_by ? ` · ${role.updated_by}` : ''}</StatusChip>}</div><p className="text-xs text-default-500">{role.code} · {role.description || '-'}</p></div></TableCell>
                   <TableCell>{role.permissions.length}</TableCell>
                   <TableCell>{role.assigned_accounts}</TableCell>
                   <TableCell>
@@ -517,13 +516,13 @@ const AdministratorManagePage: React.FC = () => {
           <TableHeader>
             <TableColumn>管理员</TableColumn><TableColumn>设备与地址</TableColumn><TableColumn>最近活动</TableColumn><TableColumn>MFA</TableColumn><TableColumn>操作</TableColumn>
           </TableHeader>
-          <TableBody isLoading={loading} loadingContent={<Spinner label="加载中" />} emptyContent="暂无活跃会话">
+          <TableBody isLoading={loading} loadingContent={<Spinner label="加载中" />} emptyContent={<div className="admin-empty-hint">暂无活跃会话</div>}>
             {sessions.map((session) => (
               <TableRow key={session.id}>
                 <TableCell>{session.display_name || session.username} <span className="text-xs text-default-400">#{session.admin_id}</span></TableCell>
                 <TableCell><div className="max-w-80"><p className="truncate text-sm">{session.user_agent || '-'}</p><p className="text-xs text-default-400">{session.ip || '-'}</p></div></TableCell>
                 <TableCell>{formatTime(session.last_seen_at)}</TableCell>
-                <TableCell><Chip size="sm" color={session.mfa_verified ? 'success' : 'default'} variant="flat">{session.mfa_verified ? '已验证' : '未启用'}</Chip></TableCell>
+                <TableCell><StatusChip tone={session.mfa_verified ? 'success' : 'neutral'}>{session.mfa_verified ? '已验证' : '未启用'}</StatusChip></TableCell>
                 <TableCell>{can('administrator.session.revoke') && <Button isIconOnly size="sm" color="danger" variant="light" aria-label="撤销会话" onPress={() => revokeSession(session)}><Trash2 className="h-4 w-4" /></Button>}</TableCell>
               </TableRow>
             ))}
@@ -536,13 +535,13 @@ const AdministratorManagePage: React.FC = () => {
           <TableHeader>
             <TableColumn>时间</TableColumn><TableColumn>管理员</TableColumn><TableColumn>动作</TableColumn><TableColumn>结果</TableColumn><TableColumn>来源</TableColumn><TableColumn>详情</TableColumn>
           </TableHeader>
-          <TableBody isLoading={loading} loadingContent={<Spinner label="加载中" />} emptyContent="暂无安全审计">
+          <TableBody isLoading={loading} loadingContent={<Spinner label="加载中" />} emptyContent={<div className="admin-empty-hint">暂无安全审计</div>}>
             {audits.map((record) => (
               <TableRow key={record.id}>
                 <TableCell>{formatTime(record.created_at)}</TableCell>
                 <TableCell>{record.admin_username || '匿名'} {record.admin_id && <span className="text-xs text-default-400">#{record.admin_id}</span>}</TableCell>
                 <TableCell><div><div className="font-medium">{record.action}</div><p className="text-xs text-default-400">{record.permission_key || '-'}</p></div></TableCell>
-                <TableCell><Chip size="sm" color={record.result === 'success' ? 'success' : record.result === 'denied' ? 'warning' : 'danger'} variant="flat">{record.result}</Chip></TableCell>
+                <TableCell><StatusChip tone={record.result === 'success' ? 'success' : record.result === 'denied' ? 'warning' : 'danger'}>{record.result}</StatusChip></TableCell>
                 <TableCell><p>{record.ip || '-'}</p><p className="text-xs text-default-400">{record.request_id || '-'}</p></TableCell>
                 <TableCell><Button isIconOnly size="sm" variant="flat" aria-label="查看审计详情" onPress={() => { setSelectedAudit(record); auditDetailModal.onOpen(); }}><Eye className="h-4 w-4" /></Button></TableCell>
               </TableRow>
@@ -554,6 +553,8 @@ const AdministratorManagePage: React.FC = () => {
       {(tab === 'accounts' || tab === 'audit') && pages > 1 && (
         <div className="flex justify-end"><Pagination page={page} total={pages} onChange={setPage} showControls /></div>
       )}
+        </div>
+      </Panel>
 
       <Modal isOpen={accountModal.isOpen} onOpenChange={accountModal.onOpenChange} size="3xl" scrollBehavior="inside">
         <ModalContent>
@@ -596,7 +597,7 @@ const AdministratorManagePage: React.FC = () => {
             <Alert color="primary" variant="flat" title={selectedRole?.code || ''} description={selectedRole?.description || ''} />
             <div className="flex flex-wrap gap-2">
               {selectedRole?.permissions.map((key) => (
-                <Chip key={key} variant="flat" color={permissionMap.get(key)?.risk_level === 'critical' ? 'danger' : 'default'}>
+                <Chip key={key} size="sm" variant="flat" color={permissionMap.get(key)?.risk_level === 'critical' ? 'danger' : 'default'}>
                   {permissionMap.get(key)?.label || key}
                 </Chip>
               ))}

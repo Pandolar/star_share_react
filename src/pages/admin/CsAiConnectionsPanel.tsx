@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Card, CardBody, Input, NumberInput, Select, SelectItem, Switch } from '@heroui/react';
+import { Alert, Button, Input, NumberInput, Select, SelectItem, Switch } from '@heroui/react';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import csCommandApi from '../../services/csCommandApi';
+import { ErrorBlock, LoadingBlock } from '../../admin/ui';
 import type { ConnectionProfile, ConnectionState } from '../../types/csCommand';
 
 const secretFields = [
@@ -45,12 +46,9 @@ export const CsAiConnectionsPanel: React.FC = () => {
   };
   const payload = { revision: state?.revision, profile: { ...profile, ...secrets }, clear_fields: clears };
 
-  if (!state) return <div className="admin-panel mt-3 space-y-3">{error ? <>
-    <Alert color="danger" title="无法读取模型连接" description={error} />
-    <Button onPress={() => void run(async () => { accept(await csCommandApi.getConnections()); })}>重新加载</Button>
-  </> : <p role="status" className="text-sm text-default-500">正在读取模型连接与密钥配置状态…</p>}</div>;
+  if (!state) return <div className="mt-3 space-y-3">{error ? <ErrorBlock error={error} onRetry={() => void run(async () => { accept(await csCommandApi.getConnections()); })} /> : <LoadingBlock label="正在读取模型连接与密钥配置状态…" />}</div>;
 
-  return <section className="admin-panel mt-3 min-w-0 space-y-4">
+  return <section className="mt-3 min-w-0 space-y-4">
     <Alert color={state.effective_source === 'unconfigured' ? 'warning' : 'default'}
       title={state.active ? '当前使用已测试并启用的连接' : state.effective_source === 'environment' ? '当前使用服务器环境配置' : '尚未配置可用连接'}
       description={`正在使用的地址：${state.active_base_url || state.environment?.base_url || '未设置'}。仅保存草稿不会切换正在工作的连接，也不会开启自动接待。`} />
@@ -59,7 +57,7 @@ export const CsAiConnectionsPanel: React.FC = () => {
     {!canWrite && <Alert color="default" title="你可以查看连接状态" description="更改密钥、测试或切换连接需要系统配置权限，请联系系统管理员。" />}
     {error && <Alert color="danger" title="未完成连接操作" description={error} />}
     {notice && !error && <Alert color="success" title={notice} />}
-    <Card shadow="none" className="border border-divider"><CardBody className="gap-4 p-4">
+    <section className="space-y-4">
       <div><h3 className="font-semibold">填写 Dify 服务连接</h3><p className="mt-1 text-sm text-default-500">这里填写 Dify 的应用和知识库凭据。上游大模型的供应商、模型名和调用 Key 在 Dify 的“模型供应商”中设置，两者不要混填。</p></div>
       <div className="grid gap-3 md:grid-cols-2">
         <Input label="Dify 服务 API 地址" value={profile.base_url || ''} isDisabled={busy || !canWrite}
@@ -70,7 +68,7 @@ export const CsAiConnectionsPanel: React.FC = () => {
         <Input label="共享知识库 ID" value={profile.dataset_id || ''} isDisabled={busy || !canWrite}
           onValueChange={(dataset_id) => { setProfile({ ...profile, dataset_id }); setTested(''); }} description="知识库标识不是密钥；限定站点的标准答复不会上传到共享知识库。" />
       </div>
-      <div className="grid gap-4 md:grid-cols-2">{secretFields.map((item) => <div key={item.field} className="space-y-2 rounded-lg border border-divider p-3">
+      <div className="grid gap-4 md:grid-cols-2">{secretFields.map((item) => <div key={item.field} className="space-y-2">
         <Input type="password" autoComplete="new-password" label={item.label} value={secrets[item.field] || ''}
           isDisabled={busy || !canWrite || clears.includes(item.field)}
           placeholder={profile[item.flag] ? '已有密钥，留空保留，不会显示原文' : '填写 Dify Service API Key'}
@@ -90,8 +88,8 @@ export const CsAiConnectionsPanel: React.FC = () => {
           onPress={() => void run(async () => { accept(await csCommandApi.saveConnections({ ...payload, active: true })); setNotice('连接已重新验证并切换，自动接待开关保持原状。'); })}>确认切换到已测试连接</Button>
       </div>
       {busy && <p role="status" className="text-sm text-default-500">正在处理连接配置，不会发送客户消息或更新正式知识。</p>}
-    </CardBody></Card>
-    <Card shadow="none" className="border border-divider"><CardBody className="gap-3 p-4">
+    </section>
+    <section className="space-y-3">
       <h3 className="font-semibold">需要回退时</h3>
       <p className="text-sm text-default-500">切换前的连接会保留加密备份，最多10份。回退也会先重新测试，不会盲目启用失效密钥。</p>
       {!state.history?.length && <p className="text-sm text-default-500">暂无可回退的历史连接。</p>}
@@ -105,6 +103,6 @@ export const CsAiConnectionsPanel: React.FC = () => {
         <Button variant="light" isDisabled={busy || !canWrite || !state.active}
           onPress={() => void run(async () => { accept(await csCommandApi.saveConnections({ revision: state.revision, action: 'use_environment' })); setNotice('已明确切回服务器环境连接，后台草稿仍保留。'); })}>明确切回服务器环境配置</Button>
       </div>
-    </CardBody></Card>
+    </section>
   </section>;
 };

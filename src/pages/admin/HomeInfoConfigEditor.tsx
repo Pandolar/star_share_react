@@ -10,7 +10,7 @@ export function HomeInfoConfigEditor({ value, onChange, disabled }: Props) {
     config = JSON.parse(value || '{}');
     if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error();
   } catch {
-    return <p role="alert">首页信息不是有效的 JSON 对象，请切换到原始 JSON 修正后再编辑。</p>;
+    return <p role="alert" className="admin-inline-error">首页信息不是有效的 JSON 对象，请切换到原始 JSON 修正后再编辑。</p>;
   }
   const site = config.siteInfo;
   // Preserve unedited and historical fields when writing an existing configuration.

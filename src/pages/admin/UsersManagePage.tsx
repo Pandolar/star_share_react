@@ -13,7 +13,6 @@ import {
     DropdownTrigger,
     DropdownMenu,
     DropdownItem,
-    Chip,
     // User as UserComponent,
     Pagination,
     Modal,
@@ -23,9 +22,6 @@ import {
     ModalFooter,
     NumberInput,
     useDisclosure,
-    Card,
-    CardBody,
-    CardHeader,
     Divider,
     Textarea,
     Select,
@@ -40,7 +36,6 @@ import {
     Trash2,
     Users,
     UserPlus,
-    Filter,
     RefreshCw,
     Gift,
 } from 'lucide-react';
@@ -53,7 +48,7 @@ import ExactSearchPopover from '../../components/admin/ExactSearchPopover';
 import UserPasswordResetModal from '../../components/admin/UserPasswordResetModal';
 import UserOwnershipModal, { ownershipLabel } from '../../components/admin/UserOwnershipModal';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
-import { AdminPageTitle } from '../../admin/ui';
+import { AdminPageTitle, Panel, StatusChip } from '../../admin/ui';
 import AdminConfirmDialog, { type ConfirmRequest } from '../../admin/ConfirmDialog';
 
 /**
@@ -522,13 +517,9 @@ const UsersManagePage: React.FC = () => {
 
     // 状态渲染
     const renderStatus = (status: number) => (
-        <Chip
-            color={status === 1 ? 'success' : 'danger'}
-            variant="flat"
-            size="sm"
-        >
+        <StatusChip tone={status === 1 ? 'success' : 'danger'}>
             {status === 1 ? '正常' : '禁用'}
-        </Chip>
+        </StatusChip>
     );
 
     const renderMembership = (user: User, compact = false) => {
@@ -545,7 +536,7 @@ const UsersManagePage: React.FC = () => {
             return (
                 <div className="flex min-w-0 items-center gap-2 whitespace-nowrap">
                     <span className="max-w-40 truncate text-sm font-medium" title={membership.package_name || ''}>{membership.package_name || '-'}</span>
-                    <Chip size="sm" color="primary" variant="flat">{membership.level}</Chip>
+                    <StatusChip tone="accent">{membership.level}</StatusChip>
                     <span className="text-xs text-default-500">{timeText}</span>
                 </div>
             );
@@ -553,7 +544,7 @@ const UsersManagePage: React.FC = () => {
         return (
             <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{membership.package_name || '-'}</span>
-                <Chip size="sm" color="primary" variant="flat">{membership.level}</Chip>
+                <StatusChip tone="accent">{membership.level}</StatusChip>
                 <span className="text-sm text-default-500">{membership.category || '-'} · {timeText}</span>
             </div>
         );
@@ -632,23 +623,41 @@ const UsersManagePage: React.FC = () => {
     );
 
     return (
-        <div className="space-y-6">
-            <AdminPageTitle title="用户管理" description="管理用户账号、归属、会员套餐与近期开口使用情况。" icon={<Users className="mr-2 inline-block h-6 w-6 text-primary" />} />
+        <div className="admin-page space-y-5">
+            <AdminPageTitle title="用户管理" description="管理用户账号、归属、会员套餐与近期开口使用情况。" icon={<Users className="h-5 w-5 text-default-500" />} />
 
-            {/* 搜索和筛选区域 */}
-            <Card>
-                <CardHeader>
-                    <div className="flex items-center gap-2">
-                        <Filter className="w-4 h-4" />
-                        <span className="font-medium">筛选条件</span>
-                    </div>
-                </CardHeader>
-                <CardBody>
-                    <div className="admin-filter-grid">
-                        <Input
-                            size="sm"
-                            className="admin-filter-search"
-                            placeholder="搜索用户名或邮箱..."
+            {/* 用户表格 */}
+            <Panel
+                title="用户列表"
+                actions={<>
+                    <span className="text-sm text-default-600">共 {total} 个用户</span>
+                    {canResetLimit && <Button
+                        size="sm"
+                        variant="flat"
+                        startContent={<RefreshCw className="w-4 h-4" />}
+                        onPress={() => {
+                            setClearLimitKeyword('');
+                            setClearLimitCandidates([]);
+                            onQuickClearOpen();
+                        }}
+                    >
+                        一键解除限速
+                    </Button>}
+                    {canCreate && <Button
+                        size="sm"
+                        color="primary"
+                        startContent={<Plus className="w-4 h-4" />}
+                        onPress={onCreateOpen}
+                    >
+                        添加用户
+                    </Button>}
+                </>}
+            >
+                <div className="admin-filter-bar">
+                    <Input
+                        size="sm"
+                        className="max-w-sm"
+                        placeholder="搜索用户名或邮箱..."
                             value={searchInput}
                             onValueChange={setSearchInput}
                             startContent={<Search className="w-4 h-4 text-default-400" />}
@@ -684,116 +693,79 @@ const UsersManagePage: React.FC = () => {
                             }}
                             onClear={() => { setExactDraft({}); setExactFilters({}); setCurrentPage(1); }}
                         />
-                        <div className="admin-filter-actions">
-                            <Button
-                                size="sm"
-                                color="primary"
-                                onPress={handleSearch}
-                                startContent={<Search className="w-4 h-4" />}
-                            >
-                                搜索
-                            </Button>
-                            <Button
-                                size="sm"
-                                variant="bordered"
-                                onPress={handleReset}
-                                startContent={<RefreshCw className="w-4 h-4" />}
-                            >
-                                重置
-                            </Button>
-                        </div>
-                    </div>
-                </CardBody>
-            </Card>
-
-            {/* 操作区域 */}
-            <div className="flex justify-between items-center gap-3 flex-wrap">
-                <div className="text-sm text-default-600">
-                    共 {total} 个用户
-                </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                    {canResetLimit && <Button
-                        variant="bordered"
+                    <Button
+                        size="sm"
                         color="primary"
+                        onPress={handleSearch}
+                        startContent={<Search className="w-4 h-4" />}
+                    >
+                        搜索
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="light"
+                        onPress={handleReset}
                         startContent={<RefreshCw className="w-4 h-4" />}
-                        onPress={() => {
-                            setClearLimitKeyword('');
-                            setClearLimitCandidates([]);
-                            onQuickClearOpen();
-                        }}
                     >
-                        一键解除限速
-                    </Button>}
-                    {canCreate && <Button
-                        color="primary"
-                        startContent={<Plus className="w-4 h-4" />}
-                        onPress={onCreateOpen}
-                    >
-                        添加用户
-                    </Button>}
+                        重置
+                    </Button>
                 </div>
-            </div>
 
-            {/* 用户表格 */}
-            <Card>
-                <CardBody className="p-0">
-                    <Table
-                        aria-label="用户列表"
-                        isHeaderSticky
-                        classNames={{
-                            wrapper: "max-h-[600px] overflow-x-auto",
-                            table: "min-w-[1450px]",
-                        }}
+                <Table
+                    aria-label="用户列表"
+                    isHeaderSticky
+                    classNames={{
+                        wrapper: "max-h-[600px] overflow-x-auto",
+                        table: "min-w-[1450px]",
+                    }}
+                >
+                    <TableHeader>
+                        <TableColumn width={80}>ID</TableColumn>
+                        <TableColumn>用户 / 当前归属</TableColumn>
+                        <TableColumn>近7天提问</TableColumn>
+                        <TableColumn>会员与套餐</TableColumn>
+                        <TableColumn>现金累充</TableColumn>
+                        <TableColumn>邀请人</TableColumn>
+                        <TableColumn>联系方式</TableColumn>
+                        <TableColumn>状态</TableColumn>
+                        <TableColumn>注册时间</TableColumn>
+                        <TableColumn width={80}>操作</TableColumn>
+                    </TableHeader>
+                    <TableBody
+                        isLoading={loading}
+                        loadingContent={<Spinner label="加载中..." />}
+                        emptyContent={<div className="admin-empty-hint">暂无用户数据</div>}
                     >
-                        <TableHeader>
-                            <TableColumn width={80}>ID</TableColumn>
-                            <TableColumn>用户 / 当前归属</TableColumn>
-                            <TableColumn>近7天提问</TableColumn>
-                            <TableColumn>会员与套餐</TableColumn>
-                            <TableColumn>现金累充</TableColumn>
-                            <TableColumn>邀请人</TableColumn>
-                            <TableColumn>联系方式</TableColumn>
-                            <TableColumn>状态</TableColumn>
-                            <TableColumn>注册时间</TableColumn>
-                            <TableColumn width={80}>操作</TableColumn>
-                        </TableHeader>
-                        <TableBody
-                            isLoading={loading}
-                            loadingContent={<Spinner label="加载中..." />}
-                            emptyContent="暂无用户数据"
-                        >
-                            {users.map((user) => (
-                                <TableRow key={user.id} onDoubleClick={() => void openViewModal(user)}>
-                                    <TableCell>{user.id}</TableCell>
-                                    <TableCell>
-                                        <span className="font-medium">{user.username || '未设置用户名'}</span>
-                                        <p className="mt-1 text-xs text-default-500">{ownershipLabel(user)}</p>
-                                    </TableCell>
-                                    <TableCell><Button size="sm" variant="light" onPress={() => void openUsageDetail(user)}>{usageByUser[String(user.id)]?.questions ?? '—'}</Button></TableCell>
-                                    <TableCell>{renderMembership(user, true)}</TableCell>
-                                    <TableCell>
-                                        <span className="whitespace-nowrap font-semibold text-success">¥{Number(user.cash_summary?.paid_amount || 0).toFixed(2)}</span>
-                                        <span className="ml-1 text-xs text-default-500">· {user.cash_summary?.paid_orders || 0} 笔</span>
-                                    </TableCell>
-                                    <TableCell>
-                                        {user.inviter ? (
-                                            <span className="whitespace-nowrap text-sm" title={user.inviter.email || ''}>{user.inviter.username || user.inviter.email || `用户 #${user.inviter.id}`} <span className="text-default-400">#{user.inviter.id}</span></span>
-                                        ) : <span className="text-default-400">无</span>}
-                                    </TableCell>
-                                    <TableCell><span className="whitespace-nowrap text-sm">{user.email}{user.tel ? ` · ${user.tel}` : ''}</span></TableCell>
-                                    <TableCell>{renderStatus(user.status)}</TableCell>
-                                    <TableCell className="whitespace-nowrap text-sm">{dayjs(user.created_at).format('YYYY-MM-DD HH:mm')}</TableCell>
-                                    <TableCell>{renderActions(user)}</TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                </CardBody>
-            </Card>
+                        {users.map((user) => (
+                            <TableRow key={user.id} onDoubleClick={() => void openViewModal(user)}>
+                                <TableCell>{user.id}</TableCell>
+                                <TableCell>
+                                    <span className="font-medium">{user.username || '未设置用户名'}</span>
+                                    <p className="mt-1 text-xs text-default-500">{ownershipLabel(user)}</p>
+                                </TableCell>
+                                <TableCell><Button size="sm" variant="light" onPress={() => void openUsageDetail(user)}>{usageByUser[String(user.id)]?.questions ?? '—'}</Button></TableCell>
+                                <TableCell>{renderMembership(user, true)}</TableCell>
+                                <TableCell>
+                                    <span className="whitespace-nowrap font-semibold text-success">¥{Number(user.cash_summary?.paid_amount || 0).toFixed(2)}</span>
+                                    <span className="ml-1 text-xs text-default-500">· {user.cash_summary?.paid_orders || 0} 笔</span>
+                                </TableCell>
+                                <TableCell>
+                                    {user.inviter ? (
+                                        <span className="whitespace-nowrap text-sm" title={user.inviter.email || ''}>{user.inviter.username || user.inviter.email || `用户 #${user.inviter.id}`} <span className="text-default-400">#{user.inviter.id}</span></span>
+                                    ) : <span className="text-default-400">无</span>}
+                                </TableCell>
+                                <TableCell><span className="whitespace-nowrap text-sm">{user.email}{user.tel ? ` · ${user.tel}` : ''}</span></TableCell>
+                                <TableCell>{renderStatus(user.status)}</TableCell>
+                                <TableCell className="whitespace-nowrap text-sm">{dayjs(user.created_at).format('YYYY-MM-DD HH:mm')}</TableCell>
+                                <TableCell>{renderActions(user)}</TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
 
             {/* 分页 */}
             {totalPages > 0 && (
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div className="mt-3 flex flex-col sm:flex-row items-center justify-between gap-3">
                     <div className="flex items-center gap-2 text-sm text-default-600">
                         <span>每页</span>
                         <Select
@@ -822,6 +794,7 @@ const UsersManagePage: React.FC = () => {
                     />
                 </div>
             )}
+            </Panel>
 
             {/* 创建用户Modal */}
             <Modal
@@ -899,16 +872,16 @@ const UsersManagePage: React.FC = () => {
                         <Edit className="w-5 h-5 text-primary" />
                         <span>用户档案</span>
                         <span className="text-xs font-normal text-default-400">查看资料并可直接编辑</span>
-                        {canUpdate && <Chip size="sm" color="warning" variant="flat" className="ml-auto">保存前需二次确认</Chip>}
+                        {canUpdate && <StatusChip tone="warning" className="ml-auto">保存前需二次确认</StatusChip>}
                     </ModalHeader>
                     <ModalBody>
                         {selectedUser && (
                             <div className="space-y-4">
                                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                                    <Card shadow="none"><CardBody className="gap-2"><span className="text-sm text-default-500">账号状态</span><div>{renderStatus(selectedUser.status)}</div></CardBody></Card>
-                                    <Card shadow="none"><CardBody className="gap-2"><span className="text-sm text-default-500">会员套餐</span>{renderMembership(selectedUser)}</CardBody></Card>
-                                    <Card shadow="none"><CardBody className="gap-1"><span className="text-sm text-default-500">现金累充</span><strong className="text-xl text-success">¥{Number(selectedUser.cash_summary?.paid_amount || 0).toFixed(2)} <span className="text-xs font-normal text-default-500">· {selectedUser.cash_summary?.paid_orders || 0} 笔</span></strong></CardBody></Card>
-                                    <Card shadow="none"><CardBody className="gap-1"><span className="text-sm text-default-500">邀请人</span><strong className="text-sm">{selectedUser.inviter ? `${selectedUser.inviter.username || selectedUser.inviter.email || '未命名用户'} #${selectedUser.inviter.id}` : '无'}</strong>{selectedUser.inviter?.email && <span className="truncate text-xs text-default-500">{selectedUser.inviter.email}</span>}</CardBody></Card>
+                                    <div className="space-y-2"><span className="text-sm text-default-500">账号状态</span><div>{renderStatus(selectedUser.status)}</div></div>
+                                    <div className="space-y-2"><span className="text-sm text-default-500">会员套餐</span>{renderMembership(selectedUser)}</div>
+                                    <div className="space-y-1"><span className="text-sm text-default-500">现金累充</span><strong className="text-xl text-success">¥{Number(selectedUser.cash_summary?.paid_amount || 0).toFixed(2)} <span className="text-xs font-normal text-default-500">· {selectedUser.cash_summary?.paid_orders || 0} 笔</span></strong></div>
+                                    <div className="space-y-1"><span className="text-sm text-default-500">邀请人</span><strong className="text-sm">{selectedUser.inviter ? `${selectedUser.inviter.username || selectedUser.inviter.email || '未命名用户'} #${selectedUser.inviter.id}` : '无'}</strong>{selectedUser.inviter?.email && <span className="truncate text-xs text-default-500">{selectedUser.inviter.email}</span>}</div>
                                 </div>
                                 <p className="text-sm font-medium text-default-700">基础资料</p>
                                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -953,7 +926,7 @@ const UsersManagePage: React.FC = () => {
                                         <div className="font-medium break-all">{selectedUser.wechat_openid || '-'}</div>
                                     </div>
                                 </div>
-                                <div className="rounded-xl border border-divider bg-default-50/60 p-4">
+                                <div>
                                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                                         <div><p className="text-sm font-semibold text-default-700">编辑账号资料</p><p className="text-xs text-default-500">修改后会立即影响线上用户，点击保存后还会再次确认具体变更。</p></div>
                                         {!canUpdate && <span className="text-xs text-default-400">当前账号仅可查看</span>}
@@ -997,7 +970,7 @@ const UsersManagePage: React.FC = () => {
                                                 {viewUserPackages.map((pkg) => (
                                                     <TableRow key={pkg.id}>
                                                         <TableCell><div><p className="font-medium">{pkg.package?.package_name || `套餐 #${pkg.package_id}`}</p><p className="text-xs text-default-500">{pkg.package ? `${pkg.package.category} · ${pkg.package.level}` : `ID ${pkg.package_id}`}</p></div></TableCell>
-                                                        <TableCell><Chip size="sm" variant="flat" color={pkg.status === 'active' ? 'success' : pkg.status === 'frozen' ? 'warning' : 'default'}>{pkg.status === 'active' ? '有效' : pkg.status === 'frozen' ? '冻结' : '过期'}</Chip></TableCell>
+                                                        <TableCell><StatusChip tone={pkg.status === 'active' ? 'success' : pkg.status === 'frozen' ? 'warning' : pkg.status === 'expired' ? 'danger' : 'neutral'}>{pkg.status === 'active' ? '有效' : pkg.status === 'frozen' ? '冻结' : '过期'}</StatusChip></TableCell>
                                                         <TableCell>{pkg.way === 'purchase' ? '现金购买' : pkg.way === 'exchange' ? '兑换码' : pkg.way || '-'}</TableCell>
                                                         <TableCell>{dayjs(pkg.created_at).format('YYYY-MM-DD HH:mm')}</TableCell>
                                                     </TableRow>
@@ -1025,8 +998,8 @@ const UsersManagePage: React.FC = () => {
                                             <TableBody>
                                                 {viewUserOrders.map((order) => (
                                                     <TableRow key={order.id}>
-                                                        <TableCell><div><p className="font-medium">{order.package?.package_name || `套餐 #${order.package_id}`}</p><code className="text-xs text-default-500">{order.order_id}</code>{order.promotion_code && <Chip className="ml-2" size="sm" color="success" variant="flat">{order.promotion_code}</Chip>}</div></TableCell>
-                                                        <TableCell><Chip size="sm" variant="flat" color={order.status === 'paid' ? 'success' : order.status === 'failed' ? 'danger' : 'warning'}>{order.status === 'paid' ? '已支付' : order.status === 'failed' ? '支付失败' : '待支付'}</Chip></TableCell>
+                                                        <TableCell><div><p className="font-medium">{order.package?.package_name || `套餐 #${order.package_id}`}</p><code className="text-xs text-default-500">{order.order_id}</code>{order.promotion_code && <StatusChip className="ml-2" tone="success">{order.promotion_code}</StatusChip>}</div></TableCell>
+                                                        <TableCell><StatusChip tone={order.status === 'paid' ? 'success' : order.status === 'failed' ? 'danger' : 'warning'}>{order.status === 'paid' ? '已支付' : order.status === 'failed' ? '支付失败' : '待支付'}</StatusChip></TableCell>
                                                         <TableCell><div><p className="font-medium">¥{Number(order.paid_amount ?? order.payable_amount ?? order.base_amount ?? 0).toFixed(2)}</p>{Number(order.discount_amount || 0) > 0 && <p className="text-xs text-success">优惠 ¥{Number(order.discount_amount).toFixed(2)}</p>}</div></TableCell>
                                                         <TableCell>{dayjs(order.created_at).format('YYYY-MM-DD HH:mm')}</TableCell>
                                                     </TableRow>
@@ -1073,7 +1046,7 @@ const UsersManagePage: React.FC = () => {
                         <Button variant="light" onPress={onDeleteClose}>
                             取消
                         </Button>
-                        <Button color="danger" onPress={handleDelete}>
+                        <Button color="danger" variant="flat" onPress={handleDelete}>
                             确认删除
                         </Button>
                     </ModalFooter>
@@ -1118,10 +1091,9 @@ const UsersManagePage: React.FC = () => {
                                 <div className="text-sm text-default-600">
                                     {clearLimitCandidates.length > 1 ? `找到 ${clearLimitCandidates.length} 个候选用户，请确认目标用户；确认后会立即解除限速、解封并加白。` : '输入任意邮箱、用户名或用户 ID 后搜索；唯一结果会直接执行。'}
                                 </div>
-                                <div className="space-y-2">
+                                <div className="admin-list-rows">
                                     {clearLimitCandidates.map((user) => (
-                                        <Card key={user.id} shadow="none">
-                                            <CardBody className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                        <div key={user.id} className="admin-list-row">
                                                 <div className="space-y-1">
                                                     <div className="font-medium text-default-900">{user.username || '未设置用户名'}</div>
                                                     <div className="text-sm text-default-600">{user.email}</div>
@@ -1132,8 +1104,7 @@ const UsersManagePage: React.FC = () => {
                                                 <Button color="primary" variant="flat" onPress={() => handleQuickClearLimitSelect(user)}>
                                                     确认是此用户
                                                 </Button>
-                                            </CardBody>
-                                        </Card>
+                                        </div>
                                     ))}
                                     {!clearLimitSearchLoading && clearLimitCandidates.length === 0 && (
                                         <Alert isVisible color="default" variant="flat" title="暂无候选用户" />

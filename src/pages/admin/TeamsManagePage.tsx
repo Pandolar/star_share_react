@@ -2,10 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Button,
-  Card,
-  CardBody,
-  CardHeader,
-  Chip,
   Divider,
   Input,
   Modal,
@@ -29,13 +25,13 @@ import {
 } from '@heroui/react';
 import {
   Eye,
-  Filter,
   PauseCircle,
   PlayCircle,
   RefreshCw,
   Search,
   ShieldAlert,
   UserMinus,
+  Users,
   XCircle,
 } from 'lucide-react';
 import dayjs from 'dayjs';
@@ -50,7 +46,7 @@ import type {
 } from '../../types/admin';
 import { showToast } from '../../components/Toast';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
-import { AdminPageTitle } from '../../admin/ui';
+import { AdminPageTitle, ErrorBlock, LoadingBlock, MetricCard, Panel, StatusChip } from '../../admin/ui';
 
 type MemberAction = 'suspend' | 'resume' | 'remove' | 'revoke';
 type PendingAction =
@@ -58,24 +54,24 @@ type PendingAction =
   | { kind: 'cancel-team'; team: AdminTeamRecord };
 
 const TEAM_STATUS = {
-  pending: { label: '待支付', color: 'warning' },
-  active: { label: '生效中', color: 'success' },
-  expired: { label: '已到期', color: 'default' },
-  cancelled: { label: '已取消', color: 'danger' },
+  pending: { label: '待支付', tone: 'warning' },
+  active: { label: '生效中', tone: 'success' },
+  expired: { label: '已到期', tone: 'danger' },
+  cancelled: { label: '已取消', tone: 'danger' },
 } as const;
 
 const MEMBER_STATUS = {
-  invited: { label: '待接受', color: 'warning' },
-  active: { label: '正常', color: 'success' },
-  suspended: { label: '已暂停', color: 'warning' },
-  removed: { label: '已移除', color: 'danger' },
-  left: { label: '已退出', color: 'default' },
+  invited: { label: '待接受', tone: 'warning' },
+  active: { label: '正常', tone: 'success' },
+  suspended: { label: '已暂停', tone: 'warning' },
+  removed: { label: '已移除', tone: 'danger' },
+  left: { label: '已退出', tone: 'neutral' },
 } as const;
 
 const ORDER_STATUS = {
-  pending: { label: '待支付', color: 'warning' },
-  paid: { label: '已支付', color: 'success' },
-  failed: { label: '失败', color: 'danger' },
+  pending: { label: '待支付', tone: 'warning' },
+  paid: { label: '已支付', tone: 'success' },
+  failed: { label: '失败', tone: 'danger' },
 } as const;
 
 const ORDER_TYPE = {
@@ -232,7 +228,7 @@ const TeamsManagePage: React.FC = () => {
 
   const renderTeamStatus = (value: AdminTeamStatus) => {
     const config = TEAM_STATUS[value];
-    return <Chip size="sm" variant="flat" color={config.color}>{config.label}</Chip>;
+    return <StatusChip tone={config.tone}>{config.label}</StatusChip>;
   };
 
   const renderMemberActions = (member: AdminTeamMember) => {
@@ -252,71 +248,70 @@ const TeamsManagePage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-    <AdminPageTitle title="团队管理" description="查看全部团队、成员、邀请和团队订单。" />
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Button variant="flat" startContent={<RefreshCw className="h-4 w-4" />} isLoading={loading} onPress={() => void loadTeams()}>刷新</Button>
+      <AdminPageTitle
+        title="团队管理"
+        description="查看全部团队、成员、邀请和团队订单。"
+        icon={<Users className="h-5 w-5 text-default-500" />}
+        actions={
+          <Button variant="flat" startContent={<RefreshCw className="h-4 w-4" />} isLoading={loading} onPress={() => void loadTeams()}>刷新</Button>
+        }
+      />
+
+      {loadError && <ErrorBlock error={loadError} onRetry={() => void loadTeams()} />}
+
+      <div className="admin-metric-grid">
+        <MetricCard label="团队总数" value={total} />
+        <MetricCard label="本页生效团队" value={pageSummary.active} tone="good" />
+        <MetricCard label="本页待支付" value={pageSummary.pending} tone="warning" />
+        <MetricCard label="本页占用席位" value={pageSummary.occupied} tone="accent" />
       </div>
 
-      {loadError && <Alert color="danger" variant="flat" title="团队数据加载失败" description={loadError} />}
+      <Panel>
+        <div className="admin-filter-bar">
+          <Input size="sm" className="max-w-sm" placeholder="团队名称、编号、所有者邮箱或用户名" value={searchInput} onValueChange={setSearchInput} onKeyDown={(event) => event.key === 'Enter' && applySearch()} startContent={<Search className="h-4 w-4 text-default-400" />} />
+          <Select size="sm" className="w-40" aria-label="团队状态" selectedKeys={[status]} onSelectionChange={(keys) => { setStatus(String(Array.from(keys)[0] || 'all') as 'all' | AdminTeamStatus); setPage(1); }}>
+            <SelectItem key="all">全部状态</SelectItem><SelectItem key="pending">待支付</SelectItem><SelectItem key="active">生效中</SelectItem><SelectItem key="expired">已到期</SelectItem><SelectItem key="cancelled">已取消</SelectItem>
+          </Select>
+          <Select size="sm" className="w-56" aria-label="团队套餐" selectedKeys={[packageId]} onSelectionChange={(keys) => { setPackageId(String(Array.from(keys)[0] || 'all')); setPage(1); }}>
+            {packageOptions.map((item) => <SelectItem key={item.key}>{item.label}</SelectItem>)}
+          </Select>
+          <div className="flex items-end gap-2"><Button size="sm" color="primary" startContent={<Search className="h-4 w-4" />} onPress={applySearch}>搜索</Button><Button size="sm" variant="light" onPress={resetFilters}>重置</Button></div>
+        </div>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3 text-sm text-default-500">
+          <span>共 {total} 个团队</span>
+          <Select aria-label="每页数量" size="sm" selectedKeys={[String(pageSize)]} onSelectionChange={(keys) => { setPageSize(Number(Array.from(keys)[0] || 20)); setPage(1); }} className="w-28"><SelectItem key="10">10 条/页</SelectItem><SelectItem key="20">20 条/页</SelectItem><SelectItem key="50">50 条/页</SelectItem></Select>
+        </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Card shadow="sm"><CardBody><p className="text-sm text-default-500">团队总数</p><p className="mt-1 text-2xl font-bold">{total}</p></CardBody></Card>
-        <Card shadow="sm"><CardBody><p className="text-sm text-default-500">本页生效团队</p><p className="mt-1 text-2xl font-bold text-success">{pageSummary.active}</p></CardBody></Card>
-        <Card shadow="sm"><CardBody><p className="text-sm text-default-500">本页待支付</p><p className="mt-1 text-2xl font-bold text-warning">{pageSummary.pending}</p></CardBody></Card>
-        <Card shadow="sm"><CardBody><p className="text-sm text-default-500">本页占用席位</p><p className="mt-1 text-2xl font-bold text-primary">{pageSummary.occupied}</p></CardBody></Card>
-      </div>
-
-      <Card>
-        <CardHeader className="flex items-center gap-2"><Filter className="h-4 w-4" /><span className="font-medium">筛选团队</span></CardHeader>
-        <CardBody className="gap-4">
-          <div className="grid gap-3 lg:grid-cols-[minmax(240px,1fr)_180px_220px_auto]">
-            <Input placeholder="团队名称、编号、所有者邮箱或用户名" value={searchInput} onValueChange={setSearchInput} onKeyDown={(event) => event.key === 'Enter' && applySearch()} startContent={<Search className="h-4 w-4 text-default-400" />} />
-            <Select aria-label="团队状态" selectedKeys={[status]} onSelectionChange={(keys) => { setStatus(String(Array.from(keys)[0] || 'all') as 'all' | AdminTeamStatus); setPage(1); }}>
-              <SelectItem key="all">全部状态</SelectItem><SelectItem key="pending">待支付</SelectItem><SelectItem key="active">生效中</SelectItem><SelectItem key="expired">已到期</SelectItem><SelectItem key="cancelled">已取消</SelectItem>
-            </Select>
-            <Select aria-label="团队套餐" selectedKeys={[packageId]} onSelectionChange={(keys) => { setPackageId(String(Array.from(keys)[0] || 'all')); setPage(1); }}>
-              {packageOptions.map((item) => <SelectItem key={item.key}>{item.label}</SelectItem>)}
-            </Select>
-            <div className="flex gap-2"><Button color="primary" startContent={<Search className="h-4 w-4" />} onPress={applySearch}>搜索</Button><Button variant="bordered" onPress={resetFilters}>重置</Button></div>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-default-500">
-            <span>共 {total} 个团队</span>
-            <Select aria-label="每页数量" size="sm" selectedKeys={[String(pageSize)]} onSelectionChange={(keys) => { setPageSize(Number(Array.from(keys)[0] || 20)); setPage(1); }} className="w-28"><SelectItem key="10">10 条/页</SelectItem><SelectItem key="20">20 条/页</SelectItem><SelectItem key="50">50 条/页</SelectItem></Select>
-          </div>
-        </CardBody>
-      </Card>
-
-      <Card><CardBody className="p-0">
         <Table aria-label="团队列表" isHeaderSticky classNames={{ wrapper: 'max-h-[680px] overflow-x-auto', table: 'min-w-[1180px]' }}>
           <TableHeader><TableColumn>团队</TableColumn><TableColumn>所有者</TableColumn><TableColumn>套餐</TableColumn><TableColumn>状态</TableColumn><TableColumn>席位</TableColumn><TableColumn>成员</TableColumn><TableColumn>有效期</TableColumn><TableColumn>创建时间</TableColumn><TableColumn align="end">操作</TableColumn></TableHeader>
-          <TableBody items={teams} isLoading={loading} loadingContent={<Spinner label="加载团队中..." />} emptyContent={loadError ? '团队数据加载失败' : '暂无符合条件的团队'}>
+          <TableBody items={teams} isLoading={loading} loadingContent={<Spinner label="加载团队中..." />} emptyContent={<span className="admin-empty-hint">{loadError ? '团队数据加载失败' : '暂无符合条件的团队'}</span>}>
             {(team) => <TableRow key={team.id}>
               <TableCell><div><p className="font-medium">{team.team_name}</p><p className="mt-1 text-xs text-default-400">团队 #{team.id}</p></div></TableCell>
               <TableCell><div><p className="text-sm">{team.owner?.username || '-'}</p><p className="text-xs text-default-400">{team.owner?.email || `用户 #${team.owner?.id || '-'}`}</p></div></TableCell>
               <TableCell><div><p className="text-sm font-medium">{team.package?.package_name || `套餐 #${team.pending_package_id || '-'}`}</p><p className="text-xs text-default-400">{team.package?.level || '-'}</p></div></TableCell>
               <TableCell>{renderTeamStatus(team.status)}</TableCell>
               <TableCell><span className="font-medium">{team.member_counts.active + team.member_counts.suspended}</span> / {team.seat_count}{team.member_counts.invited > 0 && <p className="text-xs text-warning">{team.member_counts.invited} 个邀请</p>}</TableCell>
-              <TableCell><div className="flex flex-wrap gap-1"><Chip size="sm" variant="flat" color="success">正常 {team.member_counts.active}</Chip>{team.member_counts.suspended > 0 && <Chip size="sm" variant="flat" color="warning">暂停 {team.member_counts.suspended}</Chip>}</div></TableCell>
+              <TableCell><div className="flex flex-wrap gap-1"><StatusChip tone="success">正常 {team.member_counts.active}</StatusChip>{team.member_counts.suspended > 0 && <StatusChip tone="warning">暂停 {team.member_counts.suspended}</StatusChip>}</div></TableCell>
               <TableCell><p className="text-sm">{formatDate(team.expires_at)}</p>{team.pending_effective_at && <p className="mt-1 text-xs text-primary">待变更 {formatDate(team.pending_effective_at)}</p>}</TableCell>
               <TableCell><span className="text-sm">{formatDate(team.created_at)}</span></TableCell>
               <TableCell><div className="flex justify-end"><Button size="sm" color="primary" variant="flat" startContent={<Eye className="h-4 w-4" />} onPress={() => openDetail(team)}>详情</Button></div></TableCell>
             </TableRow>}
           </TableBody>
         </Table>
-      </CardBody></Card>
+      </Panel>
 
-      {totalPages > 1 && <div className="flex justify-center"><Pagination page={page} total={totalPages} showControls onChange={setPage} /></div>}
+      {totalPages > 1 && <div className="admin-pager"><Pagination page={page} total={totalPages} showControls onChange={setPage} /></div>}
 
       <Modal isOpen={detailModal.isOpen} onOpenChange={detailModal.onOpenChange} size="5xl" scrollBehavior="inside" classNames={{ base: 'max-h-[94vh]' }}>
         <ModalContent>{(onClose) => <>
           <ModalHeader className="flex flex-col items-start gap-1"><span>{selectedTeam?.team_name || '团队详情'}</span><span className="text-xs font-normal text-default-400">团队 #{selectedTeam?.id}</span></ModalHeader>
           <ModalBody>
-            {detailLoading ? <div className="flex min-h-80 items-center justify-center"><Spinner label="加载团队详情中..." /></div> : detail ? <>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <Card shadow="none" className="border border-divider"><CardBody><p className="text-xs text-default-500">状态</p><div className="mt-2">{renderTeamStatus(detail.team.status)}</div></CardBody></Card>
-                <Card shadow="none" className="border border-divider"><CardBody><p className="text-xs text-default-500">所有者</p><p className="mt-1 font-medium">{detail.team.owner?.username || detail.team.owner?.email || '-'}</p><p className="text-xs text-default-400">{detail.team.owner?.email}</p></CardBody></Card>
-                <Card shadow="none" className="border border-divider"><CardBody><p className="text-xs text-default-500">当前套餐</p><p className="mt-1 font-medium">{detail.team.package?.package_name || '-'}</p><p className="text-xs text-default-400">{detail.team.package?.level || '-'}</p></CardBody></Card>
-                <Card shadow="none" className="border border-divider"><CardBody><p className="text-xs text-default-500">席位使用</p><p className="mt-1 text-xl font-bold">{detail.team.member_counts.active + detail.team.member_counts.suspended} / {detail.team.seat_count}</p><p className="text-xs text-default-400">待接受邀请 {detail.team.member_counts.invited}</p></CardBody></Card>
+            {detailLoading ? <LoadingBlock label="加载团队详情中..." /> : detail ? <>
+              <div className="admin-resource-list">
+                <div><span>状态</span><strong>{renderTeamStatus(detail.team.status)}</strong></div>
+                <div><span>所有者</span><strong>{detail.team.owner?.username || detail.team.owner?.email || '-'}</strong>{detail.team.owner?.email && <small>{detail.team.owner.email}</small>}</div>
+                <div><span>当前套餐</span><strong>{detail.team.package?.package_name || '-'}</strong><small>{detail.team.package?.level || '-'}</small></div>
+                <div><span>席位使用</span><strong>{detail.team.member_counts.active + detail.team.member_counts.suspended} / {detail.team.seat_count}</strong><small>待接受邀请 {detail.team.member_counts.invited}</small></div>
               </div>
               {detail.team.pending_package_id && <Alert color="primary" variant="flat" title="已安排下周期变更" description={`${detail.pending_package?.package_name || `套餐 #${detail.team.pending_package_id}`} · ${detail.team.pending_seat_count || detail.team.seat_count} 席 · ${formatDate(detail.team.pending_effective_at)} 生效`} />}
               {detail.team.status === 'pending' && <Alert color="warning" variant="flat" title="团队尚未付款生效" description={canCancelPending ? '管理员可取消该团队并使待支付订单失效。' : '当前账号没有取消待支付团队的权限。'} endContent={canCancelPending ? <Button size="sm" color="danger" variant="flat" startContent={<ShieldAlert className="h-4 w-4" />} onPress={() => requestCancelTeam(detail.team)}>取消待支付团队</Button> : undefined} />}
@@ -325,10 +320,10 @@ const TeamsManagePage: React.FC = () => {
                 <Tab key="members" title={`成员与邀请 (${detail.members.length})`}>
                   <Table aria-label="团队成员" removeWrapper classNames={{ table: 'min-w-[900px]' }}>
                     <TableHeader><TableColumn>成员</TableColumn><TableColumn>角色</TableColumn><TableColumn>状态</TableColumn><TableColumn>邀请/加入时间</TableColumn><TableColumn>离开时间</TableColumn><TableColumn align="end">管理</TableColumn></TableHeader>
-                    <TableBody items={detail.members} emptyContent="暂无成员记录">{(member) => <TableRow key={member.id}>
+                    <TableBody items={detail.members} emptyContent={<span className="admin-empty-hint">暂无成员记录</span>}>{(member) => <TableRow key={member.id}>
                       <TableCell><div><p className="font-medium">{memberName(member)}</p><p className="text-xs text-default-400">{member.email || `用户 #${member.user_id}`}</p>{member.inviter && <p className="text-xs text-default-400">邀请人：{member.inviter.username || member.inviter.email}</p>}</div></TableCell>
-                      <TableCell>{member.role === 'owner' ? <Chip size="sm" color="primary" variant="flat">所有者</Chip> : <span className="text-sm">成员</span>}</TableCell>
-                      <TableCell><Chip size="sm" variant="flat" color={MEMBER_STATUS[member.status].color}>{MEMBER_STATUS[member.status].label}</Chip></TableCell>
+                      <TableCell>{member.role === 'owner' ? <StatusChip tone="accent">所有者</StatusChip> : <span className="text-sm">成员</span>}</TableCell>
+                      <TableCell><StatusChip tone={MEMBER_STATUS[member.status].tone}>{MEMBER_STATUS[member.status].label}</StatusChip></TableCell>
                       <TableCell><p className="text-sm">{member.status === 'invited' ? formatDate(member.invited_at) : formatDate(member.joined_at)}</p>{member.status === 'invited' && <p className="text-xs text-default-400">到期 {formatDate(member.invite_expires_at)}</p>}</TableCell>
                       <TableCell><span className="text-sm">{formatDate(member.left_at)}</span></TableCell>
                       <TableCell>{renderMemberActions(member)}</TableCell>
@@ -338,10 +333,10 @@ const TeamsManagePage: React.FC = () => {
                 <Tab key="orders" title={`团队订单 (${detail.orders.length})`}>
                   <Table aria-label="团队订单" removeWrapper classNames={{ table: 'min-w-[820px]' }}>
                     <TableHeader><TableColumn>订单</TableColumn><TableColumn>类型</TableColumn><TableColumn>状态</TableColumn><TableColumn>套餐/席位变化</TableColumn><TableColumn>金额</TableColumn><TableColumn>时间</TableColumn></TableHeader>
-                    <TableBody items={detail.orders} emptyContent="暂无团队订单">{(order) => <TableRow key={order.id}>
+                    <TableBody items={detail.orders} emptyContent={<span className="admin-empty-hint">暂无团队订单</span>}>{(order) => <TableRow key={order.id}>
                       <TableCell><div><p className="font-mono text-xs">{order.order_id}</p><p className="text-xs text-default-400">记录 #{order.id}</p></div></TableCell>
                       <TableCell>{ORDER_TYPE[order.order_type]}</TableCell>
-                      <TableCell><Chip size="sm" variant="flat" color={ORDER_STATUS[order.status].color}>{ORDER_STATUS[order.status].label}</Chip></TableCell>
+                      <TableCell><StatusChip tone={ORDER_STATUS[order.status].tone}>{ORDER_STATUS[order.status].label}</StatusChip></TableCell>
                       <TableCell><p className="text-sm">套餐 {order.old_package_id || '-'} → {order.new_package_id || order.package_id}</p><p className="text-xs text-default-400">席位 {order.old_seat_count || '-'} → {order.new_seat_count || '-'}</p></TableCell>
                       <TableCell><p className="font-medium">¥{Number(order.paid_amount ?? order.payable_amount ?? 0).toFixed(2)}</p></TableCell>
                       <TableCell><p className="text-sm">{formatDate(order.created_at)}</p>{order.paid_at && <p className="text-xs text-success">支付 {formatDate(order.paid_at)}</p>}</TableCell>

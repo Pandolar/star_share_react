@@ -2,8 +2,6 @@ import React, { useMemo } from 'react';
 import {
   Alert,
   Button,
-  Card,
-  CardBody,
   Input,
   NumberInput,
   Select,
@@ -103,7 +101,7 @@ export const TeamPlanConfigEditor: React.FC<Props> = ({ value, onChange, disable
           <p className="font-medium">可购买团队套餐</p>
           <p className="text-sm text-default-500">每个套餐只能配置一次，席位范围必须落在全局范围内。</p>
         </div>
-        <Button size="sm" color="secondary" variant="flat" startContent={<Plus className="h-4 w-4" />} onPress={() => emit({ ...config, plans: [...config.plans, newPlan()] })} isDisabled={disabled || config.plans.length >= packages.length}>
+        <Button size="sm" color="primary" variant="flat" startContent={<Plus className="h-4 w-4" />} onPress={() => emit({ ...config, plans: [...config.plans, newPlan()] })} isDisabled={disabled || config.plans.length >= packages.length}>
           新增套餐
         </Button>
       </div>
@@ -114,8 +112,7 @@ export const TeamPlanConfigEditor: React.FC<Props> = ({ value, onChange, disable
         const invalidSeats = plan.min_seats < config.min_seats || plan.max_seats > config.max_seats || plan.min_seats > plan.max_seats;
         const invalidRate = !(plan.discount_rate > 0 && plan.discount_rate <= 1);
         return (
-          <Card key={index} shadow="sm">
-            <CardBody className="gap-4 p-4">
+          <div key={index} className="space-y-4 rounded-lg border border-divider p-4">
               <div className="flex items-center justify-between gap-2"><span className="font-medium">团队套餐 {index + 1}</span><Button isIconOnly size="sm" color="danger" variant="light" aria-label={`删除团队套餐 ${index + 1}`} onPress={() => emit({ ...config, plans: config.plans.filter((_, itemIndex) => itemIndex !== index) })} isDisabled={disabled}><Trash2 className="h-4 w-4" /></Button></div>
               <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
                 <Select label="套餐" selectedKeys={plan.package_id ? [String(plan.package_id)] : []} onSelectionChange={(keys) => updatePlan(index, { package_id: Number(Array.from(keys)[0] || 0) })} isDisabled={disabled} isInvalid={!plan.package_id || duplicate} errorMessage={duplicate ? '同一套餐只能配置一次' : !plan.package_id ? '请选择套餐' : undefined}>
@@ -125,8 +122,7 @@ export const TeamPlanConfigEditor: React.FC<Props> = ({ value, onChange, disable
                 <NumberInput label="最大席位" value={plan.max_seats} minValue={config.min_seats} maxValue={config.max_seats} step={1} onValueChange={(max_seats) => updatePlan(index, { max_seats: Math.trunc(max_seats || 0) })} isDisabled={disabled} isInvalid={invalidSeats} errorMessage={invalidSeats ? '须在全局范围内且不小于最小席位' : undefined} />
                 <Input label="折扣率" type="number" value={String(plan.discount_rate)} onValueChange={(discount_rate) => updatePlan(index, { discount_rate: Number(discount_rate) })} isDisabled={disabled} isInvalid={invalidRate} errorMessage={invalidRate ? '须大于0且不超过1' : undefined} description="0.85 表示 85 折" />
               </div>
-            </CardBody>
-          </Card>
+          </div>
         );
       })}
     </div>

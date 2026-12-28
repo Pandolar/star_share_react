@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Checkbox, Chip, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Pagination, Select, SelectItem, Spinner, Textarea } from '@heroui/react';
+import { Alert, Button, Checkbox, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Pagination, Select, SelectItem, Textarea } from '@heroui/react';
 import api, { BatchAction, KnowledgeBackfillReport, KnowledgeSources, WorkbenchData, WorkbenchDetail, WorkbenchTab } from '../../services/csKnowledgeApi';
 import csProductApi, { CsProduct } from '../../services/csProductApi';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import CsPolicyRevisionDialog from './CsPolicyRevisionDialog';
 import { date, errorText, KnowledgeReview, KnowledgeSettings, label } from './CsKnowledgeReview';
+import { EmptyBlock, ErrorBlock, LoadingBlock, StatusChip } from '../../admin/ui';
 
 type Props = { selectedConversationIds: number[]; selectedProductId?: number; initialMessageId?: number | null; onOpenConversation?: (id: number) => void };
 type Scope = Pick<Props, 'selectedConversationIds' | 'onOpenConversation'> & { pid: number; name: string; writable: boolean; sources?: KnowledgeSources };
@@ -103,7 +104,7 @@ function ProductWorkbench({ pid, name, writable, selectedConversationIds, onOpen
   return <>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        {data?.ready && <Chip size="sm" variant="flat" color={data.settings.active ? 'success' : 'default'}>{data.settings.active ? '治理已启用' : '影子模式'} · 自动发布{data.settings.auto_publish ? '开' : '关'}</Chip>}
+        {data?.ready && <StatusChip tone={data.settings.active ? 'success' : 'neutral'}>{data.settings.active ? '治理已启用' : '影子模式'} · 自动发布{data.settings.auto_publish ? '开' : '关'}</StatusChip>}
         {metrics && <span className="text-xs text-default-500">近 7 天自动处理 {metrics.auto_7d} · 同步异常 {metrics.sync_errors}</span>}
       </div>
       <div className="flex flex-wrap gap-2">
@@ -115,38 +116,40 @@ function ProductWorkbench({ pid, name, writable, selectedConversationIds, onOpen
         <Button size="sm" variant="light" isDisabled={busy || (!data && !listError)} onPress={refresh}>刷新知识列表</Button>
       </div>
     </div>
-    {sources && <section className="rounded-xl border border-divider p-3 text-sm"><b>答复 #{sources.message_id} · 知识溯源</b>
+    {sources && <section className="space-y-2 text-sm"><b>答复 #{sources.message_id} · 知识溯源</b>
       <p className="my-2 whitespace-pre-wrap break-words">{sources.answer}</p>
       {sources.citations.map((c, i) => <details key={i}><summary className="cursor-pointer">{c.document_name || c.document_id || '引用片段'}</summary><p className="whitespace-pre-wrap break-words">{c.content}</p></details>)}
       {!sources.citations.length && '该答复没有引用记录。'}{sources.candidate_ids.map(id => <Button key={id} size="sm" variant="flat" isDisabled={!data?.ready || busy} onPress={() => void open(id)}>查看知识 #{id}</Button>)}
     </section>}
-    {listError && <Alert color="danger" title="知识列表加载失败" description={listError} />}
+    {listError && <ErrorBlock error={listError} onRetry={refresh} />}
     {error && !tool && <Alert color="danger" title="知识操作未完成" description={error} />}
     {notice && <Alert color="primary" title={notice} />}
     {data && !data.ready && <Alert color="warning" title="知识治理表尚未迁移" description="工作台暂不可用，现有知识不受影响。请先完成数据库迁移。" />}
-    {data?.ready && !data.settings.active && <p className="rounded-xl bg-default-100 px-3 py-2 text-sm text-default-600">当前仅预估分流，不执行自动治理。{manage ? '请先预览历史证据，再决定是否启用。' : '请联系有知识管理权限的管理员启用。'}</p>}
+    {data?.ready && !data.settings.active && <div className="admin-callout">当前仅预估分流，不执行自动治理。{manage ? '请先预览历史证据，再决定是否启用。' : '请联系有知识管理权限的管理员启用。'}</div>}
     <nav aria-label="知识栏目" className="flex flex-wrap gap-2 border-b border-divider pb-3">{tabs.map(([key, title]) => {
       const active = key === tab || (key === 'decisions' && daily);
       return <Button size="sm" aria-pressed={active} key={key} variant={active ? 'solid' : 'light'} color={active ? 'primary' : key === 'risks' && metrics?.risks ? 'warning' : 'default'} onPress={() => choose(key)}>{title} {metrics?.[key] ?? '—'}</Button>;
     })}</nav>
-    <form className="flex flex-wrap items-center gap-2" onSubmit={e => { e.preventDefault(); setFilters({ ...input, query: input.query.trim() }); setPage(1); }}>
-      <Input label="搜索知识" size="sm" placeholder="问题、答案或知识 ID" maxLength={200} className="min-w-48 flex-1" value={input.query} onValueChange={query => setInput({ ...input, query })} />
-      <Choice title="知识来源" value={input.source || 'all'} onChange={source => setInput({ ...input, source: source === 'all' ? '' : source })}
-        options={['all','manual','history','miss','draft_edited','incident'].map(s => [s, s === 'all' ? '所有来源' : label(s)])} />
-      <Input type="number" size="sm" min={1} label="最少记录次数" value={input.min_frequency} onValueChange={min_frequency => setInput({ ...input, min_frequency })} className="w-32" />
-      <Button size="sm" type="submit" variant="flat">筛选</Button>{filtered && <Button size="sm" variant="light" onPress={() => { setInput(initialFilters); setFilters(initialFilters); setPage(1); }}>清空</Button>}
+    <form onSubmit={e => { e.preventDefault(); setFilters({ ...input, query: input.query.trim() }); setPage(1); }}>
+      <div className="admin-filter-bar">
+        <Input label="搜索知识" size="sm" placeholder="问题、答案或知识 ID" maxLength={200} className="min-w-48 flex-1" value={input.query} onValueChange={query => setInput({ ...input, query })} />
+        <Choice title="知识来源" value={input.source || 'all'} onChange={source => setInput({ ...input, source: source === 'all' ? '' : source })}
+          options={['all','manual','history','miss','draft_edited','incident'].map(s => [s, s === 'all' ? '所有来源' : label(s)])} />
+        <Input type="number" size="sm" min={1} label="最少记录次数" value={input.min_frequency} onValueChange={min_frequency => setInput({ ...input, min_frequency })} className="w-32" />
+        <Button size="sm" type="submit" color="primary">筛选</Button>{filtered && <Button size="sm" variant="light" onPress={() => { setInput(initialFilters); setFilters(initialFilters); setPage(1); }}>清空</Button>}
+      </div>
     </form>
     {daily && data?.ready && <div className="flex flex-wrap items-center justify-between gap-1 text-sm"><span className="text-default-500">{tab === 'eligible' ? '所有达到决策门槛的知识，不受每日推荐数量限制。' : '只推荐多人反复咨询、影响较大且需要纠正或补充的知识。'}</span><Button size="sm" variant="light" color="primary" onPress={() => choose(tab === 'eligible' ? 'decisions' : 'eligible')}>{tab === 'eligible' ? '返回今日决策' : `全部达标 ${metrics?.eligible}`}</Button></div>}
     {manage && selectable.length > 0 && <div className="flex flex-wrap items-center gap-2"><Checkbox size="sm" isSelected={checked.length === selectable.length} isIndeterminate={!!checked.length && checked.length !== selectable.length} onValueChange={all => setSelected(all ? selectable.map(r => r.id) : [])}>选择本页候选（{checked.length}）</Checkbox>
       {!!checked.length && (Object.keys(batches) as BatchAction[]).map(action => <Button key={action} size="sm" variant="flat" isDisabled={busy} onPress={() => { setBatch(action); setTarget(0); void show('batch'); }}>{batches[action]}</Button>)}
     </div>}
-    {!data && !listError ? <Spinner size="sm" label="正在加载知识列表…" /> : busy && !tool ? <Spinner size="sm" label="正在处理知识操作…" /> : null}
-    {data?.ready && !rows.length && <div className="rounded-xl border border-dashed border-divider px-4 py-10 text-center text-sm text-default-500">{filtered ? '当前栏目没有符合筛选条件的知识。' : empty[tab]}</div>}
+    {!data && !listError ? <LoadingBlock label="正在加载知识列表…" /> : busy && !tool ? <LoadingBlock label="正在处理知识操作…" /> : null}
+    {data?.ready && !rows.length && <EmptyBlock text={filtered ? '当前栏目没有符合筛选条件的知识。' : empty[tab]} />}
     <div className="divide-y divide-divider">{rows.map(r => <article key={r.id} className="flex items-start gap-3 py-4">
       {manage && selectable.includes(r) && <Checkbox aria-label={`选择知识 ${r.id}`} isSelected={selected.includes(r.id)} onValueChange={v => setSelected(ids => v ? [...ids, r.id] : ids.filter(i => i !== r.id))} />}
       <div className="min-w-0 flex-1 space-y-2"><div className="flex flex-wrap items-center gap-2 text-xs text-default-500">
-        <span>#{r.id} · {r.category}</span>{r.task && <Chip size="sm" variant="flat" color="primary">{label(r.task)}</Chip>}
-        {r.risk !== 'normal' && <Chip size="sm" variant="flat" color="warning">{label(r.risk)}</Chip>}
+        <span>#{r.id} · {r.category}</span>{r.task && <StatusChip tone="accent">{label(r.task)}</StatusChip>}
+        {r.risk !== 'normal' && <StatusChip tone="warning">{label(r.risk)}</StatusChip>}
         {r.conflict_kind && <span className="text-warning-700">{label(r.conflict_kind)}</span>}
         <span>{r.blocked ? `已屏蔽 · 命中 ${r.block_hits} 次` : label(r.status)}{r.publication_status && r.publication_status !== r.status ? ` · ${label(r.publication_status)}` : ''}</span>
         {tab === 'activity' && <span>{label(r.last_event)} · {date(r.updated_at)}</span>}
@@ -158,7 +161,7 @@ function ProductWorkbench({ pid, name, writable, selectedConversationIds, onOpen
       <p className="text-xs text-default-500">14 天 {r.stats.u14} 人 / {r.stats.d14} 天 · 30 天 {r.stats.consultations} 次咨询 · 转人工 {r.stats.handoffs} · 纠正 {r.stats.edits} · 负反馈 {r.stats.negative} · {r.answer_variant_count} 种答案</p></div>
       <div className="flex flex-col items-end gap-2"><Button size="sm" color={daily ? 'primary' : 'default'} variant="flat" isDisabled={busy} onPress={() => void open(r.id)}>{manage && r.task ? '核对处理' : '查看详情'}</Button>{daily && <small className="text-default-500">优先级 {r.score}</small>}</div>
     </article>)}</div>
-    {data?.ready && total > 0 && <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>共 {total} 条</span>{total > size && <Pagination showControls size="sm" total={Math.ceil(total / size)} page={page} onChange={setPage} />}
+    {data?.ready && total > 0 && <div className="admin-pager"><span>共 {total} 条</span>{total > size && <Pagination showControls size="sm" total={Math.ceil(total / size)} page={page} onChange={setPage} />}
       <Choice title="每页条数" value={String(size)} onChange={value => { setSize(Number(value)); setPage(1); }} options={[10,20,50,100].map(n => [String(n), n + ' 条 / 页'])} /></div>}
     {detail && data?.ready && <KnowledgeReview key={detail.row.id} detail={detail} data={data} canManage={manage} hasNext={!!nextId} onOpenConversation={onOpenConversation} onClose={() => setDetail(undefined)} onDone={next => { done('已记录处理结果。'); if (next && nextId) void open(nextId); }} />}
     {writable && tool === 'policy' && <CsPolicyRevisionDialog productId={pid} productName={name} onClose={() => setTool(undefined)} onChanged={refresh} />}
@@ -199,7 +202,7 @@ export const CsKnowledgeWorkspace: React.FC<Props> = ({ selectedProductId, initi
   }, [selectedProductId, initialMessageId]);
   const product = products.find(p => p.id === pid);
   const name = product?.name || (pid ? `产品 #${pid}` : '默认产品');
-  return <section className="admin-panel space-y-3">
+  return <section className="space-y-3">
     <header className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold">知识管理</h2>
       <Choice title="当前知识产品" className="w-52" value={String(pid)} onChange={value => { setPid(Number(value)); setSources(undefined); }} options={[
         ...(!products.some(p => !p.id) ? [['0','默认产品'] as [string,string]] : []), ...(pid && !product ? [[String(pid), name] as [string,string]] : []),

@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Alert, Button, Card, CardBody, Divider, Input, NumberInput, Select, SelectItem, Switch } from '@heroui/react';
+import { Alert, Button, Divider, Input, NumberInput, Select, SelectItem, Switch } from '@heroui/react';
 import { Plus, Trash2, Gift } from 'lucide-react';
 
 /**
@@ -104,8 +104,7 @@ export const CompensationConfigEditor: React.FC<Props> = ({ value, onChange, dis
 
             {/* 活动列表 */}
             {config.campaigns.map((c, index) => (
-                <Card key={index} shadow="sm">
-                    <CardBody className="space-y-3">
+                <div key={index} className="space-y-3 rounded-lg border border-divider p-3">
                         <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
                                 <Switch
@@ -237,8 +236,7 @@ export const CompensationConfigEditor: React.FC<Props> = ({ value, onChange, dis
                             />
                             <span className="text-sm text-default-600">领取时该等级会员仍须有效</span>
                         </div>
-                    </CardBody>
-                </Card>
+                </div>
             ))}
 
             <Divider />

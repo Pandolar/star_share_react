@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Card, CardBody, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Pagination, Select, SelectItem, Spinner, Tab, Tabs, Textarea } from '@heroui/react';
+import { Alert, Button, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Pagination, Select, SelectItem, Spinner, Tab, Tabs, Textarea } from '@heroui/react';
 import { Plus, RefreshCw } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import siteApi, { siteData } from '../../services/siteApi';
@@ -13,7 +13,7 @@ import AdminDistributorSelect from '../../components/site/AdminDistributorSelect
 import CommissionWorkspace from '../../components/site/CommissionWorkspace';
 import { describeSiteAudit } from '../../utils/siteAuditText';
 import { useDebouncedValue } from '../../admin/useAdminDraft';
-import { EmptyBlock, ErrorBlock, LoadingBlock } from '../../admin/ui';
+import { AdminPageTitle, EmptyBlock, ErrorBlock, LoadingBlock, Panel, StatusChip } from '../../admin/ui';
 
 export default function SitesManagePage() {
   const { can } = useAdminAuth();
@@ -137,28 +137,81 @@ export default function SitesManagePage() {
     finally { setBusy(false); }
   };
 
-  return <section className="space-y-5">
-    <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-semibold">站点管理</h1><p className="mt-1 text-sm text-default-500">区分自营、通用白牌与正式代理站点；品牌展示不决定站点归属。{distributorId ? `当前仅显示代理 #${distributorId} 的正式站点。` : ''}</p></div><div className="flex gap-2"><Button variant="flat" aria-label="刷新站点" isLoading={loading} onPress={() => detail ? void open(detail.id) : void load()}><RefreshCw size={16} />刷新</Button>{can('site.manage') && <Button color="primary" startContent={<Plus size={16} />} onPress={() => { if (distributorId) { setKind('agent'); setOwner(distributorId); } setCreateOpen(true); }}>创建站点</Button>}</div></header>
+  return <div className="admin-page space-y-5">
+    <AdminPageTitle
+      title="站点管理"
+      description={`区分自营、通用白牌与正式代理站点；品牌展示不决定站点归属。${distributorId ? `当前仅显示代理 #${distributorId} 的正式站点。` : ''}`}
+      actions={<>
+        <Button variant="flat" aria-label="刷新站点" isLoading={loading} onPress={() => detail ? void open(detail.id) : void load()}><RefreshCw size={16} />刷新</Button>
+        {can('site.manage') && <Button color="primary" startContent={<Plus size={16} />} onPress={() => { if (distributorId) { setKind('agent'); setOwner(distributorId); } setCreateOpen(true); }}>创建站点</Button>}
+      </>}
+    />
     {error && <Alert color="danger" title="操作未完成" description={error} />}
-    {detail ? <Card><CardBody className="gap-5 p-5"><div className="flex items-center gap-4"><Button variant="flat" size="sm" onPress={() => { requestId.current++; setDetail(null); requestAnimationFrame(() => window.scrollTo(0, listScroll.current)); setError(''); }}>返回站点列表</Button><h2 className="text-xl font-semibold">{detail.name}</h2><span className="text-sm text-default-400">#{detail.id} · {detail.owner_name || '未分配代理'}</span></div><Tabs selectedKey={section} onSelectionChange={key => { setSection(String(key)); setError(''); }} aria-label="站点经营详情" variant="underlined">
-      <Tab key="settings" title="站点配置"><SiteEditor site={detail} canManage={can('site.manage')} canFinancial={can('site.financial.manage')} busy={busy} onSave={save} /></Tab>
-      <Tab key="domains" title="域名审批"><AdminDomainReview siteId={detail.id} canManage={can('site.manage')} onChanged={() => void open(detail.id)} /></Tab>
-      <Tab key="packages" title="套餐与价格">{catalogRevision !== detail.revision ? (!error && <Spinner label="正在加载套餐" />) : <AdminPricingTable site={detail} items={packages} canManage={can('site.manage')} canFinancial={can('site.financial.manage')} busy={busy} onSave={savePackages} />}</Tab>
-      {can('commission.read') && <Tab key="finance" title="销售与佣金"><CommissionWorkspace fixedSiteId={detail.id} /></Tab>}
-      <Tab key="audit" title="变更记录"><div className="space-y-3 py-3">{auditLoading && <LoadingBlock label="正在加载变更记录…" />}{!auditLoading && !error && audit.map((entry) => { const { title, lines } = describeSiteAudit(entry); return <div key={entry.id} className="rounded-xl border border-default-200 p-4">
-      <p className="text-sm"><span className="font-medium">{title}</span><span className="ml-2 text-xs text-default-400">{entry.created_at.replace('T', ' ').slice(0, 16)} · {entry.actor_type} #{entry.actor_id}</span></p>
-      {lines.length ? <ul className="mt-1 list-disc pl-5 text-sm text-default-600">{lines.map((line, index) => <li key={index}>{line}</li>)}</ul> : <p className="mt-1 text-xs text-default-400">无可显示的字段变化</p>}
-    </div>; })}{!auditLoading && !error && !audit.length && <EmptyBlock text="暂无变更记录" />}<Pagination page={auditPage} total={Math.max(1, Math.ceil(auditTotal / 20))} onChange={(value) => { setAuditPage(value); setError(''); }} /></div></Tab>
-    </Tabs></CardBody></Card> : <Card><CardBody className="gap-4 p-5">
-      <div className="admin-filter-bar">
-        <Input label="搜索站点、域名或代理" className="max-w-md" value={searchText} onValueChange={setSearchText} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { setSearch(searchText.trim()); setPage(1); } }} />
-        <Select label="状态" className="max-w-xs" selectedKeys={[status || 'all']} onChange={(event) => { setStatus(event.target.value === 'all' ? '' : event.target.value); setPage(1); }}>
-          <SelectItem key="all">全部</SelectItem><SelectItem key="active">正常经营</SelectItem><SelectItem key="paused">暂停新销售</SelectItem><SelectItem key="pending_approval">待开通</SelectItem>
-        </Select>
-      </div>
-      {loading ? <LoadingBlock label="正在加载站点…" /> : listError ? <ErrorBlock error={listError} onRetry={load} /> : rows.length === 0 ? <EmptyBlock text="暂无符合条件的站点" detail="请创建站点或调整筛选。" /> : <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-default-200"><th className="py-3">站点</th><th>代理</th><th>内部备注</th><th>域名</th><th>模式</th><th>状态</th><th /></tr></thead><tbody>{rows.map((row) => <tr key={row.id} className="border-b border-default-100"><td className="py-4 font-medium">{row.name}<span className="ml-2 text-xs text-default-400">#{row.id}</span></td><td>{row.owner_name || '未分配'}</td><td><span className="block max-w-56 truncate text-default-500" title={row.remarks || ''}>{row.remarks || '-'}</span></td><td className="max-w-xs break-all">{row.domains.join('、')}</td><td><span className="text-default-500">{{ self: '自营', agent: '代理站', generic_white: '通用白牌' }[row.kind || 'agent']} · </span>{row.branding === 'white_label' ? '白牌' : '联营'} · {{ cdk: '纯CDK', online: '在线', hybrid: '在线＋CDK' }[row.sales_mode]}</td><td>{row.status === 'active' ? '正常' : row.status === 'pending_approval' ? '待开通' : '暂停'}</td><td><Button size="sm" variant="flat" onPress={() => void open(row.id)}>管理</Button></td></tr>)}</tbody></table></div>}
-      <Pagination page={page} total={Math.max(1, Math.ceil(total / 20))} onChange={setPage} />
-    </CardBody></Card>}
+    {detail ? (
+      <Panel>
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center gap-4">
+            <Button variant="flat" size="sm" onPress={() => { requestId.current++; setDetail(null); requestAnimationFrame(() => window.scrollTo(0, listScroll.current)); setError(''); }}>返回站点列表</Button>
+            <h2 className="text-xl font-semibold">{detail.name}</h2>
+            <span className="text-sm text-default-400">#{detail.id} · {detail.owner_name || '未分配代理'}</span>
+          </div>
+          <Tabs selectedKey={section} onSelectionChange={key => { setSection(String(key)); setError(''); }} aria-label="站点经营详情" variant="underlined">
+            <Tab key="settings" title="站点配置"><SiteEditor site={detail} canManage={can('site.manage')} canFinancial={can('site.financial.manage')} busy={busy} onSave={save} /></Tab>
+            <Tab key="domains" title="域名审批"><AdminDomainReview siteId={detail.id} canManage={can('site.manage')} onChanged={() => void open(detail.id)} /></Tab>
+            <Tab key="packages" title="套餐与价格">{catalogRevision !== detail.revision ? (!error && <Spinner label="正在加载套餐" />) : <AdminPricingTable site={detail} items={packages} canManage={can('site.manage')} canFinancial={can('site.financial.manage')} busy={busy} onSave={savePackages} />}</Tab>
+            {can('commission.read') && <Tab key="finance" title="销售与佣金"><CommissionWorkspace fixedSiteId={detail.id} /></Tab>}
+            <Tab key="audit" title="变更记录">
+              <div className="space-y-3 py-3">
+                {auditLoading && <LoadingBlock label="正在加载变更记录…" />}
+                {!auditLoading && !error && audit.map((entry) => {
+                  const { title, lines } = describeSiteAudit(entry);
+                  return <div key={entry.id} className="border-b border-default-100 pb-3 last:border-b-0">
+                    <p className="text-sm"><span className="font-medium">{title}</span><span className="ml-2 text-xs text-default-400">{entry.created_at.replace('T', ' ').slice(0, 16)} · {entry.actor_type} #{entry.actor_id}</span></p>
+                    {lines.length ? <ul className="mt-1 list-disc pl-5 text-sm text-default-600">{lines.map((line, index) => <li key={index}>{line}</li>)}</ul> : <p className="mt-1 text-xs text-default-400">无可显示的字段变化</p>}
+                  </div>;
+                })}
+                {!auditLoading && !error && !audit.length && <EmptyBlock text="暂无变更记录" />}
+                <Pagination page={auditPage} total={Math.max(1, Math.ceil(auditTotal / 20))} onChange={(value) => { setAuditPage(value); setError(''); }} />
+              </div>
+            </Tab>
+          </Tabs>
+        </div>
+      </Panel>
+    ) : (
+      <Panel>
+        <div className="space-y-4">
+          <div className="admin-filter-bar">
+            <Input size="sm" label="搜索站点、域名或代理" className="max-w-md" value={searchText} onValueChange={setSearchText} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { setSearch(searchText.trim()); setPage(1); } }} />
+            <Select size="sm" label="状态" className="max-w-xs" selectedKeys={[status || 'all']} onChange={(event) => { setStatus(event.target.value === 'all' ? '' : event.target.value); setPage(1); }}>
+              <SelectItem key="all">全部</SelectItem><SelectItem key="active">正常经营</SelectItem><SelectItem key="paused">暂停新销售</SelectItem><SelectItem key="pending_approval">待开通</SelectItem>
+            </Select>
+          </div>
+          {loading ? <LoadingBlock label="正在加载站点…" /> : listError ? <ErrorBlock error={listError} onRetry={load} /> : rows.length === 0 ? <EmptyBlock text="暂无符合条件的站点" detail="请创建站点或调整筛选。" /> : (
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead>
+                  <tr><th>站点</th><th>代理</th><th>内部备注</th><th>域名</th><th>模式</th><th>状态</th><th /></tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={row.id}>
+                      <td>{row.name}<span className="ml-2 text-xs text-default-400">#{row.id}</span></td>
+                      <td>{row.owner_name || '未分配'}</td>
+                      <td><span className="block max-w-56 truncate text-default-500" title={row.remarks || ''}>{row.remarks || '-'}</span></td>
+                      <td className="max-w-xs break-all">{row.domains.join('、')}</td>
+                      <td><span className="text-default-500">{{ self: '自营', agent: '代理站', generic_white: '通用白牌' }[row.kind || 'agent']} · </span>{row.branding === 'white_label' ? '白牌' : '联营'} · {{ cdk: '纯CDK', online: '在线', hybrid: '在线＋CDK' }[row.sales_mode]}</td>
+                      <td><StatusChip tone={row.status === 'active' ? 'success' : row.status === 'pending_approval' ? 'warning' : 'neutral'}>{row.status === 'active' ? '正常' : row.status === 'pending_approval' ? '待开通' : '暂停'}</StatusChip></td>
+                      <td><Button size="sm" variant="flat" onPress={() => void open(row.id)}>管理</Button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <Pagination page={page} total={Math.max(1, Math.ceil(total / 20))} onChange={setPage} />
+        </div>
+      </Panel>
+    )}
     <Modal isOpen={createOpen} onClose={() => !busy && setCreateOpen(false)} isDismissable={!busy}><ModalContent><ModalHeader>创建站点</ModalHeader><ModalBody><Input label="站点名称" isRequired value={name} onValueChange={setName} /><Select label="站点类型" selectedKeys={[kind]} isDisabled={!can('site.manage')} onChange={(event) => { const nextKind = event.target.value as typeof kind; setKind(nextKind); if (nextKind !== 'agent') setOwner(null); }}><SelectItem key="self">自营站点</SelectItem><SelectItem key="generic_white">通用白牌（公开白牌卡密）</SelectItem><SelectItem key="agent">正式代理站点</SelectItem></Select>{kind === 'agent' && <AdminDistributorSelect value={owner} isDisabled={!can('site.financial.manage')} onChange={setOwner} description="正式代理站点必须指定所属代理。" />}<Textarea label="内部备注" value={remarks} maxLength={2000} minRows={3} onValueChange={setRemarks} description="仅管理员可见，不会展示给代理或客户。" /><Textarea label="访问域名" isRequired value={domains} onValueChange={setDomains} description="每行一个已配置好的域名。新域名精确匹配，不修改网关。" /><Select label="初始预设" selectedKeys={[preset]} onChange={(event) => setPreset(event.target.value)}><SelectItem key="white_cdk">白牌 · 纯CDK</SelectItem><SelectItem key="white_online">白牌 · 在线购买</SelectItem><SelectItem key="white_hybrid">白牌 · 在线＋CDK</SelectItem><SelectItem key="branded_online">联营 · 在线购买</SelectItem></Select><Alert color="default" title="新站点默认不授权套餐、不计佣" description="创建后进入详情设置套餐、价格边界、代理权限和佣金比例。站点类型创建后不可变更；白牌展示不等于通用白牌类型。" /></ModalBody><ModalFooter><Button variant="flat" isDisabled={busy} onPress={() => setCreateOpen(false)}>取消</Button><Button color="primary" isLoading={busy} isDisabled={!name.trim() || !domains.trim() || (kind === 'agent' && !owner)} onPress={() => void create()}>创建并配置</Button></ModalFooter></ModalContent></Modal>
-  </section>;
+  </div>;
 }

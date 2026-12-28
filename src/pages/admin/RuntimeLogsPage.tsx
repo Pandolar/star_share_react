@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Card, CardBody, Chip, Input, Select, SelectItem, Spinner, Textarea } from '@heroui/react';
+import { Button, Input, Select, SelectItem, Textarea } from '@heroui/react';
 import { RefreshCw } from 'lucide-react';
 import adminApiService from '../../services/adminApi';
+import { AdminPageTitle, ErrorBlock, LoadingBlock, Panel, StatusChip } from '../../admin/ui';
 
 interface RuntimeLogFile {
   name: string;
@@ -46,53 +47,46 @@ const RuntimeLogsPage: React.FC = () => {
   useEffect(() => { void load(); }, [load]);
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-default-900">运行日志</h1>
-          <p className="mt-1 text-sm text-default-500">只读查看当前 app/access 日志尾部；业务审计仍在“审计日志”。</p>
+    <div className="admin-page space-y-5">
+      <AdminPageTitle
+        title="运行日志"
+        description="只读查看当前 app/access 日志尾部；业务审计仍在“审计日志”。"
+        actions={<Button size="sm" variant="flat" startContent={<RefreshCw size={16} />} onPress={() => void load()} isLoading={loading}>刷新</Button>}
+      />
+
+      <Panel>
+        <div className="admin-filter-bar">
+          <Select size="sm" label="日志文件" className="w-48" selectedKeys={[file]} onSelectionChange={(keys) => setFile(String(Array.from(keys)[0] || 'app'))}>
+            <SelectItem key="app">应用运行日志</SelectItem>
+            <SelectItem key="access">HTTP 访问日志</SelectItem>
+          </Select>
+          <Select size="sm" label="日志级别" className="w-44" selectedKeys={[level || 'ALL']} onSelectionChange={(keys) => {
+            const selected = String(Array.from(keys)[0] || 'ALL');
+            setLevel(selected === 'ALL' ? '' : selected);
+          }}>
+            {LEVELS.map((item) => <SelectItem key={item}>{item === 'ALL' ? '全部级别' : item}</SelectItem>)}
+          </Select>
+          <Input size="sm" label="筛选已加载日志" placeholder="仅筛选当前尾部 300 行" value={search} onValueChange={setSearch} className="w-64" />
+          <Button size="sm" variant="light" onPress={() => setSearch('')} isDisabled={!search}>清除筛选</Button>
         </div>
-        <Button color="primary" variant="flat" startContent={<RefreshCw size={16} />} onPress={() => void load()} isLoading={loading}>刷新</Button>
-      </div>
+        <div className="mb-3 flex flex-wrap gap-2">
+          {files.slice(0, 12).map((item) => <StatusChip key={item.name}>{item.name} · {formatBytes(item.bytes)}</StatusChip>)}
+        </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Select label="日志文件" selectedKeys={[file]} onSelectionChange={(keys) => setFile(String(Array.from(keys)[0] || 'app'))}>
-          <SelectItem key="app">应用运行日志</SelectItem>
-          <SelectItem key="access">HTTP 访问日志</SelectItem>
-        </Select>
-        <Select label="日志级别" selectedKeys={[level || 'ALL']} onSelectionChange={(keys) => {
-          const selected = String(Array.from(keys)[0] || 'ALL');
-          setLevel(selected === 'ALL' ? '' : selected);
-        }}>
-          {LEVELS.map((item) => <SelectItem key={item}>{item === 'ALL' ? '全部级别' : item}</SelectItem>)}
-        </Select>
-      </div>
-
-      <div className="flex flex-wrap gap-2 items-end">
-        <Input label="筛选已加载日志" placeholder="仅筛选当前尾部 300 行" value={search} onValueChange={setSearch} />
-        <Button variant="light" onPress={() => setSearch('')} isDisabled={!search}>清除筛选</Button>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {files.slice(0, 12).map((item) => <Chip key={item.name} variant="flat">{item.name} · {formatBytes(item.bytes)}</Chip>)}
-      </div>
-
-      <Card>
-        <CardBody className="gap-3">
-          {loading && lines.length === 0 ? (
-            <div className="flex min-h-64 items-center justify-center"><Spinner label="正在读取日志..." /></div>
-          ) : error ? <p role="alert" className="text-danger">加载失败：{error}</p> : (
-            <Textarea
-              isReadOnly
-              minRows={18}
-              maxRows={30}
-              value={visibleLines.join('\n') || (search ? '当前尾部日志中没有匹配项' : '暂无运行日志')}
-              aria-label="运行日志内容"
-              classNames={{ input: 'font-mono text-xs leading-5', inputWrapper: 'min-h-[32rem]' }}
-            />
-          )}
-          <p className="text-xs text-default-400">最多显示最后 300 行。查询不会读取请求体、Token、密码或附件内容。</p>
-        </CardBody>
-      </Card>
+        {loading && lines.length === 0 ? (
+          <LoadingBlock label="正在读取日志..." />
+        ) : error ? <ErrorBlock error={error} onRetry={() => void load()} /> : (
+          <Textarea
+            isReadOnly
+            minRows={18}
+            maxRows={30}
+            value={visibleLines.join('\n') || (search ? '当前尾部日志中没有匹配项' : '暂无运行日志')}
+            aria-label="运行日志内容"
+            classNames={{ input: 'font-mono text-xs leading-5', inputWrapper: 'min-h-[32rem]' }}
+          />
+        )}
+        <p className="admin-footnote">最多显示最后 300 行。查询不会读取请求体、Token、密码或附件内容。</p>
+      </Panel>
     </div>
   );
 };

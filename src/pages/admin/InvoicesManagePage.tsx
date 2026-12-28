@@ -1,15 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Button, Card, CardBody, Checkbox, Chip, Input, Modal, ModalBody, ModalContent,
+  Button, Checkbox, Input, Modal, ModalBody, ModalContent,
   ModalFooter, ModalHeader, Pagination, Select, SelectItem, Spinner, Table, TableBody,
   TableCell, TableColumn, TableHeader, TableRow, Textarea, useDisclosure,
 } from '@heroui/react';
-import { Copy, Download, RefreshCw, Search } from 'lucide-react';
+import { Copy, Download, ReceiptText, RefreshCw, Search } from 'lucide-react';
 import adminApiService from '../../services/adminApi';
 import type { InvoiceQueryParams, InvoiceRecord, InvoiceTarget } from '../../types/admin';
 import { showToast } from '../../components/Toast';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
-import { AdminPageTitle } from '../../admin/ui';
+import { AdminPageTitle, Panel, StatusChip } from '../../admin/ui';
 
 const statusLabels: Record<string, string> = {
   awaiting_payment: '待支付',
@@ -276,43 +276,41 @@ const InvoicesManagePage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
-    <AdminPageTitle title="开票管理" description="处理开票申请，并按筛选或选中记录导出财务明细。" />
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div className="flex flex-wrap gap-2">
-          {canUpdate && targets.map((target) => {
-            const action = actions[target];
-            if (status !== 'all' && !action.from.includes(status)) return null;
-            const eligible = selected.filter((row) => canTransition(row, target));
-            return (
-              <Button key={target} color={action.color} variant="flat" isDisabled={!eligible.length || saving}
-                onPress={() => confirmChange(target, eligible, true)}>
-                批量{action.label}{eligible.length ? `（${eligible.length}）` : ''}
-              </Button>
-            );
-          })}
-          {canExport && !historyOnly && <Button startContent={<Copy size={16} />} onPress={openCopy} isLoading={copying} isDisabled={nothingExportable}>复制文本{selected.length ? `（${exportIds.length}）` : ''}</Button>}
-          {canExport && <Button startContent={<Download size={16} />} onPress={exportCsv} isLoading={exporting} isDisabled={nothingExportable}>
-            {historyOnly ? '导出暂缓记录' : '导出'}{selected.length ? `（${exportIds.length}）` : historyOnly ? '' : '当前筛选'}
-          </Button>}
+    <div className="admin-page space-y-5">
+    <AdminPageTitle title="开票管理" description="处理开票申请，并按筛选或选中记录导出财务明细。" icon={<ReceiptText className="h-5 w-5 text-default-500" />} actions={<>
+      {canUpdate && targets.map((target) => {
+        const action = actions[target];
+        if (status !== 'all' && !action.from.includes(status)) return null;
+        const eligible = selected.filter((row) => canTransition(row, target));
+        return (
+          <Button key={target} size="sm" color={action.color} variant="flat" isDisabled={!eligible.length || saving}
+            onPress={() => confirmChange(target, eligible, true)}>
+            批量{action.label}{eligible.length ? `（${eligible.length}）` : ''}
+          </Button>
+        );
+      })}
+      {canExport && !historyOnly && <Button size="sm" variant="flat" startContent={<Copy size={16} />} onPress={openCopy} isLoading={copying} isDisabled={nothingExportable}>复制文本{selected.length ? `（${exportIds.length}）` : ''}</Button>}
+      {canExport && <Button size="sm" variant="flat" startContent={<Download size={16} />} onPress={exportCsv} isLoading={exporting} isDisabled={nothingExportable}>
+        {historyOnly ? '导出暂缓记录' : '导出'}{selected.length ? `（${exportIds.length}）` : historyOnly ? '' : '当前筛选'}
+      </Button>}
+    </>} />
+
+      <Panel>
+        <div className="admin-filter-bar">
+          <Input size="sm" className="max-w-sm" value={queryInput} onValueChange={setQueryInput} onKeyDown={(event) => event.key === 'Enter' && applySearch()} placeholder="搜索订单号、用户名、邮箱、抬头或税号" startContent={<Search size={16} />} />
+          <Select size="sm" className="w-44" selectedKeys={[status]} onSelectionChange={(keys) => { setStatus(String(Array.from(keys)[0] || 'all')); setPage(1); setSelectedRows(new Map()); }} aria-label="开票状态">
+            <SelectItem key="all">全部开票状态</SelectItem><SelectItem key="awaiting_payment">待支付</SelectItem>
+            <SelectItem key="pending_issue">待开票</SelectItem><SelectItem key="processing">开票中</SelectItem>
+            <SelectItem key="on_hold">暂缓开票</SelectItem>
+            <SelectItem key="issued">已开票</SelectItem><SelectItem key="cancelled">已取消</SelectItem>
+            <SelectItem key="payment_exception">异常到账</SelectItem>
+          </Select>
+          <Button size="sm" color="primary" onPress={applySearch}>搜索</Button>
+          <Button size="sm" isIconOnly variant="light" onPress={load} aria-label="刷新"><RefreshCw size={16} /></Button>
         </div>
-      </div>
 
-      <Card><CardBody className="flex flex-col gap-3 sm:flex-row">
-        <Input value={queryInput} onValueChange={setQueryInput} onKeyDown={(event) => event.key === 'Enter' && applySearch()} placeholder="搜索订单号、用户名、邮箱、抬头或税号" startContent={<Search size={16} />} />
-        <Select className="sm:max-w-44" selectedKeys={[status]} onSelectionChange={(keys) => { setStatus(String(Array.from(keys)[0] || 'all')); setPage(1); setSelectedRows(new Map()); }} aria-label="开票状态">
-          <SelectItem key="all">全部开票状态</SelectItem><SelectItem key="awaiting_payment">待支付</SelectItem>
-          <SelectItem key="pending_issue">待开票</SelectItem><SelectItem key="processing">开票中</SelectItem>
-          <SelectItem key="on_hold">暂缓开票</SelectItem>
-          <SelectItem key="issued">已开票</SelectItem><SelectItem key="cancelled">已取消</SelectItem>
-          <SelectItem key="payment_exception">异常到账</SelectItem>
-        </Select>
-        <Button color="primary" onPress={applySearch}>搜索</Button>
-        <Button isIconOnly variant="flat" onPress={load} aria-label="刷新"><RefreshCw size={16} /></Button>
-      </CardBody></Card>
-
-      <div className="flex items-center gap-2 text-sm text-default-600">
-        <span>共 {total} 条</span>{selected.length > 0 && <Chip color="primary" variant="flat" size="sm">已选 {selected.length} 条</Chip>}
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-default-600">
+        <span>共 {total} 条</span>{selected.length > 0 && <StatusChip tone="accent">已选 {selected.length} 条</StatusChip>}
         {historyOnly && <span className="text-warning-700">仅供核对，暂缓记录请勿开具。恢复后将回到待开票。</span>}
         {status === 'all' && canExport && <span>复制和导出自动排除暂缓记录</span>}
       </div>
@@ -323,15 +321,15 @@ const InvoicesManagePage: React.FC = () => {
           <TableColumn>订单 / 用户</TableColumn><TableColumn>开票主体</TableColumn><TableColumn>金额</TableColumn>
           <TableColumn>状态</TableColumn><TableColumn>时间</TableColumn><TableColumn>操作</TableColumn>
         </TableHeader>
-        <TableBody emptyContent="没有符合条件的开票订单" isLoading={loading} loadingContent={<Spinner />}>
+        <TableBody emptyContent={<div className="admin-empty-hint">没有符合条件的开票订单</div>} isLoading={loading} loadingContent={<Spinner />}>
           {rows.map((record) => (
             <TableRow key={record.id}>
               <TableCell><Checkbox aria-label={`选择开票记录 ${record.order_id}`} isSelected={selectedRows.has(record.id)} onValueChange={(selected) => toggleRow(record, selected)} /></TableCell>
-              <TableCell><div className="space-y-1"><code className="text-xs">{record.order_id}</code><p className="text-xs text-default-500">#{record.user_id} {record.user_email}</p><div className="flex flex-wrap items-center gap-1"><p className="text-xs">{record.package_name}</p>{record.pricing_type === 'team' && <Chip size="sm" color="secondary" variant="flat">团队 #{record.team_id}</Chip>}</div></div></TableCell>
+              <TableCell><div className="space-y-1"><code className="text-xs">{record.order_id}</code><p className="text-xs text-default-500">#{record.user_id} {record.user_email}</p><div className="flex flex-wrap items-center gap-1"><p className="text-xs">{record.package_name}</p>{record.pricing_type === 'team' && <StatusChip tone="accent">团队 #{record.team_id}</StatusChip>}</div></div></TableCell>
               <TableCell><div className="space-y-1"><p>{record.title}</p><code className="text-xs text-default-500">{record.tax_number}</code></div></TableCell>
               <TableCell><div className="space-y-1 text-sm"><p>实付 ¥{record.paid_amount ?? record.payable_amount}</p><p className="text-default-500">{record.pricing_type === 'team' ? '席位原价' : '套餐原价'} ¥{record.original_amount ?? record.base_amount}</p>{Number(record.discount_amount || 0) > 0 && <p className="text-success">{record.pricing_type === 'team' ? '团队折扣' : `优惠码 ${record.promotion_code || ''}`}：-¥{Number(record.discount_amount).toFixed(2)}</p>}{Number(record.cashback_credit_amount || 0) > 0 && <p className="text-success">返现抵扣：-¥{Number(record.cashback_credit_amount).toFixed(2)}</p>}{Number(record.invoice_base_amount || 0) > 0 && <p className="text-default-500">开票计价基数 ¥{Number(record.invoice_base_amount).toFixed(2)}</p>}{Number(record.surcharge_amount || 0) > 0 && <p className="text-warning">开票加价 +¥{Number(record.surcharge_amount).toFixed(2)}</p>}</div></TableCell>
               <TableCell>
-                <Chip size="sm" color={record.invoice_status === 'issued' ? 'success' : record.invoice_status === 'processing' ? 'primary' : record.invoice_status === 'pending_issue' || record.invoice_status === 'on_hold' ? 'warning' : 'default'} variant="flat">{statusLabels[record.invoice_status]}</Chip>
+                <StatusChip tone={record.invoice_status === 'issued' ? 'success' : record.invoice_status === 'payment_exception' ? 'danger' : ['awaiting_payment', 'pending_issue', 'processing', 'on_hold'].includes(record.invoice_status) ? 'warning' : 'neutral'}>{statusLabels[record.invoice_status]}</StatusChip>
                 {record.invoice_status === 'on_hold' && (
                   <div className="mt-1 min-w-28 max-w-56 break-words text-xs text-default-600">
                     <p>{record.invoice_status_history?.at(-1)?.reason}</p>
@@ -358,10 +356,11 @@ const InvoicesManagePage: React.FC = () => {
         </TableBody>
       </Table>
 
-      <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
-        <div className="flex items-center gap-2 text-sm text-default-600"><span>每页</span><Select aria-label="每页数量" selectedKeys={[String(pageSize)]} onSelectionChange={(keys) => { setPageSize(Number(Array.from(keys)[0] || 20)); setPage(1); }} className="w-24"><SelectItem key="10">10</SelectItem><SelectItem key="20">20</SelectItem><SelectItem key="50">50</SelectItem><SelectItem key="100">100</SelectItem></Select><span>条，共 {total} 条</span></div>
+      <div className="mt-4 flex flex-col items-center justify-between gap-3 sm:flex-row">
+        <div className="flex items-center gap-2 text-sm text-default-600"><span>每页</span><Select size="sm" aria-label="每页数量" selectedKeys={[String(pageSize)]} onSelectionChange={(keys) => { setPageSize(Number(Array.from(keys)[0] || 20)); setPage(1); }} className="w-24"><SelectItem key="10">10</SelectItem><SelectItem key="20">20</SelectItem><SelectItem key="50">50</SelectItem><SelectItem key="100">100</SelectItem></Select><span>条，共 {total} 条</span></div>
         <Pagination page={page} total={totalPages} onChange={setPage} showControls color="primary" />
       </div>
+      </Panel>
 
       <Modal isOpen={copyModal.isOpen} onClose={copyModal.onClose} size="4xl" scrollBehavior="inside">
         <ModalContent><ModalHeader>开票信息简版</ModalHeader><ModalBody><div className="space-y-2"><p className="text-sm text-default-500">开票信息简版，每条记录一行。</p><Textarea aria-label="开票信息简版文本" value={invoiceSummaryPreview} onValueChange={setInvoiceSummaryPreview} minRows={12} /></div></ModalBody><ModalFooter><Button variant="light" onPress={copyModal.onClose}>关闭</Button><Button color="primary" startContent={<Copy size={16} />} onPress={() => copyText(invoiceSummaryPreview, '开票信息简版已复制')}>复制开票信息</Button></ModalFooter></ModalContent>

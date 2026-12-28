@@ -4,8 +4,6 @@ import {
     Button,
     Textarea,
     Switch,
-    Divider,
-    Spinner,
     Modal,
     ModalContent,
     ModalHeader,
@@ -15,7 +13,6 @@ import {
     useDisclosure,
     Tabs,
     Tab,
-    Chip,
     Select,
     SelectItem,
 } from '@heroui/react';
@@ -28,6 +25,7 @@ import {
     Mail,
     CreditCard,
     Shield,
+    Search,
 } from 'lucide-react';
 import adminApiService from '../../services/adminApi';
 import { SystemConfig, UpdateConfigRequest } from '../../types/admin';
@@ -46,6 +44,7 @@ import { HomeInfoConfigEditor } from './HomeInfoConfigEditor';
 import { TeamPlanConfigEditor } from './TeamPlanConfigEditor';
 import { CustomerServiceConfigEditor } from './CustomerServiceConfigEditor';
 import { McpConfigEditor } from './McpConfigEditor';
+import { AdminPageTitle, EmptyBlock, LoadingBlock, Panel, StatusChip } from '../../admin/ui';
 import { UserCenterTabBadgesConfigEditor } from './UserCenterTabBadgesConfigEditor';
 import { ExpiryNoticeTemplatesEditor } from './ExpiryNoticeTemplatesEditor';
 import { PaymentMethodsConfigEditor } from './PaymentMethodsConfigEditor';
@@ -357,7 +356,7 @@ const SettingsManagePage: React.FC = () => {
             <div className="space-y-2">
                 <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
                     <div>
-                        <div className="flex items-center gap-2"><div className="font-medium">{config.description}</div>{config.sensitive && <Chip size="sm" color={config.configured ? 'success' : 'warning'} variant="flat">{config.configured ? '已配置（不回显）' : '未配置'}</Chip>}</div>
+                        <div className="flex items-center gap-2"><div className="font-medium">{config.description}</div>{config.sensitive && <StatusChip tone={config.configured ? 'success' : 'warning'}>{config.configured ? '已配置（不回显）' : '未配置'}</StatusChip>}</div>
                         <div className="text-sm text-default-500">配置键: {config.key}</div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -375,7 +374,7 @@ const SettingsManagePage: React.FC = () => {
                             </Button>
                         )}
                         {supportsModeSwitch && (
-                            <Button size="sm" variant="bordered" onPress={() => toggleConfigMode(config.key)}>
+                            <Button size="sm" variant="flat" onPress={() => toggleConfigMode(config.key)}>
                                 {showRawJson ? '切换可视化' : '查看原始 JSON'}
                             </Button>
                         )}
@@ -541,30 +540,29 @@ const SettingsManagePage: React.FC = () => {
 
     if (loading) {
         return (
-            <div className="flex items-center justify-center min-h-[400px]">
-                <Spinner size="lg" label="加载配置中..." />
+            <div className="admin-page space-y-5">
+                <AdminPageTitle title="系统配置" icon={<Settings className="h-5 w-5 text-default-500" />} />
+                <LoadingBlock label="加载配置中..." />
             </div>
         );
     }
 
     return (
-        <div className="space-y-6">
-            {/* 页面标题 */}
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                    <Settings className="w-6 h-6 text-primary" />
-                    <h1 className="text-2xl font-bold text-default-800">系统配置</h1>
-                </div>
-
-                <div className="flex gap-2">
+        <div className="admin-page space-y-5">
+            <AdminPageTitle
+                title="系统配置"
+                icon={<Settings className="h-5 w-5 text-default-500" />}
+                actions={<>
                     <Button
-                        variant="bordered"
+                        size="sm"
+                        variant="flat"
                         onPress={resetConfigs}
                         startContent={<RefreshCw className="w-4 h-4" />}
                     >
                         重置
                     </Button>
                     <Button
+                        size="sm"
                         color="primary"
                         onPress={saveAllConfigs}
                         isLoading={saving}
@@ -573,43 +571,43 @@ const SettingsManagePage: React.FC = () => {
                     >
                         {hasChanges ? '保存当前分类' : '无变更'}
                     </Button>
-                </div>
-            </div>
+                </>}
+            />
 
             {principal?.is_superadmin && <PagePatchEditor />}
-            <Input aria-label="搜索配置" placeholder="搜索配置键或说明" value={configQuery} onValueChange={updateQuery} />
-
-                    <Tabs
-                        aria-label="配置分类"
-                        selectedKey={selectedGroup}
-                        onSelectionChange={(key) => setSelectedGroup(String(key))}
-                        variant="underlined"
-                        color="primary"
-                        classNames={{ tabList: 'w-full overflow-x-auto', cursor: 'w-full' }}
-                    >
-                        {groupKeys.map((group) => (
-                            <Tab
-                                key={group}
-                                title={(
-                                    <div className="flex items-center gap-2 whitespace-nowrap">
-                                        {getGroupIcon(group)}
-                                        <span>{group}</span>
-                                        <Chip size="sm" variant="flat">{groupedConfigs[group]?.length || 0}</Chip>
-                                    </div>
-                                )}
-                            />
-                        ))}
-                    </Tabs>
-
-            {/* 配置列表：当前分组 */}
-            <div className="space-y-4">
-                {visibleConfigs.map((config, index, arr) => (
-                    <div key={config.key} className="admin-card-enter">
+            <Panel
+                title="配置分类"
+                actions={<Tabs
+                    aria-label="配置分类"
+                    selectedKey={selectedGroup}
+                    onSelectionChange={(key) => setSelectedGroup(String(key))}
+                    variant="underlined"
+                    color="primary"
+                    classNames={{ base: 'w-fit max-w-full', tabList: 'w-full overflow-x-auto', cursor: 'w-full' }}
+                >
+                    {groupKeys.map((group) => (
+                        <Tab
+                            key={group}
+                            title={(
+                                <div className="flex items-center gap-2 whitespace-nowrap">
+                                    {getGroupIcon(group)}
+                                    <span>{group}</span>
+                                    <StatusChip>{groupedConfigs[group]?.length || 0}</StatusChip>
+                                </div>
+                            )}
+                        />
+                    ))}
+                </Tabs>}
+            >
+                <div className="admin-filter-bar">
+                    <Input size="sm" className="max-w-sm" aria-label="搜索配置" placeholder="搜索配置键或说明" startContent={<Search className="h-4 w-4" />} value={configQuery} onValueChange={updateQuery} />
+                </div>
+                {visibleConfigs.length === 0 ? <EmptyBlock text={configQuery.trim() ? '没有匹配的配置项' : '暂无配置项'} /> : visibleConfigs.map((config) => (
+                    <div key={config.key} className="admin-form-grid">
                         {renderConfigInput(config)}
-                        {index < arr.length - 1 && <Divider className="my-4" />}
                     </div>
                 ))}
-            </div>
+            </Panel>
 
 
             {/* 确认提交弹窗 */}

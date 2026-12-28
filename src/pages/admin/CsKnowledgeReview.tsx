@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Alert, Button, Checkbox, Chip, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Select, SelectItem, Textarea } from '@heroui/react';
+import { Alert, Button, Checkbox, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Select, SelectItem, Textarea } from '@heroui/react';
 import api, { Decision, KnowledgePreview, WorkbenchData, WorkbenchDetail, WorkbenchSettings } from '../../services/csKnowledgeApi';
 import { AdminDateTimePicker } from '../../admin/date';
+import { StatusChip } from '../../admin/ui';
 
 const labels: Record<string, string> = {
   new: '新增知识', revise: '修订口径', answer: '补充答案', conflict: '待裁决', risk: '风险保护',
@@ -110,7 +111,7 @@ export function KnowledgeReview({ detail, data, canManage, hasNext, onOpenConver
   const publish = () => confirm({ action: 'publish', question: question.trim(), answer: answer.trim(), conditions });
   const actionButton = (action: Decision['action'], text = label(action), days?: number) => <Button size="sm" variant="flat" onPress={() => confirm({ action, days })}>{text}</Button>;
   return <Modal isOpen size="4xl" scrollBehavior="inside" onClose={onClose} isDismissable={!busy} isKeyboardDismissDisabled={busy} hideCloseButton={busy}>
-    <ModalContent><ModalHeader className="flex flex-wrap items-center gap-2 pr-10">知识 #{row.id} <Chip size="sm" variant="flat">{label(row.status)}</Chip>{row.conflict_kind && <Chip color="warning" variant="flat" size="sm">{label(row.conflict_kind)}</Chip>}</ModalHeader>
+    <ModalContent><ModalHeader className="flex flex-wrap items-center gap-2 pr-10">知识 #{row.id} <StatusChip>{label(row.status)}</StatusChip>{row.conflict_kind && <StatusChip tone="warning">{label(row.conflict_kind)}</StatusChip>}</ModalHeader>
       <ModalBody className="gap-4">
         {error && <Alert color="danger" title="知识审核操作未完成" description={error} />}
         <div><h3 className="break-words text-lg font-semibold">{row.question}</h3><p className="mt-1 text-sm text-default-500">{row.reason}</p></div>

@@ -1,9 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Button,
-  Card,
   Checkbox,
-  CardBody,
   Chip,
   Dropdown,
   DropdownTrigger,
@@ -21,7 +19,6 @@ import {
   PopoverTrigger,
   Select,
   SelectItem,
-  Spinner,
   Tooltip,
   Textarea,
 } from '@heroui/react';
@@ -47,6 +44,7 @@ import CustomerServiceContextPanel, { PaymentCardPrefill } from './CustomerServi
 
 import { paymentMethodLabel } from '../../components/PaymentMethodSelector';
 import { CsAiManagementPanel } from './CsAiManagementPanel';
+import { EmptyBlock, LoadingBlock, StatusChip } from '../../admin/ui';
 
 type ActiveAiDraft = { id: number; content: string; revision: number; reason?: string; confidence?: number; state?: string; source?: string; expiresAt?: string; createdAt?: string; originalText?: string; contextStale?: boolean; aiMeta?: Record<string,unknown> };
 const assistIsActive = (task?: CsAssistTask | null) => Boolean(task && ['queued','context','generating','validating'].includes(task.status));
@@ -1295,8 +1293,7 @@ const CustomerServicePage: React.FC = () => {
       </header>
       {aiManagementOpen && canViewKnowledge && <div className="min-h-0 flex-1 overflow-y-auto border-b border-divider bg-content1 p-3"><CsAiManagementPanel selectedConversationIds={Array.from(batchSelection)} selectedProductId={productId === 'all' ? undefined : Number(productId)} knowledgeMessageId={knowledgeMessageId} onOpenConversation={(id) => { void adminApiService.getCsConversation(id).then((conversation) => { setAiManagementOpen(false); void openConversation(conversation); }).catch((error) => showToast(error instanceof Error ? error.message : '无法打开来源会话', 'error')); }} onClose={() => setAiManagementOpen(false)} /></div>}
       <div className={`${aiManagementOpen ? 'hidden' : 'grid'} min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden p-3 lg:grid-cols-[340px_minmax(0,1fr)] lg:p-4 xl:grid-cols-[340px_minmax(0,1fr)_320px]`}>
-        <Card className={`${mobileChat ? 'hidden lg:block' : 'block'} min-h-0 overflow-hidden`}>
-          <CardBody className="flex h-full min-h-0 flex-col gap-3 overflow-hidden p-3">
+        <div className={`admin-panel ${mobileChat ? 'hidden lg:flex' : 'flex'} min-h-0 flex-col gap-3 overflow-hidden`}>
             <div className="flex shrink-0 items-center gap-1 overflow-x-auto pb-0.5">
               {FILTERS.map(([key, label]) => (
                 <button
@@ -1338,7 +1335,7 @@ const CustomerServicePage: React.FC = () => {
               </Tooltip>
             </div>
             <Button
-              size="sm" variant="flat" color="secondary" className="justify-start cs-task-center-trigger"
+              size="sm" variant="flat" className="justify-start cs-task-center-trigger"
               startContent={<ListChecks className="h-4 w-4" />}
               onPress={() => { setAssistTasksOpen(true); void adminApiService.getCsAssistTasks().then(r => setAssistTasks([...(r.active || []), ...(r.recent || [])])).catch(() => undefined); }}
             >
@@ -1366,7 +1363,6 @@ const CustomerServicePage: React.FC = () => {
               <Button
                 size="sm"
                 color="primary"
-                variant="flat"
                 startContent={<Send className="h-4 w-4" />}
                 isDisabled={batchSelection.size < 2}
                 onPress={openBatchReply}
@@ -1376,9 +1372,7 @@ const CustomerServicePage: React.FC = () => {
             </div>}
             <div className="min-h-0 flex-1 overflow-y-auto">
               {listLoading && !rows.length ? (
-                <div className="flex justify-center py-10">
-                  <Spinner label="加载中" />
-                </div>
+                <LoadingBlock label="加载中" />
               ) : rows.length ? (
                 rows.map((item) => (
                   <div
@@ -1423,7 +1417,7 @@ const CustomerServicePage: React.FC = () => {
                           <span className="min-w-0 flex-1 truncate text-sm font-medium">
                             {item.user.profile.username || item.user.profile.email || `用户 ${item.user.id}`}
                           </span>
-                          {productId === 'all' && <Chip size="sm" variant="flat" className="shrink-0">{productName(item.product_id)}</Chip>}
+                          {productId === 'all' && <StatusChip className="shrink-0">{productName(item.product_id)}</StatusChip>}
                           {item.admin_unread > 0 && (
                             <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-danger px-1 text-[11px] font-semibold text-white">
                               {item.admin_unread > 99 ? '99+' : item.admin_unread}
@@ -1451,14 +1445,12 @@ const CustomerServicePage: React.FC = () => {
                   </div>
                 ))
               ) : (
-                <div className="py-10 text-center text-sm text-default-500">暂无会话</div>
+                <EmptyBlock text="暂无会话" />
               )}
             </div>
             {pages > 1 && <Pagination page={page} total={pages} size="sm" onChange={(nextPage) => { setBatchSelection(new Set()); setPage(nextPage); }} className="justify-center" />}
-          </CardBody>
-        </Card>
-        <Card className={`${mobileChat ? 'block' : 'hidden lg:block'} min-h-0 min-w-0 overflow-hidden`}>
-          <CardBody className="flex h-full min-h-0 flex-col gap-2 overflow-hidden p-3">
+        </div>
+        <div className={`admin-panel ${mobileChat ? 'flex' : 'hidden lg:flex'} min-h-0 min-w-0 flex-col gap-2 overflow-hidden`}>
             {selected ? (
               <>
                 <div className="flex shrink-0 items-center gap-2 border-b border-divider pb-2">
@@ -1467,7 +1459,7 @@ const CustomerServicePage: React.FC = () => {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 text-sm font-semibold">
                       <span className="truncate">{selected.user.profile.username || selected.user.profile.email || '用户'}</span>
-                      {productId === 'all' && <Chip size="sm" variant="flat" className="shrink-0">{productName(selected.product_id)}</Chip>}
+                      {productId === 'all' && <StatusChip className="shrink-0">{productName(selected.product_id)}</StatusChip>}
                       {selected.is_pinned && <Pin className="h-3 w-3 shrink-0 text-warning" aria-label="已置顶" />}
                       {selected.group_id === 'supervisor' && <Tooltip content="主管待处理"><span className="shrink-0 text-secondary" aria-label="主管待处理"><Flag className="h-3 w-3" /></span></Tooltip>}
                     </div>
@@ -1508,7 +1500,7 @@ const CustomerServicePage: React.FC = () => {
                   <div className="mb-2 flex flex-wrap items-center justify-end gap-2 cs-assist-actions">
                     <Tooltip content={selected.last_message_role === 'user' ? 'AI 根据当前会话生成可编辑草稿，不会自动发送' : '结合已有回复生成补充草稿，不会改变人工接管'}>
                       <span>
-                        <Button size="sm" variant="flat" color="secondary" isLoading={assistSubmitting}
+                        <Button size="sm" variant="flat" isLoading={assistSubmitting}
                           isDisabled={selected.status === 'closed' || assistSubmitting}
                           startContent={!assistSubmitting ? <Sparkles className="h-3.5 w-3.5" /> : undefined}
                           onPress={() => void generateReplyNow(selected.last_message_role === 'user' ? 'reply' : 'supplement')}
@@ -1552,9 +1544,9 @@ const CustomerServicePage: React.FC = () => {
                   const isTerminal = ['rejected','adopted','edited'].includes(draftState);
                   const needsCheck = ['stale','expired'].includes(draftState);
                   return <div className={'cs-ai-draft-card is-' + draftState} aria-label={stateLabel}>
-                    <div className="cs-ai-draft-head"><div className="cs-ai-draft-title"><Bot className="h-4 w-4"/><strong>{stateLabel}</strong>{aiDraft.source === 'assist' && <Chip size="sm" variant="flat" color="secondary">人工 AI 助手</Chip>}{typeof aiDraft.confidence === 'number' && <span className="cs-muted">置信度 {(aiDraft.confidence * 100).toFixed(0)}%</span>}</div>
+                    <div className="cs-ai-draft-head"><div className="cs-ai-draft-title"><Bot className="h-4 w-4"/><strong>{stateLabel}</strong>{aiDraft.source === 'assist' && <StatusChip tone="accent">人工 AI 助手</StatusChip>}{typeof aiDraft.confidence === 'number' && <span className="cs-muted">置信度 {(aiDraft.confidence * 100).toFixed(0)}%</span>}</div>
                       <div className="cs-ai-draft-actions">
-                        {!isTerminal && !sameAsInput && <Button size="sm" variant="flat" color="primary" isDisabled={draftBusy} onPress={() => replaceWithDraft(false)}>填入输入框</Button>}
+                        {!isTerminal && !sameAsInput && <Button size="sm" variant="flat" isDisabled={draftBusy} onPress={() => replaceWithDraft(false)}>填入输入框</Button>}
                         {!isTerminal && reply.trim() && !sameAsInput && draftState === 'pending' && <Button size="sm" variant="light" onPress={() => replaceWithDraft(true)}>追加到末尾</Button>}
                         {!isTerminal && canSend && <Button size="sm" color="primary" isLoading={draftBusy} isDisabled={assistIsActive(selected.assist)} onPress={() => void sendDraftDirect()}>{needsCheck ? '核验并发送' : '直接发送'}</Button>}
                         {canRevalidate && <Tooltip content="重新核验只检查草稿对应消息、商品和当前会话上下文是否仍一致；通过后可编辑或发送，不会重新调用 AI 生成。"><Button size="sm" variant="flat" color="warning" startContent={<ShieldCheck className="h-3.5 w-3.5"/>} isLoading={draftBusy} onPress={() => void revalidateDraft()}>重新核验</Button></Tooltip>}
@@ -1619,15 +1611,12 @@ const CustomerServicePage: React.FC = () => {
                 )}
               </>
             ) : (
-              <div className="flex h-full flex-col items-center justify-center gap-3 text-default-500">
-                <Headphones className="h-10 w-10" />
-                <span>请选择左侧会话开始处理</span>
+              <div className="flex h-full flex-col justify-center">
+                <EmptyBlock text="请选择左侧会话开始处理" />
               </div>
             )}
-          </CardBody>
-        </Card>
-        <Card className="hidden min-h-0 overflow-hidden xl:block">
-          <CardBody className="flex h-full min-h-0 flex-col overflow-hidden p-3">
+        </div>
+        <div className="hidden min-h-0 flex-col overflow-hidden xl:flex">
             {selected ? (
               <CustomerServiceContextPanel
                 conversation={selected}
@@ -1639,10 +1628,9 @@ const CustomerServicePage: React.FC = () => {
                 className="h-full"
               />
             ) : (
-              <div className="flex h-full items-center justify-center text-sm text-default-400">选择会话后展示用户上下文</div>
+              <div className="flex h-full flex-col justify-center"><EmptyBlock text="选择会话后展示用户上下文" /></div>
             )}
-          </CardBody>
-        </Card>
+        </div>
       </div>
       <CustomerServiceUserInfo conversationId={userInfoConversationId} onClose={() => setUserInfoConversationId(null)} />
       <Modal isOpen={remarkOpen} onOpenChange={(open) => { if (!conversationSaving) setRemarkOpen(open); }} isDismissable={!conversationSaving} isKeyboardDismissDisabled={conversationSaving} size="md">
@@ -1681,7 +1669,7 @@ const CustomerServicePage: React.FC = () => {
             <Button variant="light" isDisabled={recalling} onPress={() => setRecallTarget(null)}>
               取消
             </Button>
-            <Button color="danger" isLoading={recalling} onPress={() => void confirmRecall()}>
+            <Button color="danger" variant="flat" isLoading={recalling} onPress={() => void confirmRecall()}>
               确认撤回
             </Button>
           </ModalFooter>
@@ -1759,7 +1747,7 @@ const CustomerServicePage: React.FC = () => {
           </ModalBody>
           <ModalFooter>
             <Button variant="light" isDisabled={quickPhraseDeleting} onPress={() => setQuickPhraseDeleteTarget(null)}>取消</Button>
-            <Button color="danger" isLoading={quickPhraseDeleting} onPress={() => void confirmQuickPhraseDelete()}>
+            <Button color="danger" variant="flat" isLoading={quickPhraseDeleting} onPress={() => void confirmQuickPhraseDelete()}>
               确认删除
             </Button>
           </ModalFooter>
@@ -1917,15 +1905,15 @@ const CustomerServicePage: React.FC = () => {
           <ModalHeader>AI 助手任务</ModalHeader>
           <ModalBody className="space-y-3">
             <p className="text-sm text-default-600">每个会话独立执行。切换查看其他聊天不会中断；上传的草稿只会保存为待审核建议，不会自动发送。</p>
-            {assistTasks.length === 0 ? <div className="admin-state-block"><ListChecks className="h-5 w-5 opacity-60"/><div><strong>暂无 AI 辅助任务</strong><p>点击会话中的「AI 生成回复」或「AI 补充回复」后会在此显示进度。</p></div></div> :
+            {assistTasks.length === 0 ? <EmptyBlock text="暂无 AI 辅助任务" detail="点击会话中的「AI 生成回复」或「AI 补充回复」后会在此显示进度。" /> :
               <div className="cs-task-list">{assistTasks.slice(0, 30).map(task => {
                 const conversation = rows.find(item => item.id === task.conversation_id);
                 const active = ['queued','context','generating','validating'].includes(task.status);
                 const statusText = ({ queued:'排队中', context:'读取上下文', generating:'生成中', validating:'安全校验', ready:'草稿就绪', failed:'生成失败', cancelled:'已取消' } as Record<string,string>)[task.status] || task.status;
                 const modeText = ({ reply:'生成回复', supplement:'补充回复', polish:'润色', rewrite:'改写', target:'定向回复', custom:'自定义' } as Record<string,string>)[task.mode || 'reply'] || '生成';
                 return <div className={'cs-task-row is-' + task.status} key={task.id}>
-                  <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><strong>{conversation ? (conversation.user.profile.username || conversation.user.profile.email || '用户 ' + conversation.user.id) : '会话 #' + task.conversation_id}</strong><Chip size="sm" variant="flat" color={active ? 'secondary' : task.status === 'ready' ? 'success' : task.status === 'failed' ? 'danger' : 'default'}>{statusText}</Chip><span className="text-xs text-default-500">{modeText} · {task.actor_name || task.actor || '管理员'}</span></div><p className="text-xs text-default-500">{new Date(task.created_at).toLocaleString('zh-CN', { hour12:false })}{task.error_detail ? ' · ' + task.error_detail : ''}</p></div>
-                  {active && principal?.id === task.actor_id && <Button size="sm" variant="light" color="danger" onPress={() => task.conversation_id && void cancelAssistTask(task.conversation_id, task.id)}>取消</Button>}
+                  <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><strong>{conversation ? (conversation.user.profile.username || conversation.user.profile.email || '用户 ' + conversation.user.id) : '会话 #' + task.conversation_id}</strong><StatusChip tone={active ? 'warning' : task.status === 'ready' ? 'success' : task.status === 'failed' ? 'danger' : 'neutral'}>{statusText}</StatusChip><span className="text-xs text-default-500">{modeText} · {task.actor_name || task.actor || '管理员'}</span></div><p className="text-xs text-default-500">{new Date(task.created_at).toLocaleString('zh-CN', { hour12:false })}{task.error_detail ? ' · ' + task.error_detail : ''}</p></div>
+                  {active && principal?.id === task.actor_id && <Button size="sm" variant="flat" color="danger" onPress={() => task.conversation_id && void cancelAssistTask(task.conversation_id, task.id)}>取消</Button>}
                   {!active && conversation && <Button size="sm" variant="flat" onPress={() => { void openConversation(conversation); setAssistTasksOpen(false); }}>打开会话</Button>}
                 </div>;
               })}</div>}
@@ -1941,7 +1929,7 @@ const CustomerServicePage: React.FC = () => {
             <Textarea label={assistModalMode === 'custom' ? '参考输入（可选，默认带入当前回复）' : '需要处理的回复内容'} value={assistInputText} onValueChange={setAssistInputText} minRows={4} maxRows={9} isRequired={assistModalMode !== 'custom'} maxLength={12000} isDisabled={assistSubmitting}/>
             <Textarea label={assistModalMode === 'custom' ? '生成要求（如：解释退款到账时间，语气耐心）' : '润色 / 改写要求（如：更简洁，保留金额与时效）'} value={assistInstruction} onValueChange={setAssistInstruction} minRows={2} maxRows={4} isRequired maxLength={1000} isDisabled={assistSubmitting}/>
           </ModalBody>
-          <ModalFooter><Button variant="light" isDisabled={assistSubmitting} onPress={() => setAssistModalOpen(false)}>取消</Button><Button color="secondary" isLoading={assistSubmitting} onPress={() => void submitAssistComposer()}>提交生成</Button></ModalFooter>
+          <ModalFooter><Button variant="light" isDisabled={assistSubmitting} onPress={() => setAssistModalOpen(false)}>取消</Button><Button color="primary" isLoading={assistSubmitting} onPress={() => void submitAssistComposer()}>提交生成</Button></ModalFooter>
         </ModalContent>
       </Modal>
       <UserPasswordResetModal

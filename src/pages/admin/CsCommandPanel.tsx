@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Card, CardBody, Chip, Input, NumberInput, Select, SelectItem, Switch, Tab, Tabs, Textarea } from '@heroui/react';
+import { Alert, Button, Input, NumberInput, Select, SelectItem, Switch, Tab, Tabs, Textarea } from '@heroui/react';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import { AdminDateTimePicker } from '../../admin/date';
 import csCommandApi from '../../services/csCommandApi';
+import { EmptyBlock, LoadingBlock, StatusChip } from '../../admin/ui';
 import type { Batch, CommandSettings, Directive, DirectivePlan, ScopeKind, Task, TaskScope } from '../../types/csCommand';
 
 interface ScopeOptions {
@@ -57,10 +58,10 @@ const inputTime = (value?: string | null) => {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(date).replace(' ', 'T');
 };
 const transportTime = (value: string) => value ? `${value}:00+08:00` : null;
-const tone = (status: string): 'default' | 'success' | 'warning' | 'danger' => {
+const tone = (status: string): 'neutral' | 'success' | 'warning' | 'danger' => {
   if (['active', 'sent', 'synced', 'completed'].includes(status)) return 'success';
   if (['needs_review', 'paused', 'pending', 'running'].includes(status)) return 'warning';
-  return ['failed', 'cancelled'].includes(status) ? 'danger' : 'default';
+  return ['failed', 'cancelled'].includes(status) ? 'danger' : 'neutral';
 };
 
 export const CsCommandPanel: React.FC<{ selectedConversationIds: number[] }> = ({ selectedConversationIds }) => {
@@ -222,26 +223,26 @@ export const CsCommandPanel: React.FC<{ selectedConversationIds: number[] }> = (
   };
   const taskItems = [{ id: 'none', name: '不关联已有任务' }, ...tasks.map((task) => ({ id: String(task.id), name: `#${task.id} ${task.title} · ${statusLabels[task.status] || task.status}` }))];
 
-  if (loading && !settings && (canReadConfig || canReadConversation)) return <div className="admin-panel mt-3"><p role="status" className="text-sm text-default-500">正在加载客服指令台…</p></div>;
+  if (loading && !settings && (canReadConfig || canReadConversation)) return <div className="mt-3"><LoadingBlock label="正在加载客服指令台…" /></div>;
 
   const failedSections = Object.values(loadErrors);
-  return <div className="admin-panel mt-3 min-w-0 space-y-4">
+  return <div className="mt-3 min-w-0 space-y-4">
     {!!failedSections.length && <Alert color="danger" title="部分指令台数据加载失败" description={`${failedSections.join('、')}未能加载，请刷新后重试。`} endContent={<Button size="sm" variant="flat" isDisabled={loading || busy} onPress={() => void load()}>重新加载</Button>} />}
     {!canReadConfig && <Alert color="warning" title="运行设置不可读" description="当前账号缺少“读取客服运行配置”权限；仍可使用已获授权的指令草稿操作。" />}
     {!canReadConversation && <Alert color="warning" title="任务和会话记录不可读" description="当前账号缺少“查看客服会话”权限；不能选择、查看或处理现有任务和批次。" />}
-    {error && <Alert color="danger" title="指令台操作未完成" description={error} endContent={<Button size="sm" isDisabled={loading || busy} onPress={() => { setError(''); void load(); }}>刷新状态</Button>} />}
+    {error && <Alert color="danger" title="指令台操作未完成" description={error} endContent={<Button size="sm" variant="flat" isDisabled={loading || busy} onPress={() => { setError(''); void load(); }}>刷新状态</Button>} />}
     {notice && <Alert color="success" title={notice} />}
     {!installed && <Alert color="warning" title="请先安装指令台数据库迁移" description="现有人工客服继续可用。执行配套增量迁移并重启新版后端后，再配置此功能；不会自动修改数据库。" />}
     <Tabs aria-label="客服指令台功能" selectedKey={tab} onSelectionChange={(key) => setTab(String(key))} classNames={{ tabList: 'max-w-full overflow-x-auto' }}>
       <Tab key="console" title="交代客服">
         <section className="mt-3 space-y-4">
           <div className="grid gap-3 lg:grid-cols-[220px_minmax(0,1fr)]">
-            <Card shadow="none" className="border border-divider"><CardBody className="gap-2 p-3">
-              <div className="flex items-center justify-between"><b>交代记录</b><Button size="sm" isDisabled={busy} onPress={newConversation}>新对话</Button></div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between"><b>交代记录</b><Button size="sm" variant="flat" isDisabled={busy} onPress={newConversation}>新对话</Button></div>
               {Array.from(new Map([...directives].reverse().map((item) => [item.thread_id || `legacy-${item.id}`, item])).values()).reverse().slice(0, 30).map((item) => <Button key={item.thread_id || item.id} variant="light" className="h-auto justify-start whitespace-normal py-2 text-left" isDisabled={busy} onPress={() => void run(() => restoreConversation(item))}>{item.chat_history?.find((turn) => turn.role === 'user')?.content?.slice(0, 32) || item.input_text.slice(0, 32)}</Button>)}
               {!directives.length && canReadConversation && !loadErrors.directives && <p className="text-xs text-default-500">{loading ? '正在加载交代记录…' : '暂无交代记录。发送后会保存，可随时继续。'}</p>}
-            </CardBody></Card>
-            <div className="min-w-0 rounded-xl border border-divider p-4">
+            </div>
+            <div className="min-w-0">
               <p className="mb-3 text-sm text-default-500">像交代真人客服一样说明事情，可以继续补充和纠正。所有变更仍需核对确认。</p>
               <div className="max-h-96 min-h-40 space-y-3 overflow-y-auto" aria-label="交代客服对话记录">
                 {(thread?.chat_history || []).map((turn, index) => <div key={`${thread?.id}-${index}`} className={`flex ${turn.role === 'user' ? 'justify-end' : 'justify-start'}`}><div className={`max-w-[90%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm ${turn.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-default-100'}`}><p className="mb-1 text-xs opacity-70">{turn.role === 'user' ? '你的交代' : '客服助手'}</p>{turn.content}</div></div>)}
@@ -264,14 +265,14 @@ export const CsCommandPanel: React.FC<{ selectedConversationIds: number[] }> = (
             <Button variant="flat" color="warning" isDisabled={busy || !canManage || !installed} onPress={() => void run(() => manualDraft('incident', undefined, { reply: '当前功能出现临时故障，工程师正在处理，请稍后再试；如急需可直接联系我们。' }))}>快速登记故障</Button>
             <Button variant="flat" isDisabled={busy || !canManage || !installed} onPress={() => void run(() => manualDraft('knowledge'))}>手工填写长期答复</Button>
           </div>
-          {directive && <Card><CardBody className="gap-4 p-4">
-            <div className="flex flex-wrap items-center gap-2"><b>指令 #{directive.id}</b><Chip size="sm" color={tone(directive.status)}>{statusLabels[directive.status] || directive.status}</Chip><span className="text-xs text-default-500">版本 {directive.revision}</span></div>
+          {directive && <div className="space-y-4 border-t border-divider pt-4">
+            <div className="flex flex-wrap items-center gap-2"><b>指令 #{directive.id}</b><StatusChip tone={tone(directive.status)}>{statusLabels[directive.status] || directive.status}</StatusChip><span className="text-xs text-default-500">版本 {directive.revision}</span></div>
             <p className="whitespace-pre-wrap text-sm text-default-600">{directive.input_text}</p>
             {directive.last_error && <Alert color="warning" title="尚未解析完成，生效任务没有改变" description={directive.last_error} />}
             {plan?.explanation && <p className="text-sm">{plan.explanation}</p>}
             {plan?.question && <Alert color="warning" title="还需要确认" description={plan.question} />}
             {(plan?.missing_fields || []).length > 0 && <p className="text-sm text-warning-700">解析时待补充：{plan?.missing_fields?.map((field) => fields[field] || field).join('、')}。填写后以服务端核对结果为准。</p>}
-            <details className="rounded-lg border border-divider p-3"><summary className="cursor-pointer text-sm font-medium">核对与调整具体安排</summary><div className="mt-3 space-y-3">
+            <details className="border-t border-divider pt-3"><summary className="cursor-pointer text-sm font-medium">核对与调整具体安排</summary><div className="mt-3 space-y-3">
             <Select label="准备执行什么" items={actions} selectedKeys={[plan?.action || 'clarify']} isDisabled={busy || directive.status !== 'draft' || !canManage}
               onSelectionChange={(keys) => {
                 const action = Array.from(keys)[0];
@@ -340,19 +341,19 @@ export const CsCommandPanel: React.FC<{ selectedConversationIds: number[] }> = (
               </Button>
             </div>
             {directive.status === 'applied' && <p className="text-sm text-default-500">这条指令已处理，不会重复执行。后续修改请生成新的草稿。</p>}
-          </CardBody></Card>}
+          </div>}
         </section>
       </Tab>
       <Tab key="tasks" title="任务与进展">
         <section className="mt-3 space-y-3">
-          <div className="flex flex-wrap gap-2">
+          <div className="admin-filter-bar">
             <Select label="任务状态" className="min-w-40 flex-1" items={[{ id: 'all', name: '全部状态' }, ...['draft', 'active', 'needs_review', 'paused', 'resolved', 'retired'].map((id) => ({ id, name: statusLabels[id] }))]} selectedKeys={[taskStatus]} onSelectionChange={(keys) => { setTaskStatus(String(Array.from(keys)[0] || 'all')); setTaskPage(1); }}>{(item) => <SelectItem key={item.id}>{item.name}</SelectItem>}</Select>
             <Select label="任务类型" className="min-w-40 flex-1" items={[{ id: 'all', name: '全部任务' }, { id: 'incident', name: '临时故障' }, { id: 'knowledge', name: '长期标准答复' }]} selectedKeys={[taskKind]} onSelectionChange={(keys) => { setTaskKind(String(Array.from(keys)[0] || 'all')); setTaskPage(1); }}>{(item) => <SelectItem key={item.id}>{item.name}</SelectItem>}</Select>
             <Button variant="flat" isLoading={loading} isDisabled={loading || busy || !canReadConversation} onPress={() => void load()}>刷新任务</Button>
           </div>
           <p className="text-xs text-default-500">结束故障只停止旧话术，不会自动关闭客户会话，也不会自动群发“已恢复”。</p>
-          {tasks.map((task) => <Card key={task.id}><CardBody className="gap-3 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2"><b>#{task.id} {task.title}</b><Chip size="sm" color={tone(task.status)}>{statusLabels[task.status] || task.status}</Chip></div>
+          {tasks.map((task) => <div key={task.id} className="space-y-3 border-b border-divider pb-4 last:border-b-0">
+            <div className="flex flex-wrap items-center justify-between gap-2"><b>#{task.id} {task.title}</b><StatusChip tone={tone(task.status)}>{statusLabels[task.status] || task.status}</StatusChip></div>
             <p className="text-xs text-default-500">{task.kind === 'incident' ? '临时故障' : '长期标准答复'} · 版本 {task.revision} · {task.scope_label}</p>
             <p className="whitespace-pre-wrap text-sm">{task.reply}</p>
             {task.kind === 'incident' && <p className="text-xs text-default-500">预计：{displayTime(task.estimated_recovery_at)} · 下次核实：{displayTime(task.review_at)} · 话术到期：{displayTime(task.expires_at)}</p>}
@@ -363,40 +364,40 @@ export const CsCommandPanel: React.FC<{ selectedConversationIds: number[] }> = (
               <Button size="sm" variant="light" isDisabled={busy} onPress={() => void run(async () => { setDetail(await csCommandApi.getTask(task.id)); })}>查看版本与来源</Button>
               <Button size="sm" variant="flat" isDisabled={busy || !can('customer_service.message.batch_send') || !canTask(task) || !['active', 'needs_review'].includes(task.status)} onPress={() => void run(() => previewBatch(task))}>预览积压咨询</Button>
             </div>
-          </CardBody></Card>)}
-          {canReadConversation && loading && <p role="status" className="text-sm text-default-500">正在加载任务列表…</p>}
-          {canReadConversation && !tasks.length && !loading && !loadErrors.tasks && <p className="p-4 text-default-500">当前筛选没有任务。可以先在“交代客服”里生成草稿。</p>}
-          <div className="flex items-center justify-between gap-2"><Button size="sm" isDisabled={taskPage === 1 || loading} onPress={() => setTaskPage(taskPage - 1)}>上一页</Button><span className="text-sm">第 {taskPage} 页</span><Button size="sm" isDisabled={tasks.length < 30 || loading} onPress={() => setTaskPage(taskPage + 1)}>下一页</Button></div>
-          {detail && <Card shadow="none" className="border border-divider"><CardBody className="gap-2"><div className="flex justify-between gap-2"><b>#{detail.id} 版本记录</b><Button size="sm" variant="light" onPress={() => setDetail(null)}>收起</Button></div>{detail.knowledge_status && <p className="text-sm">共享知识库：{statusLabels[detail.knowledge_status] || detail.knowledge_status}{detail.knowledge_error ? ` · ${detail.knowledge_error}` : ''}</p>}{(detail.versions || []).map((version) => <details key={version.revision} className="rounded-lg border border-divider p-3"><summary>版本 {version.revision} · {displayTime(version.created_at)}</summary><p className="mt-2 whitespace-pre-wrap text-sm">{String(version.payload?.reply || '')}</p><p className="text-xs text-default-500">状态：{statusLabels[String(version.payload?.status)] || String(version.payload?.status || '')}</p></details>)}</CardBody></Card>}
+          </div>)}
+          {canReadConversation && loading && <LoadingBlock label="正在加载任务列表…" />}
+          {canReadConversation && !tasks.length && !loading && !loadErrors.tasks && <EmptyBlock text="当前筛选没有任务。可以先在“交代客服”里生成草稿。" />}
+          <div className="flex items-center justify-between gap-2"><Button size="sm" variant="flat" isDisabled={taskPage === 1 || loading} onPress={() => setTaskPage(taskPage - 1)}>上一页</Button><span className="text-sm">第 {taskPage} 页</span><Button size="sm" variant="flat" isDisabled={tasks.length < 30 || loading} onPress={() => setTaskPage(taskPage + 1)}>下一页</Button></div>
+          {detail && <div className="space-y-2 border-t border-divider pt-4"><div className="flex justify-between gap-2"><b>#{detail.id} 版本记录</b><Button size="sm" variant="light" onPress={() => setDetail(null)}>收起</Button></div>{detail.knowledge_status && <p className="text-sm">共享知识库：{statusLabels[detail.knowledge_status] || detail.knowledge_status}{detail.knowledge_error ? ` · ${detail.knowledge_error}` : ''}</p>}{(detail.versions || []).map((version) => <details key={version.revision} className="border-b border-divider py-2 last:border-b-0"><summary>版本 {version.revision} · {displayTime(version.created_at)}</summary><p className="mt-2 whitespace-pre-wrap text-sm">{String(version.payload?.reply || '')}</p><p className="text-xs text-default-500">状态：{statusLabels[String(version.payload?.status)] || String(version.payload?.status || '')}</p></details>)}</div>}
         </section>
       </Tab>
       <Tab key="batches" title="积压接待">
         <section className="mt-3 space-y-3">
           <Alert color="default" title="先固定范围，再确认处理" description={`左侧已勾选 ${selectedConversationIds.length} 个会话。未勾选时按任务范围预览当前待回复咨询；只处理确认时的固定消息，新增消息会跳过并重新交给客服。`} />
-          {batch && <Card><CardBody className="gap-3 p-4">
-            <div className="flex flex-wrap justify-between gap-2"><b>批次 #{batch.id}</b><Chip size="sm" color={tone(batch.status)}>{statusLabels[batch.status] || batch.status}</Chip></div>
+          {batch && <section className="space-y-3 border-t border-divider pt-4">
+            <div className="flex flex-wrap justify-between gap-2"><b>批次 #{batch.id}</b><StatusChip tone={tone(batch.status)}>{statusLabels[batch.status] || batch.status}</StatusChip></div>
             <p className="text-xs text-default-500">任务 #{batch.task_id} · 任务版本 {batch.task_revision} · 本轮消息截止 #{batch.cutoff_message_id}</p>
             <p className="text-sm">{Object.entries(batch.counts || {}).map(([key, count]) => `${statusLabels[key] || key} ${count}`).join(' · ')}</p>
             <p className="text-xs text-default-500">自动发送关闭时，本轮只生成待人工确认的回复。人工接管、任务变化或失效的会话会跳过。</p>
             <div className="flex flex-wrap gap-2">
-              {(batchActions[batch.status] || []).map((action) => <Button key={action} size="sm" color={action === 'confirm' ? 'primary' : 'default'} isDisabled={busy || !can('customer_service.message.batch_send')} onPress={() => void run(async () => { const next = await csCommandApi.actBatch(batch.id, batch.revision, action); setBatch(await csCommandApi.getBatch(next.id)); })}>{actionLabels[action]}</Button>)}
+              {(batchActions[batch.status] || []).map((action) => <Button key={action} size="sm" color={action === 'confirm' ? 'primary' : 'default'} variant={action === 'confirm' ? 'solid' : 'flat'} isDisabled={busy || !can('customer_service.message.batch_send')} onPress={() => void run(async () => { const next = await csCommandApi.actBatch(batch.id, batch.revision, action); setBatch(await csCommandApi.getBatch(next.id)); })}>{actionLabels[action]}</Button>)}
               <Button size="sm" variant="light" isDisabled={busy} onPress={() => void run(async () => { setBatch(await csCommandApi.getBatch(batch.id)); })}>刷新进度</Button>
               {batch.summary?.has_more === true && <Button size="sm" variant="flat" isDisabled={busy || !can('customer_service.message.batch_send')} onPress={() => void run(async () => { const task = await csCommandApi.getTask(batch.task_id); await previewBatch(task, Number(batch.summary?.next_cursor)); })}>预览下一批</Button>}
             </div>
-            {(batch.items || []).map((item) => <div key={item.id} className="space-y-1 rounded-lg border border-divider p-3"><p className="text-sm">会话 #{item.conversation_id} · {statusLabels[item.status] || item.status}</p>{item.reason && <p className="text-xs text-default-500">{reasonLabels[item.reason] || '处理条件已变化，可查看会话的最新消息。'}</p>}{item.reply && <p className="whitespace-pre-wrap text-sm">{item.reply}</p>}<p className="text-xs text-default-400">已尝试 {item.attempts} 次{item.message_id ? ` · 消息 #${item.message_id}` : ''}</p></div>)}
-            {!batch.items?.length && <p className="text-sm text-default-500">本轮没有符合条件的待回复咨询，不会发送消息。</p>}
-          </CardBody></Card>}
-          <details className="rounded-xl border border-divider p-3" open={!batch}><summary>最近的接待批次</summary><div className="mt-2 flex flex-wrap gap-2">{batches.map((item) => <Button key={item.id} size="sm" variant="flat" isDisabled={busy} onPress={() => void run(async () => { setBatch(await csCommandApi.getBatch(item.id)); })}>#{item.id} · {statusLabels[item.status] || item.status}</Button>)}{!batches.length && canReadConversation && !loadErrors.batches && <p className="text-sm text-default-500">{loading ? '正在加载接待批次…' : '尚未创建批次，请从任务卡片点击“预览积压咨询”。'}</p>}</div></details>
+            {(batch.items || []).map((item) => <div key={item.id} className="space-y-1 border-b border-divider py-3 last:border-b-0"><p className="text-sm">会话 #{item.conversation_id} · {statusLabels[item.status] || item.status}</p>{item.reason && <p className="text-xs text-default-500">{reasonLabels[item.reason] || '处理条件已变化，可查看会话的最新消息。'}</p>}{item.reply && <p className="whitespace-pre-wrap text-sm">{item.reply}</p>}<p className="text-xs text-default-400">已尝试 {item.attempts} 次{item.message_id ? ` · 消息 #${item.message_id}` : ''}</p></div>)}
+            {!batch.items?.length && <EmptyBlock text="本轮没有符合条件的待回复咨询，不会发送消息。" />}
+          </section>}
+          <details className="border-t border-divider pt-3" open={!batch}><summary>最近的接待批次</summary><div className="mt-2 flex flex-wrap gap-2">{batches.map((item) => <Button key={item.id} size="sm" variant="flat" isDisabled={busy} onPress={() => void run(async () => { setBatch(await csCommandApi.getBatch(item.id)); })}>#{item.id} · {statusLabels[item.status] || item.status}</Button>)}{!batches.length && canReadConversation && !loadErrors.batches && <p className="text-sm text-default-500">{loading ? '正在加载接待批次…' : '尚未创建批次，请从任务卡片点击“预览积压咨询”。'}</p>}</div></details>
         </section>
       </Tab>
       <Tab key="settings" title="运行开关">
-        <section className="mt-3 space-y-3">{!canReadConfig ? <Alert color="warning" title="运行设置不可读" description="需要“读取客服运行配置”权限才能查看或修改任务接待开关。" /> : settings && <Card><CardBody className="gap-4 p-4">
+        <section className="mt-3 space-y-3">{!canReadConfig ? <Alert color="warning" title="运行设置不可读" description="需要“读取客服运行配置”权限才能查看或修改任务接待开关。" /> : settings && <div className="space-y-4">
           <Alert color={settings.enabled ? 'warning' : 'default'} title={settings.enabled ? '任务接待已开启' : '任务接待默认关闭'} description="指令解析和保存草稿不会开启自动接待。实际发送还需要原有 AI 代答开关、自动模式和这里的自动发送许可同时满足。" />
           <Switch isSelected={settings.enabled} isDisabled={busy || !canManage || !installed} onValueChange={(enabled) => setSettings({ ...settings, enabled, auto_send: enabled ? settings.auto_send : false })}>启用已发布任务参与客服接待</Switch>
           <Switch isSelected={settings.auto_send} isDisabled={busy || !canManage || !installed || !settings.enabled} onValueChange={(auto_send) => setSettings({ ...settings, auto_send })}>允许发送任务回复（默认关闭；关闭时仅生成建议）</Switch>
           <div className="grid gap-3 md:grid-cols-2"><NumberInput label="每天最多调用指令 / 分类模型多少次" minValue={1} maxValue={10000} value={settings.max_daily_calls} isDisabled={busy || !canManage} onValueChange={(value) => setSettings({ ...settings, max_daily_calls: Math.max(1, Math.trunc(value || 1)) })} /><NumberInput label="每轮最多处理多少个会话" minValue={1} maxValue={1000} value={settings.max_batch_size} isDisabled={busy || !canManage} onValueChange={(value) => setSettings({ ...settings, max_batch_size: Math.max(1, Math.trunc(value || 1)) })} /></div>
           <div className="flex flex-wrap gap-2"><Button color="primary" isDisabled={busy || !canManage || !installed} onPress={() => void run(async () => { setSettings(await csCommandApi.saveSettings(settings)); setNotice('运行设置已保存。'); })}>保存运行设置</Button><Button color="danger" variant="flat" isDisabled={busy || !canManage || !installed} onPress={() => void run(async () => { const current = await csCommandApi.getSettings(); setSettings(await csCommandApi.saveSettings({ ...current, enabled: false, auto_send: false })); setNotice('任务接待已停止，待发送结果会重新核验。'); })}>立即停止任务接待</Button></div>
-        </CardBody></Card>}</section>
+        </div>}</section>
       </Tab>
     </Tabs>
   </div>;

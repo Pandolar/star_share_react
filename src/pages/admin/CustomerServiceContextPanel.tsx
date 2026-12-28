@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Button,
   Checkbox,
-  Chip,
   Divider,
   Input,
   Modal,
@@ -12,7 +11,6 @@ import {
   ModalHeader,
   Pagination,
   ScrollShadow,
-  Spinner,
   Textarea,
   Tooltip,
 } from '@heroui/react';
@@ -22,6 +20,7 @@ import type { AdminCsConversation, AdminCsConversationDetail } from '../../types
 import { showToast } from '../../components/Toast';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import { IdentityAvatar } from '../../components/identity/IdentityAvatar';
+import { ErrorBlock, LoadingBlock, StatusChip } from '../../admin/ui';
 
 const ORDER_PAGE_SIZE = 8;
 
@@ -44,6 +43,13 @@ const INVOICE_STATUS_LABELS: Record<string, string> = {
   issued: '已开票',
   cancelled: '已取消',
   payment_exception: '支付异常',
+};
+
+const invoiceStatusTone = (status?: string | null): 'success' | 'warning' | 'danger' | 'neutral' => {
+  if (status === 'issued') return 'success';
+  if (status === 'cancelled' || status === 'payment_exception') return 'danger';
+  if (status === 'awaiting_payment' || status === 'pending_issue' || status === 'processing' || status === 'on_hold') return 'warning';
+  return 'neutral';
 };
 
 const formatDateTime = (value: string | null | undefined): string => {
@@ -185,8 +191,8 @@ const CustomerServiceContextPanel: React.FC<CustomerServiceContextPanelProps> = 
 
   return (
     <ScrollShadow className={`min-h-0 overflow-y-auto ${className || ''}`} hideScrollBar>
-      <div className="admin-panel flex flex-col gap-4">
-        {loadError && <div className="space-y-1 text-xs"><p role="alert" className="text-danger">购买记录加载失败：{loadError}</p><Button size="sm" variant="flat" onPress={() => void load(ordersPage)}>重试</Button></div>}
+      <div className="flex flex-col gap-4">
+        {loadError && <ErrorBlock error={`购买记录加载失败：${loadError}`} onRetry={() => void load(ordersPage)} />}
         <details open>
           <summary className="cursor-pointer text-sm font-semibold"><h3 className="inline-flex items-center gap-1.5"><UserRound className="h-4 w-4" /> 用户资料</h3></summary>
           <div className="mt-1 flex justify-end">
@@ -204,11 +210,11 @@ const CustomerServiceContextPanel: React.FC<CustomerServiceContextPanelProps> = 
             <p>注册：{formatDateTime(user.profile.created_at)}</p>
             </div>
           </div>
-          <div className="mt-2 rounded-lg bg-default-50 px-2.5 py-1.5">
+          <div className="mt-2 space-y-1 border-t border-divider pt-2">
             <div className="flex items-center justify-between gap-2">
               <p className="flex items-center gap-1 text-xs font-medium text-default-600"><StickyNote className="h-3.5 w-3.5" /> 用户备注（仅内部可见）</p>
               {canEditRemark && !remarkEditing && (
-                <Button isIconOnly size="sm" variant="light" aria-label="编辑用户备注" className="h-5 w-5 min-w-0" onPress={startRemarkEdit}>
+                <Button isIconOnly size="sm" variant="light" aria-label="编辑用户备注" onPress={startRemarkEdit}>
                   <Pencil className="h-3 w-3" />
                 </Button>
               )}
@@ -217,8 +223,8 @@ const CustomerServiceContextPanel: React.FC<CustomerServiceContextPanelProps> = 
               <div className="mt-1.5 space-y-1.5">
                 <Textarea size="sm" minRows={2} maxRows={5} maxLength={255} value={remarkDraft} onValueChange={setRemarkDraft} isDisabled={remarkSaving} label="用户备注" />
                 <div className="flex justify-end gap-1.5">
-                  <Button size="sm" variant="light" className="h-6 min-w-0 px-2 text-xs" isDisabled={remarkSaving} onPress={() => setRemarkEditing(false)}>取消</Button>
-                  <Button size="sm" color="primary" className="h-6 min-w-0 px-2 text-xs" isLoading={remarkSaving} isDisabled={remarkSaving} onPress={() => void saveRemark()}>保存</Button>
+                  <Button size="sm" variant="light" isDisabled={remarkSaving} onPress={() => setRemarkEditing(false)}>取消</Button>
+                  <Button size="sm" color="primary" isLoading={remarkSaving} isDisabled={remarkSaving} onPress={() => void saveRemark()}>保存</Button>
                 </div>
               </div>
             ) : (
@@ -237,10 +243,10 @@ const CustomerServiceContextPanel: React.FC<CustomerServiceContextPanelProps> = 
           <summary className="cursor-pointer text-sm font-semibold"><h3 className="inline-flex items-center gap-1.5"><ShieldCheck className="h-4 w-4" /> 当前权益</h3></summary>
           <div className="mt-2 space-y-1.5">
             {billing.has_entitlement ? billing.entitlements.map((item) => (
-              <div key={`${item.name}-${item.expires_at}`} className="rounded-lg bg-default-50 px-2.5 py-1.5 text-xs">
+              <div key={`${item.name}-${item.expires_at}`} className="border-b border-divider py-2 text-xs last:border-b-0">
                 <div className="flex items-center gap-1.5">
                   <span className="font-medium">{item.name}</span>
-                  <Chip size="sm" variant="flat" color={item.source === 'team' ? 'secondary' : 'primary'}>{item.source === 'team' ? '团队' : '个人'}</Chip>
+                  <StatusChip tone="accent">{item.source === 'team' ? '团队' : '个人'}</StatusChip>
                 </div>
                 <p className="mt-0.5 text-default-500">到期：{formatDateTime(item.expires_at)}</p>
               </div>
@@ -250,7 +256,6 @@ const CustomerServiceContextPanel: React.FC<CustomerServiceContextPanelProps> = 
           <div className="mt-3 grid grid-cols-2 gap-2">
             <Button
               size="sm"
-              color="warning"
               variant="flat"
               startContent={<CircleDollarSign className="h-4 w-4" />}
               onPress={() => onOpenPaymentCard()}
@@ -270,7 +275,7 @@ const CustomerServiceContextPanel: React.FC<CustomerServiceContextPanelProps> = 
                 </Button>
               ) : (
                 <Tooltip content="发送开票资料填写指引给用户，附直达填写链接">
-                  <Button size="sm" color="warning" variant="flat" isLoading={guideSending} isDisabled={guideSending} startContent={<ReceiptText className="h-4 w-4" />} onPress={() => void sendInvoiceGuide()}>
+                  <Button size="sm" color="primary" variant="flat" isLoading={guideSending} isDisabled={guideSending} startContent={<ReceiptText className="h-4 w-4" />} onPress={() => void sendInvoiceGuide()}>
                     提示用户填开票资料
                   </Button>
                 </Tooltip>
@@ -282,11 +287,11 @@ const CustomerServiceContextPanel: React.FC<CustomerServiceContextPanelProps> = 
         <details open>
           <summary className="cursor-pointer text-sm font-semibold"><h3 className="inline-flex items-center gap-1.5"><ReceiptText className="h-4 w-4" /> 购买记录</h3></summary>
           {loading ? (
-            <div className="flex justify-center py-6"><Spinner size="sm" label="正在加载购买记录…" /></div>
+            <LoadingBlock label="正在加载购买记录…" />
           ) : loadError ? null : orders.length ? (
             <div className="mt-2 space-y-1.5">
               {orders.map((order) => (
-                <div key={order.id} className="rounded-lg bg-default-50 px-2.5 py-1.5 text-xs">
+                <div key={order.id} className="border-b border-divider py-2 text-xs last:border-b-0">
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate font-medium">{order.package_name || `订单 ${order.order_id}`}</span>
                     <span className="shrink-0 font-semibold">¥{order.paid_amount || '--'}</span>
@@ -297,7 +302,7 @@ const CustomerServiceContextPanel: React.FC<CustomerServiceContextPanelProps> = 
                   </div>
                   {order.invoice_requested && (
                     <div className="mt-1">
-                      <Chip size="sm" variant="flat" color="success">{INVOICE_STATUS_LABELS[order.invoice_status || ''] || '已申请开票'}</Chip>
+                      <StatusChip tone={invoiceStatusTone(order.invoice_status)}>{INVOICE_STATUS_LABELS[order.invoice_status || ''] || '已申请开票'}</StatusChip>
                     </div>
                   )}
                 </div>
@@ -315,10 +320,10 @@ const CustomerServiceContextPanel: React.FC<CustomerServiceContextPanelProps> = 
         <ModalContent>
           <ModalHeader>补开发票</ModalHeader>
           <ModalBody className="gap-3">
-            <div className="rounded-lg bg-default-50 px-3 py-2 text-xs">
+            <div className="admin-callout">
               <p className="font-medium">用户开票资料（本人填写，不可代改）</p>
-              <p className="mt-1 text-default-600">抬头：{billing.billing_profile?.title || '-'}</p>
-              <p className="text-default-600">税号：{billing.billing_profile?.tax_number || '（未填写）'}</p>
+              <p className="mt-1">抬头：{billing.billing_profile?.title || '-'}</p>
+              <p>税号：{billing.billing_profile?.tax_number || '（未填写）'}</p>
             </div>
             <Input
               label="开票金额（元）"

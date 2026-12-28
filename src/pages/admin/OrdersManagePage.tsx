@@ -13,7 +13,6 @@ import {
     DropdownTrigger,
     DropdownMenu,
     DropdownItem,
-    Chip,
     Pagination,
     Modal,
     ModalContent,
@@ -21,9 +20,6 @@ import {
     ModalBody,
     ModalFooter,
     useDisclosure,
-    Card,
-    CardBody,
-    CardHeader,
     Textarea,
     Select,
     SelectItem,
@@ -36,7 +32,6 @@ import {
     Trash2,
     Eye,
     ShoppingCart,
-    Filter,
     RefreshCw,
     PackageCheck,
 } from 'lucide-react';
@@ -49,7 +44,7 @@ import type { SourceDomainStats } from '../../types/admin';
 import { LongTextPreview, PackageSummary, UserSummary } from '../../components/admin/AdminEntitySummary';
 import ExactSearchPopover from '../../components/admin/ExactSearchPopover';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
-import { AdminPageTitle } from '../../admin/ui';
+import { AdminPageTitle, Panel, StatusChip } from '../../admin/ui';
 
 /**
  * 订单管理页面
@@ -317,10 +312,10 @@ const OrdersManagePage: React.FC = () => {
         if (state) {
             const labels = { active: '待支付', superseded: '已替换', expired: '已超时', cancelled: '已取消',
                 received: '已到账，处理中', fulfilled: '已完成', review: '到账待核对', refund_pending: '待退款', refunded: '已退款' };
-            const color = state === 'fulfilled' ? 'success' : ['active', 'received', 'review', 'refund_pending'].includes(state) ? 'warning' : 'default';
-            return <Chip color={color} variant="flat" size="sm">{labels[state]}</Chip>;
+            const tone = state === 'fulfilled' ? 'success' : state === 'expired' ? 'danger' : ['active', 'received', 'review', 'refund_pending'].includes(state) ? 'warning' : 'neutral';
+            return <StatusChip tone={tone}>{labels[state]}</StatusChip>;
         }
-        const colorMap = {
+        const toneMap = {
             pending: 'warning',
             paid: 'success',
             failed: 'danger',
@@ -333,21 +328,17 @@ const OrdersManagePage: React.FC = () => {
         };
 
         return (
-            <Chip
-                color={colorMap[status as keyof typeof colorMap] || 'default'}
-                variant="flat"
-                size="sm"
-            >
+            <StatusChip tone={toneMap[status as keyof typeof toneMap] || 'neutral'}>
                 {labelMap[status as keyof typeof labelMap] || status}
-            </Chip>
+            </StatusChip>
         );
     };
 
     const renderInvoiceStatus = (order: Order) => {
-        if (!order.invoice_requested) return <Chip size="sm" variant="flat">未申请</Chip>;
+        if (!order.invoice_requested) return <StatusChip>未申请</StatusChip>;
         const labels: Record<string, string> = { not_requested: '未申请', awaiting_payment: '待支付', pending_issue: '待开票', processing: '开票中', on_hold: '暂缓开票', issued: '已开票', cancelled: '已取消', payment_exception: '异常到账' };
-        const color = order.invoice_status === 'issued' ? 'success' : order.invoice_status === 'processing' ? 'primary' : order.invoice_status === 'pending_issue' || order.invoice_status === 'on_hold' ? 'warning' : 'default';
-        return <Chip size="sm" color={color} variant="flat">{labels[order.invoice_status || 'awaiting_payment']}</Chip>;
+        const tone = order.invoice_status === 'issued' ? 'success' : order.invoice_status === 'payment_exception' ? 'danger' : ['awaiting_payment', 'pending_issue', 'processing', 'on_hold'].includes(order.invoice_status || '') ? 'warning' : 'neutral';
+        return <StatusChip tone={tone}>{labels[order.invoice_status || 'awaiting_payment']}</StatusChip>;
     };
 
     // 操作按钮渲染
@@ -406,22 +397,14 @@ const OrdersManagePage: React.FC = () => {
     );
 
     return (
-        <div className="space-y-6">
-            <AdminPageTitle title="订单管理" description="查看订单支付、来源与履约状态，支持精确筛选和审计。" icon={<ShoppingCart className="mr-2 inline-block h-6 w-6 text-primary" />} />
+        <div className="admin-page space-y-5">
+            <AdminPageTitle title="订单管理" description="查看订单支付、来源与履约状态，支持精确筛选和审计。" icon={<ShoppingCart className="h-5 w-5 text-default-500" />} />
 
-            {/* 搜索和筛选区域 */}
-            <Card>
-                <CardHeader>
-                    <div className="flex items-center gap-2">
-                        <Filter className="w-4 h-4" />
-                        <span className="font-medium">筛选条件</span>
-                    </div>
-                </CardHeader>
-                <CardBody>
-                    <div className="admin-filter-grid">
+            <Panel>
+                <div className="admin-filter-bar">
                         <Input
                             size="sm"
-                            className="admin-filter-search"
+                            className="max-w-sm"
                             placeholder="搜索订单号、交易号、用户、邮箱或套餐..."
                             value={searchInput}
                             onValueChange={setSearchInput}
@@ -485,7 +468,8 @@ const OrdersManagePage: React.FC = () => {
                                 搜索
                             </Button>
                             <Button
-                                variant="bordered"
+                                size="sm"
+                                variant="light"
                                 onPress={handleReset}
                                 startContent={<RefreshCw className="w-4 h-4" />}
                             >
@@ -493,17 +477,11 @@ const OrdersManagePage: React.FC = () => {
                             </Button>
                         </div>
                     </div>
-                </CardBody>
-            </Card>
 
-            {/* 操作区域 */}
-            <div className="flex flex-wrap items-center gap-2 text-sm text-default-600">
-                <span>共 {total} 个订单</span>
-                {sourceStats?.domains.slice(0, 3).map((item) => <Chip key={item.label} size="sm" variant="flat">{item.label} {item.count}</Chip>)}
-            </div>
-            {/* 订单表格 */}
-            <Card>
-                <CardBody className="p-0">
+                <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-default-600">
+                    <span>共 {total} 个订单</span>
+                    {sourceStats?.domains.slice(0, 3).map((item) => <StatusChip key={item.label}>{item.label} {item.count}</StatusChip>)}
+                </div>
                     <Table
                         aria-label="订单列表"
                         isHeaderSticky
@@ -525,7 +503,7 @@ const OrdersManagePage: React.FC = () => {
                         <TableBody
                             isLoading={loading}
                             loadingContent={<Spinner label="加载中..." />}
-                            emptyContent="暂无订单数据"
+                            emptyContent={<div className="admin-empty-hint">暂无订单数据</div>}
                         >
                             {orders.map((order) => (
                                 <TableRow key={order.id} onDoubleClick={() => { if (canUpdate && !order.financial_order) openEditModal(order); }}>
@@ -559,12 +537,10 @@ const OrdersManagePage: React.FC = () => {
                             ))}
                         </TableBody>
                     </Table>
-                </CardBody>
-            </Card>
 
             {/* 分页 */}
             {totalPages > 0 && (
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-3">
                     <div className="flex items-center gap-2 text-sm text-default-600">
                         <span>每页</span>
                         <Select
@@ -593,6 +569,7 @@ const OrdersManagePage: React.FC = () => {
                     />
                 </div>
             )}
+            </Panel>
 
             {/* 编辑订单Modal */}
             <Modal

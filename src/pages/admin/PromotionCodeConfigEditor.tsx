@@ -2,9 +2,6 @@ import React, { useMemo } from 'react';
 import {
   Alert,
   Button,
-  Card,
-  CardBody,
-  Chip,
   Input,
   NumberInput,
   Select,
@@ -14,6 +11,7 @@ import {
 import { Plus, TicketPercent, Trash2 } from 'lucide-react';
 import { toLocalDateTimeInput } from '../../utils/localDateTime';
 import { AdminDateTimePicker } from '../../admin/date';
+import { StatusChip } from '../../admin/ui';
 
 interface PackageOption {
   id: number;
@@ -133,7 +131,7 @@ export const PromotionCodeConfigEditor: React.FC<Props> = ({ value, onChange, di
         </div>
         <Button
           size="sm"
-          color="secondary"
+          color="primary"
           variant="flat"
           startContent={<Plus className="h-4 w-4" />}
           onPress={() => emit({ ...config, codes: [...config.codes, newRule()] })}
@@ -157,13 +155,12 @@ export const PromotionCodeConfigEditor: React.FC<Props> = ({ value, onChange, di
         const missingScope = (rule.scope_type === 'packages' && rule.package_ids.length === 0)
           || (rule.scope_type === 'levels' && rule.levels.length === 0);
         return (
-          <Card key={index} shadow="sm">
-            <CardBody className="gap-4 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Chip size="sm" color={rule.enabled ? 'success' : 'default'} variant="flat">{rule.enabled ? '启用' : '停用'}</Chip>
-                  <span className="font-medium">{rule.name || normalizedCode || `优惠码 ${index + 1}`}</span>
-                </div>
+          <div key={index} className="space-y-4 rounded-lg border border-divider p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <StatusChip tone={rule.enabled ? 'success' : 'neutral'}>{rule.enabled ? '启用' : '停用'}</StatusChip>
+                <span className="font-medium">{rule.name || normalizedCode || `优惠码 ${index + 1}`}</span>
+              </div>
                 <div className="flex items-center gap-2">
                   <Switch
                     size="sm"
@@ -308,8 +305,7 @@ export const PromotionCodeConfigEditor: React.FC<Props> = ({ value, onChange, di
                   />
                 </div>
               </div>
-            </CardBody>
-          </Card>
+            </div>
         );
       })}
     </div>

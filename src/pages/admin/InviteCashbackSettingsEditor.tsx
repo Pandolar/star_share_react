@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Button, Card, CardBody, Input, NumberInput, Switch, Textarea } from '@heroui/react';
+import { Alert, Button, Input, NumberInput, Switch, Textarea } from '@heroui/react';
 import { Plus, Trash2 } from 'lucide-react';
 import { InviteCashbackCampaign, InviteCashbackConfig, InviteCashbackPackageRule } from '../../types/admin';
 import { toLocalDateTimeInput, fromLocalDateTimeInput } from '../../utils/localDateTime';
@@ -47,7 +47,7 @@ export const InviteCashbackSettingsEditor: React.FC<Props> = ({ value, onChange,
       <Input label="提现提示" value={parsed.config.withdrawal.notice} onValueChange={notice => emit({ ...parsed.config, withdrawal: { ...parsed.config.withdrawal, notice } })} isDisabled={disabled} />
     </div>
     <div className="flex items-center justify-between"><h4 className="font-medium">活动列表</h4><Button size="sm" color="primary" variant="flat" startContent={<Plus className="h-4 w-4" />} onPress={() => emit({ ...parsed.config, campaigns: [...parsed.config.campaigns, createCampaign()] })} isDisabled={disabled}>新增活动</Button></div>
-    {parsed.config.campaigns.map((campaign, index) => <Card key={index} shadow="none" className="border border-divider"><CardBody className="space-y-4">
+    {parsed.config.campaigns.map((campaign, index) => <div key={index} className="space-y-4 rounded-lg border border-divider p-3">
       <div className="flex items-center justify-between"><strong>{campaign.name || `活动 ${index + 1}`}</strong><Button isIconOnly size="sm" color="danger" variant="light" aria-label="删除活动" onPress={() => emit({ ...parsed.config, campaigns: parsed.config.campaigns.filter((_, current) => current !== index) })} isDisabled={disabled}><Trash2 className="h-4 w-4" /></Button></div>
       <div className="grid gap-3 md:grid-cols-3">
         <Input label="活动 ID" value={campaign.id} onValueChange={id => updateCampaign(index, current => ({ ...current, id }))} isDisabled={disabled} />
@@ -67,6 +67,6 @@ export const InviteCashbackSettingsEditor: React.FC<Props> = ({ value, onChange,
       </div>
       <div className="space-y-2"><div className="flex items-end gap-2"><Input label="套餐 ID" value={packageIds[index] || ''} onValueChange={packageId => setPackageIds(current => ({ ...current, [index]: packageId }))} isDisabled={disabled} /><Button variant="flat" onPress={() => { const packageId = (packageIds[index] || '').trim(); if (!/^\d+$/.test(packageId) || campaign.cashback.package_rules[packageId]) return; updateRule(index, packageId, () => ({ enabled: true, rate: campaign.cashback.default_rate })); setPackageIds(current => ({ ...current, [index]: '' })); }} isDisabled={disabled}>添加套餐覆盖</Button></div>{Object.entries(campaign.cashback.package_rules).map(([packageId, rule]) => <div key={packageId} className="grid grid-cols-[auto_1fr_auto_auto] items-center gap-2 rounded-lg bg-default-100 p-2"><span>#{packageId}</span><NumberInput size="sm" aria-label={`套餐 ${packageId} 比例`} value={rule.rate} minValue={0} maxValue={1} step={0.01} onValueChange={rate => updateRule(index, packageId, current => ({ ...current, rate: rate || 0 }))} /><Switch size="sm" isSelected={rule.enabled} onValueChange={enabled => updateRule(index, packageId, current => ({ ...current, enabled }))}>启用</Switch><Button isIconOnly size="sm" variant="light" color="danger" aria-label="删除套餐覆盖" onPress={() => updateCampaign(index, current => { const package_rules = { ...current.cashback.package_rules }; delete package_rules[packageId]; return { ...current, cashback: { ...current.cashback, package_rules } }; })}><Trash2 className="h-4 w-4" /></Button></div>)}</div>
       <div className="grid gap-3 md:grid-cols-3"><Input label="活动标题" value={campaign.copywriting.headline} onValueChange={headline => updateCampaign(index, current => ({ ...current, copywriting: { ...current.copywriting, headline } }))} isDisabled={disabled} /><Textarea label="分享文案" value={campaign.copywriting.share_template} onValueChange={share_template => updateCampaign(index, current => ({ ...current, copywriting: { ...current.copywriting, share_template } }))} minRows={2} isDisabled={disabled} /><Textarea label="结束提示" value={campaign.copywriting.ended_message} onValueChange={ended_message => updateCampaign(index, current => ({ ...current, copywriting: { ...current.copywriting, ended_message } }))} minRows={2} isDisabled={disabled} /></div>
-    </CardBody></Card>)}
+    </div>)}
   </div>;
 };
