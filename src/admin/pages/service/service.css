@@ -1,0 +1,615 @@
+/* ============================================================================
+ * Star Share Admin — Veynode-Inspired Customer Service Workspace
+ * Scoped strictly to .cs-workspace so storefront chat remains untouched.
+ * ============================================================================ */
+
+.cs-workspace {
+  background-color: var(--a-canvas);
+  color: var(--a-fg);
+}
+
+/* Hide horizontal scrollbar on compact strips without disabling scroll/swipe */
+.cs-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.cs-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Flush Veynode workspace panes (sharp hairline dividers, zero outer corner gaps) */
+.cs-pane-surface {
+  background-color: var(--a-surface);
+}
+
+/* Left conversation rail — sits calmly on the outer canvas, Veynode sidebar style */
+.cs-rail {
+  background-color: transparent;
+}
+
+.cs-conv-row {
+  border: 1px solid transparent;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.cs-conv-row:hover:not(.is-active) {
+  background-color: var(--a-sidebar-hover);
+}
+.cs-conv-row.is-pinned:not(.is-active) {
+  background-color: color-mix(in srgb, var(--a-surface) 52%, transparent);
+}
+.cs-conv-row.is-active {
+  background-color: var(--a-surface);
+  border-color: color-mix(in srgb, var(--a-border) 88%, transparent);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.045);
+}
+
+/* Subtle inline "..." trigger replaces the timestamp strictly on hover (never covers username) */
+.cs-conv-more {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+.cs-conv-time {
+  transition: opacity 120ms ease;
+}
+@media (hover: hover) {
+  .cs-conv-row:hover .cs-conv-more {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .cs-conv-row:hover .cs-conv-time {
+    opacity: 0;
+  }
+}
+
+/* Veynode ChatRoom: Transcript runs beneath the floating composer with a soft bottom fade */
+.cs-chat-room {
+  --composer-inset: 108px;
+}
+.cs-transcript-scroller {
+  padding-bottom: calc(var(--composer-inset, 108px) + 28px);
+}
+.cs-composer-dock {
+  background: linear-gradient(
+    to top,
+    var(--a-surface) 0%,
+    var(--a-surface) 64%,
+    color-mix(in srgb, var(--a-surface) 78%, transparent) 84%,
+    transparent 100%
+  );
+}
+
+/* Veynode TimeMark Separator — clean quiet label, zero heavy pill border */
+.cs-time-mark {
+  display: flex;
+  justify-content: center;
+  margin: 18px 0 8px;
+}
+.cs-time-mark > span {
+  color: var(--a-fg-subtle);
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+/* Veynode Joined Chat Bubbles (pure --a-* tokens, exact Veynode 15px / 24px / -0.006em tracking) */
+.cs-bubble {
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  padding: 8px 13px;
+  border-radius: 20px;
+  font-size: 15px;
+  font-weight: 450;
+  line-height: 24px;
+  letter-spacing: -0.006em;
+  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), border-radius 140ms var(--ease-out);
+}
+.cs-bubble.is-mine {
+  font-weight: 500;
+}
+@media (max-width: 767px) {
+  .cs-bubble {
+    font-size: 16px;
+  }
+}
+.cs-bubble.is-peer {
+  background-color: var(--a-surface-subtle);
+  border: 1px solid var(--a-border);
+  color: var(--a-fg);
+}
+.cs-bubble.is-mine {
+  background-color: var(--a-primary);
+  border: 1px solid transparent;
+  color: var(--a-primary-fg);
+}
+/* Joined corners on consecutive messages from the same speaker */
+.cs-bubble.is-peer[data-join='below'] {
+  border-bottom-left-radius: 6px;
+}
+.cs-bubble.is-peer[data-join='above'] {
+  border-top-left-radius: 6px;
+}
+.cs-bubble.is-peer[data-join='both'] {
+  border-top-left-radius: 6px;
+  border-bottom-left-radius: 6px;
+}
+.cs-bubble.is-mine[data-join='below'] {
+  border-bottom-right-radius: 6px;
+}
+.cs-bubble.is-mine[data-join='above'] {
+  border-top-right-radius: 6px;
+}
+.cs-bubble.is-mine[data-join='both'] {
+  border-top-right-radius: 6px;
+  border-bottom-right-radius: 6px;
+}
+
+/* Detached WeChat / iMessage-style reply quote chip tucked quietly above the bubble */
+.cs-reply-quote {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: min(360px, 100%);
+  padding: 5px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--a-border);
+  background-color: var(--a-surface-subtle);
+  color: var(--a-fg-muted);
+  font-size: 12px;
+  font-weight: 450;
+  line-height: 1.45;
+  cursor: pointer;
+  transition: background-color var(--dur-tint, 140ms) var(--ease-out), border-color var(--dur-tint, 140ms) var(--ease-out), color var(--dur-tint, 140ms) var(--ease-out);
+}
+.cs-reply-quote.is-mine {
+  border-bottom-right-radius: 5px;
+}
+.cs-reply-quote.is-peer {
+  border-bottom-left-radius: 5px;
+}
+@media (hover: hover) {
+  .cs-reply-quote:hover {
+    background-color: var(--a-surface-active);
+    border-color: var(--a-border-strong);
+    color: var(--a-fg);
+  }
+}
+
+/* Inline quote block fallback (when quote appears mid-message without separate body) */
+.cs-quote-block {
+  margin: 0;
+  padding: 5px 9px;
+  border-radius: 9px;
+  border-left: 2.5px solid var(--a-primary);
+  background-color: color-mix(in srgb, var(--a-fg) 4.5%, transparent);
+  color: var(--a-fg-muted);
+  font-size: 12.5px;
+  font-weight: 450;
+  line-height: 1.5;
+}
+.cs-bubble.is-mine .cs-quote-block {
+  border-left-color: rgba(255, 255, 255, 0.72);
+  background-color: rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.92);
+}
+
+/* Picture tiles */
+.cs-picture-tile {
+  cursor: zoom-in;
+}
+
+/* In-Talk Search Highlight */
+.cs-find-mark {
+  background-color: rgba(250, 204, 21, 0.36);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+.cs-find-mark.is-active {
+  background-color: #f59e0b;
+  color: #111827;
+}
+.cs-msg-highlight .cs-bubble {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--a-warning) 55%, transparent);
+}
+
+/* Veynode ScrollToEnd Floating Glass Circle / Capsule */
+.cs-scroll-to-end {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--composer-inset, 108px) + 10px);
+  z-index: 15;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--a-surface-elevated) 88%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--a-fg);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--a-fg) 10%, transparent),
+    0 4px 14px -2px rgba(11, 13, 18, 0.14);
+  cursor: pointer;
+  translate: -50% 0;
+  scale: 1;
+  opacity: 1;
+  transition:
+    translate 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    scale 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 140ms ease,
+    box-shadow 140ms ease;
+}
+:root.dark .cs-scroll-to-end,
+.admin-v2[data-theme='dark'] .cs-scroll-to-end {
+  background-color: color-mix(in srgb, var(--a-surface-elevated) 92%, transparent);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 6px 18px -2px rgba(0, 0, 0, 0.55);
+}
+.cs-scroll-to-end[data-news='count'] {
+  padding: 0 12px 0 6px;
+}
+.cs-scroll-to-end-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+.cs-scroll-to-end[data-news='count'] .cs-scroll-to-end-icon {
+  background-color: var(--a-primary);
+  color: var(--a-primary-fg);
+}
+.cs-scroll-to-end-label {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .cs-scroll-to-end:hover {
+    background-color: var(--a-surface-elevated);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--a-fg) 16%, transparent),
+      0 6px 18px -2px rgba(11, 13, 18, 0.18);
+  }
+}
+.cs-scroll-to-end:active {
+  translate: -50% 1px;
+  scale: 0.96;
+  transition-duration: 70ms;
+}
+.cs-scroll-to-end[data-shown='false'] {
+  translate: -50% 10px;
+  scale: 0.92;
+  opacity: 0;
+  pointer-events: none;
+  transition-duration: 140ms;
+}
+
+/* Veynode GPU-Composited Shimmer for AI Progress Title */
+.cs-shimmer-text {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+}
+.cs-shimmer-text::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 240%;
+  pointer-events: none;
+  background: linear-gradient(
+    110deg,
+    transparent 35%,
+    color-mix(in srgb, var(--a-surface) 70%, transparent) 50%,
+    transparent 65%
+  );
+  animation: cs-veynode-shimmer 1.8s linear infinite;
+}
+@keyframes cs-veynode-shimmer {
+  from {
+    transform: translateX(-65%);
+  }
+  to {
+    transform: translateX(65%);
+  }
+}
+
+/* Veynode Composer Multiline Scroll Fade Mask */
+.cs-veynode-composer.is-overflowing .cs-veynode-textarea {
+  mask-image: linear-gradient(to top, transparent 0, #000 18px);
+  padding-bottom: 10px;
+}
+
+/* Veynode Floating Capsule Composer */
+.cs-veynode-composer {
+  position: relative;
+  border-radius: 20px;
+  border: 1px solid var(--a-border);
+  background-color: var(--a-surface-elevated);
+  box-shadow: 0 2px 10px -2px rgba(11, 13, 18, 0.06), 0 0 0 1px rgba(11, 13, 18, 0.02);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+:root.dark .cs-veynode-composer,
+.admin-v2[data-theme='dark'] .cs-veynode-composer {
+  box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+.cs-veynode-composer:focus-within {
+  border-color: var(--a-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--a-primary) 14%, transparent),
+    0 8px 24px -10px rgba(11, 13, 18, 0.16);
+}
+.cs-veynode-composer.is-dragging {
+  border-color: var(--a-primary);
+  background-color: var(--a-primary-soft);
+}
+
+.cs-veynode-textarea {
+  width: 100%;
+  resize: none;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--a-fg);
+  font-size: 15px;
+  line-height: 24px;
+  letter-spacing: -0.006em;
+  min-height: 44px;
+  max-height: 180px;
+}
+@media (max-width: 767px) {
+  .cs-veynode-textarea {
+    font-size: 16px;
+  }
+}
+.cs-veynode-textarea::placeholder {
+  color: var(--a-fg-subtle);
+}
+
+/* Subtle AI Draft Card — clean neutral card with thin status accent */
+.cs-workspace .cs-ai-draft-card {
+  border: 1px solid var(--a-border);
+  border-left: 3px solid var(--a-primary);
+  background-color: var(--a-surface-subtle);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+}
+.cs-workspace .cs-ai-draft-card.is-stale,
+.cs-workspace .cs-ai-draft-card.is-expired {
+  border-color: var(--a-warning-border);
+  border-left: 3px solid var(--a-warning);
+  background-color: color-mix(in srgb, var(--a-warning-soft) 55%, var(--a-surface));
+}
+.cs-workspace .cs-ai-draft-content {
+  border-radius: 10px;
+  border: 1px solid var(--a-border);
+  background-color: var(--a-surface);
+  color: var(--a-fg);
+  padding: 10px 12px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  max-height: 144px;
+}
+.cs-workspace .cs-ai-draft-title {
+  font-size: 13px;
+  color: var(--a-fg);
+}
+.cs-workspace .cs-ai-draft-title svg {
+  color: var(--a-primary-text);
+}
+.cs-workspace .cs-muted {
+  color: var(--a-fg-muted);
+  font-size: 12px;
+}
+.cs-workspace .cs-ai-draft-warning {
+  color: var(--a-warning);
+  font-size: 12px;
+}
+
+.cs-workspace .cs-assist-progress {
+  border: 1px solid var(--a-primary-soft-border);
+  background-color: var(--a-primary-soft);
+  border-radius: 14px;
+  padding: 10px 14px;
+  margin-bottom: 8px;
+}
+.cs-workspace .cs-assist-progress-title svg {
+  color: var(--a-primary-text);
+}
+.cs-workspace .cs-assist-steps span.done {
+  background: var(--a-primary);
+}
+.cs-workspace .cs-assist-steps span.active {
+  background: var(--a-primary-soft-border);
+}
+.cs-workspace .cs-assist-steps span.active::after {
+  background: var(--a-primary);
+}
+
+/* Keep HeroUI nested controls inside .cs-workspace aligned to Veynode neutral tokens */
+.cs-workspace [data-slot='input-wrapper'],
+.cs-workspace [data-slot='trigger'] {
+  background-color: var(--a-surface);
+  border: 1px solid var(--a-border);
+  box-shadow: none;
+}
+.cs-workspace [data-slot='input-wrapper']:hover,
+.cs-workspace [data-slot='trigger']:hover {
+  border-color: var(--a-border-strong);
+}
+
+.cs-workspace button:active:not(:disabled):not(.cs-conv-row button):not(.cs-scroll-to-end) {
+  translate: 0 1px;
+  scale: 0.98;
+  transition-duration: var(--dur-press, 70ms);
+}
+
+/* Pure neutral dark backdrop for Viewer.js lightbox */
+.viewer-backdrop {
+  background-color: rgba(0, 0, 0, 0.82) !important;
+}
+
+/* Freely Draggable Floating AI Draft Panel */
+.cs-workspace .cs-ai-floating-panel {
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  max-height: min(68vh, 520px);
+  border-radius: 16px;
+  border: 1px solid var(--a-border-strong);
+  background-color: var(--a-surface-elevated);
+  box-shadow: 0 18px 42px -12px rgba(11, 13, 18, 0.22), 0 4px 14px -4px rgba(11, 13, 18, 0.08);
+  backdrop-filter: blur(12px);
+  overflow: hidden;
+  transition: box-shadow 150ms ease, border-color 150ms ease;
+}
+:root.dark .cs-workspace .cs-ai-floating-panel,
+.admin-v2[data-theme='dark'] .cs-workspace .cs-ai-floating-panel {
+  box-shadow: 0 22px 50px -10px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.cs-workspace .cs-ai-floating-panel.is-warning {
+  border-color: var(--a-warning-border);
+}
+.cs-workspace .cs-ai-floating-panel.is-danger {
+  border-color: rgba(201, 54, 54, 0.45);
+}
+.cs-workspace .cs-ai-floating-panel.is-dragging,
+.cs-workspace .cs-ai-floating-panel.is-resizing {
+  user-select: none;
+  box-shadow: 0 24px 56px -12px rgba(11, 13, 18, 0.3), 0 0 0 2px color-mix(in srgb, var(--a-primary) 28%, transparent);
+}
+
+.cs-workspace .cs-ai-floating-handle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px 7px 12px;
+  border-bottom: 1px solid var(--a-border);
+  background-color: var(--a-surface-subtle);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.cs-workspace .cs-ai-floating-panel.is-warning .cs-ai-floating-handle {
+  background-color: color-mix(in srgb, var(--a-warning-soft) 72%, var(--a-surface));
+  border-bottom-color: var(--a-warning-border);
+}
+.cs-workspace .cs-ai-floating-panel.is-dragging .cs-ai-floating-handle {
+  cursor: grabbing;
+}
+.cs-workspace .cs-ai-floating-icon {
+  color: var(--a-primary-text);
+}
+.cs-workspace .cs-ai-floating-panel.is-warning .cs-ai-floating-icon {
+  color: var(--a-warning);
+}
+
+.cs-workspace .cs-ai-floating-body {
+  overflow-y: auto;
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cs-workspace .cs-ai-floating-body .cs-ai-draft-card,
+.cs-workspace .cs-ai-floating-body .cs-assist-progress,
+.cs-workspace .cs-ai-floating-body .cs-assist-failed {
+  margin-bottom: 0;
+}
+.cs-workspace .cs-ai-floating-body .cs-ai-draft-card {
+  border: 0;
+  border-left: 0;
+  background-color: transparent;
+  padding: 0;
+  border-radius: 0;
+  animation: none;
+}
+.cs-workspace .cs-ai-floating-body .cs-ai-draft-card.is-stale,
+.cs-workspace .cs-ai-floating-body .cs-ai-draft-card.is-expired {
+  background-color: transparent;
+}
+.cs-workspace .cs-ai-floating-body .cs-ai-draft-content {
+  max-height: 220px;
+}
+
+.cs-workspace .cs-ai-floating-resize-handle {
+  position: absolute;
+  top: 34px;
+  right: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.cs-workspace .cs-ai-floating-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  width: 3px;
+  height: 28px;
+  border-radius: 999px;
+  background-color: var(--a-border-strong);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 140ms ease;
+}
+.cs-workspace .cs-ai-floating-panel:hover .cs-ai-floating-resize-handle::after,
+.cs-workspace .cs-ai-floating-panel.is-resizing .cs-ai-floating-resize-handle::after {
+  opacity: 0.75;
+}
+
+/* Collapsed Draggable Floating Pill */
+.cs-workspace .cs-ai-floating-pill {
+  z-index: 35;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 10px 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--a-border-strong);
+  background-color: var(--a-surface-elevated);
+  color: var(--a-fg);
+  font-size: 12.5px;
+  box-shadow: 0 10px 26px -8px rgba(11, 13, 18, 0.24), 0 2px 6px rgba(11, 13, 18, 0.08);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  transition: box-shadow 140ms ease, transform 140ms ease, border-color 140ms ease;
+}
+.cs-workspace .cs-ai-floating-pill:hover {
+  border-color: var(--a-primary);
+}
+.cs-workspace .cs-ai-floating-pill.is-warning {
+  border-color: var(--a-warning-border);
+  background-color: color-mix(in srgb, var(--a-warning-soft) 85%, var(--a-surface-elevated));
+}
+.cs-workspace .cs-ai-floating-pill.is-warning .cs-ai-floating-pill-icon {
+  color: var(--a-warning);
+}
+.cs-workspace .cs-ai-floating-pill.is-primary .cs-ai-floating-pill-icon {
+  color: var(--a-primary-text);
+}
+.cs-workspace .cs-ai-floating-pill.is-danger {
+  border-color: rgba(201, 54, 54, 0.45);
+}
+.cs-workspace .cs-ai-floating-pill.is-dragging {
+  cursor: grabbing;
+  box-shadow: 0 16px 34px -8px rgba(11, 13, 18, 0.32);
+}

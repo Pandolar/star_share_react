@@ -2,10 +2,10 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Chip, Spinner } from '@heroui/react';
 import { Check, X } from 'lucide-react';
 import siteApi from '../../services/siteApi';
-import { showToast } from '../../components/Toast';
+import { showToast } from '../Toast';
 import type { SiteDomainRule } from '../../types/site';
-import AdminConfirmDialog, { type ConfirmRequest } from '../../admin/ConfirmDialog';
-import { ErrorBlock } from '../../admin/ui';
+import AdminConfirmDialog, { type ConfirmRequest } from '../../admin-old/core/ConfirmDialog';
+import { ErrorBlock } from '../../admin-old/core/ui';
 
 interface Props {
   siteId: number;

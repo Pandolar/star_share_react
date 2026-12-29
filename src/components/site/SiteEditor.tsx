@@ -7,7 +7,7 @@ import { siteFeatureLabels, sitePermissionLabels } from '../../types/site';
 import { UserMarkdown } from '../UserMarkdown';
 import AdminDistributorSelect from './AdminDistributorSelect';
 import { SpreadFields, TrialPrice, validRule } from './AdminSpread';
-import { useUnsavedGuard } from '../../admin/useAdminDraft';
+import { useUnsavedGuard } from '../../admin-old/core/useAdminDraft';
 
 interface Props {
   site: DistributorSite;

@@ -1,6 +1,6 @@
 import { lazy, ComponentType } from 'react';
 import { isStaleAssetError, recoverStaleAssets } from './assetRecovery';
-import { clearPendingNavigation, notifyChunkLoading } from '../components/admin/navPending';
+import { clearPendingNavigation, notifyChunkLoading } from '../admin/lib/navPending';
 
 /**
  * 包装 React.lazy：动态 import 失败时先判断是否为「部署后旧 chunk 已下线」的资源版本不一致

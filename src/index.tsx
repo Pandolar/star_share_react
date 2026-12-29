@@ -1,5 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import '@fontsource-variable/jetbrains-mono';
 import './i18n';
 import AppProviders from './i18n/AppProviders';
 import './styles/globals.css';
@@ -9,7 +10,7 @@ import { stripRecoveryParam } from './utils/assetRecovery';
 import { enableChunkCacheBypass } from './utils/chunkCacheBypass';
 import { installGlobalClientErrorHandlers } from './services/clientLogger';
 import { mobileInstall } from './utils/installPolicy';
-import { applyAdminThemeOnBoot } from './admin/theme';
+import { applyAdminThemeOnBoot } from './admin/lib/theme';
 
 applyAdminThemeOnBoot();
 

@@ -1,5 +1,4 @@
-/// <reference types="react-scripts" />
-/// <reference types="styled-jsx/style" />
+/// <reference types="vite/client" />
 
 interface ChatwootSDK {
   run: (config: { websiteToken: string; baseUrl: string }) => void;

@@ -1,0 +1,580 @@
+/* ============================================================================
+ * Star Share Admin — Veynode AAA Contrast + @radix-ui/colors 12-Step Scale
+ * Scoped strictly to .admin-v2 and [data-admin-v2-portal] so storefront HeroUI
+ * styles remain completely untouched.
+ * ============================================================================ */
+
+@import '@radix-ui/colors/gray.css';
+@import '@radix-ui/colors/gray-dark.css';
+@import '@radix-ui/colors/blue.css';
+@import '@radix-ui/colors/blue-dark.css';
+@import '@radix-ui/colors/green.css';
+@import '@radix-ui/colors/green-dark.css';
+@import '@radix-ui/colors/amber.css';
+@import '@radix-ui/colors/amber-dark.css';
+@import '@radix-ui/colors/red.css';
+@import '@radix-ui/colors/red-dark.css';
+@import './veynode-motion.css';
+
+/* Only CSS custom properties on [data-admin-v2-portal] so Tailwind text-* utilities
+   on portal roots (e.g. TooltipContent) are NEVER overridden by unlayered color rules. */
+.admin-v2,
+[data-admin-v2-portal] {
+  /* Veynode Plain Neutral Light Palette (theme.css: "The neutrals are plain greys; blue is for the accent only.") */
+  --a-canvas: #f2f2f3;
+  --a-surface: #ffffff;
+  --a-topbar-bg: rgba(255, 255, 255, 0.9);
+  --a-surface-subtle: #f7f7f8;
+  --a-surface-elevated: #ffffff;
+  --a-surface-hover: rgba(11, 13, 18, 0.048);
+  --a-surface-active: #efeff1;
+  --a-border: #e6e6e9;
+  --a-border-strong: #d4d4d9;
+  --a-input-bg: #ffffff;
+  --a-input-border: #dcdce0;
+  --a-input-border-hover: #b4b4bc;
+
+  /* Calibrated pure neutral ink hierarchy */
+  --a-fg: #111113;             /* Veynode oklch(0.145 0 0) */
+  --a-fg-muted: #5c5c64;       /* 6.5:1 AA+ on #fff */
+  --a-fg-subtle: #76767e;      /* 4.5:1 AA  on #fff */
+
+  /* Pure neutral backdrop scrim (zero navy/blue tint) */
+  --a-backdrop: rgba(11, 13, 18, 0.32);
+
+  /* Skeleton Shimmer Tokens (pure neutral) */
+  --a-skeleton-base: rgba(11, 13, 18, 0.06);
+  --a-skeleton-highlight: rgba(11, 13, 18, 0.11);
+  --a-skeleton-duration: 1.5s;
+
+  /* Search match highlight (warm amber, distinct from blue accent) */
+  --a-highlight-bg: rgba(250, 204, 21, 0.34);
+  --a-highlight-fg: #111113;
+
+  /* Tooltip inverted high-contrast tokens */
+  --a-tooltip-bg: #18181b;
+  --a-tooltip-fg: #ffffff;
+  --a-tooltip-border: #27272a;
+
+  /* Veynode Cobalt-Blue Accent (reserved for primary actions, switches, links & charts) */
+  --a-primary: #1073e4;
+  --a-primary-hover: #0d64c9;
+  --a-primary-fg: #ffffff;
+  --a-primary-text: #0a62d2;   /* Veynode --info */
+  --a-primary-soft: #e6f0ff;   /* Softened Veynode --info-tint */
+  --a-primary-soft-border: #c2dcff;
+  --a-primary-ring: rgba(16, 115, 228, 0.18);
+
+  /* Veynode Calibrated Semantic States (exact theme.css tints) */
+  --a-success: #057c4f;
+  --a-success-soft: #dbf5e9;
+  --a-success-border: #a7e3c7;
+
+  --a-warning: #8a5200;
+  --a-warning-soft: #fff1dc;
+  --a-warning-border: #f0d2a2;
+
+  --a-danger: #c0362b;
+  --a-danger-solid: #c0362b;
+  --a-danger-hover: #a62c22;
+  --a-danger-fg: #ffffff;
+  --a-danger-soft: #fde4e1;
+  --a-danger-border: #f5bfb9;
+
+  --a-indigo-bg: #eef2ff;
+  --a-indigo-fg: #4338ca;
+  --a-indigo-border: #c7d2fe;
+
+  --a-violet-soft: #f5f3ff;
+  --a-violet-fg: #6d28d9;
+  --a-violet-border: #ddd6fe;
+
+  --a-gold-soft: #fef7e6;
+  --a-gold-fg: #9a5b00;
+  --a-gold-border: #f3d28f;
+
+  --a-shadow-inset: 0 0 0 1px rgba(15, 18, 25, 0.05), 0 1px 2px rgba(11, 13, 18, 0.04);
+  --a-shadow-float: 0 0 0 1px rgba(15, 18, 25, 0.08), 0 4px 12px rgba(11, 13, 18, 0.06), 0 16px 36px -10px rgba(11, 13, 18, 0.16);
+  --a-shadow-sticky: -8px 0 14px -10px rgba(11, 13, 18, 0.12);
+  --a-shadow-sticky-left: 8px 0 14px -10px rgba(11, 13, 18, 0.12);
+  --a-shadow-sticky-top: 0 6px 12px -8px rgba(11, 13, 18, 0.12);
+
+  /* Veynode Dotted Paper + Sidebar Tokens (packages/ui/src/styles/paper.css & theme.css) */
+  --a-paper-color: #f2f2f3;
+  --a-paper-dots: #dadade;
+  --a-paper: radial-gradient(var(--a-paper-dots) 1.1px, transparent 1.3px) 0 0 / 16px 16px var(--a-paper-color);
+  --a-sheet-edge: rgba(15, 18, 25, 0.06);
+  --a-sheet-shadow: 0 8px 28px rgba(11, 13, 18, 0.07), 0 0 0 1px var(--a-sheet-edge);
+  --a-sidebar-hover: rgba(11, 13, 18, 0.05);
+  --a-sidebar-active: rgba(11, 13, 18, 0.09);
+  --a-emboss-light: #ffffff;
+  --a-emboss-dark: #dfdfe2;
+  --a-engrave: 0 1px 0 rgba(255, 255, 255, 0.85);
+
+  --a-control-h: 34px;
+  --a-control-radius: 9px;
+
+  font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif);
+  font-weight: 450;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:root.dark .admin-v2,
+.admin-v2[data-theme='dark'],
+:root.dark [data-admin-v2-portal],
+:root[data-admin-theme='dark'] .admin-v2,
+:root[data-admin-theme='dark'] [data-admin-v2-portal] {
+  /* Veynode Exact Dark Neutral Scale (theme.css L240-303) */
+  --a-canvas: #0c0c0e;
+  --a-surface: #18181b;
+  --a-topbar-bg: rgba(24, 24, 27, 0.9);
+  --a-surface-subtle: #1f1f23;
+  --a-surface-elevated: #242428;
+  --a-surface-hover: rgba(255, 255, 255, 0.06);
+  --a-surface-active: #2a2a2e;
+  --a-border: rgba(255, 255, 255, 0.1);
+  --a-border-strong: rgba(255, 255, 255, 0.18);
+  --a-input-bg: #1f1f23;
+  --a-input-border: rgba(255, 255, 255, 0.14);
+  --a-input-border-hover: rgba(255, 255, 255, 0.26);
+
+  /* Veynode dark ink hierarchy */
+  --a-fg: #f5f5f7;
+  --a-fg-muted: #a1a1aa;
+  --a-fg-subtle: #7c7c83;
+
+  /* Pure neutral dark backdrop scrim */
+  --a-backdrop: rgba(0, 0, 0, 0.62);
+
+  /* Dark Skeleton Shimmer Tokens */
+  --a-skeleton-base: rgba(255, 255, 255, 0.06);
+  --a-skeleton-highlight: rgba(255, 255, 255, 0.12);
+  --a-skeleton-duration: 1.5s;
+
+  /* Search match highlight in dark mode */
+  --a-highlight-bg: rgba(250, 204, 21, 0.24);
+  --a-highlight-fg: #fde68a;
+
+  /* Tooltip inverted high-contrast tokens in dark mode */
+  --a-tooltip-bg: #f5f5f7;
+  --a-tooltip-fg: #09090b;
+  --a-tooltip-border: rgba(255, 255, 255, 0.2);
+
+  --a-primary: #1073e4;
+  --a-primary-hover: #2b86f0;
+  --a-primary-fg: #ffffff;
+  --a-primary-text: #5ea4ff;   /* Veynode --info */
+  --a-primary-soft: #223147;   /* Veynode --info-tint */
+  --a-primary-soft-border: rgba(94, 164, 255, 0.32);
+  --a-primary-ring: rgba(94, 164, 255, 0.24);
+
+  --a-success: #2fd08a;        /* Veynode --done */
+  --a-success-soft: #1a3931;   /* Veynode --done-tint */
+  --a-success-border: rgba(47, 208, 138, 0.28);
+
+  --a-warning: #ffb337;        /* Veynode --waiting */
+  --a-warning-soft: #3f3423;   /* Veynode --waiting-tint */
+  --a-warning-border: rgba(255, 179, 55, 0.28);
+
+  --a-danger: #ff6d72;         /* Veynode --failed */
+  --a-danger-solid: #d94146;
+  --a-danger-hover: #e55257;
+  --a-danger-fg: #ffffff;
+  --a-danger-soft: #3f262c;    /* Veynode --failed-tint */
+  --a-danger-border: rgba(255, 109, 114, 0.3);
+
+  --a-indigo-bg: rgba(99, 102, 241, 0.18);
+  --a-indigo-fg: #a5b4fc;
+  --a-indigo-border: rgba(129, 140, 248, 0.34);
+
+  --a-violet-soft: rgba(139, 92, 246, 0.18);
+  --a-violet-fg: #c4b5fd;
+  --a-violet-border: rgba(167, 139, 250, 0.34);
+
+  --a-gold-soft: rgba(245, 158, 11, 0.16);
+  --a-gold-fg: #fcd34d;
+  --a-gold-border: rgba(251, 191, 36, 0.34);
+
+  --a-shadow-inset: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 1px 3px rgba(0, 0, 0, 0.4);
+  --a-shadow-float: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 20px 48px -12px rgba(0, 0, 0, 0.7);
+  --a-shadow-sticky: -10px 0 18px -10px rgba(0, 0, 0, 0.55);
+  --a-shadow-sticky-left: 10px 0 18px -10px rgba(0, 0, 0, 0.55);
+  --a-shadow-sticky-top: 0 8px 16px -8px rgba(0, 0, 0, 0.55);
+
+  /* Veynode Dark Dotted Paper + Sidebar Tokens */
+  --a-paper-color: #0c0c0e;
+  --a-paper-dots: #26262a;
+  --a-paper: radial-gradient(var(--a-paper-dots) 1.1px, transparent 1.3px) 0 0 / 16px 16px var(--a-paper-color);
+  --a-sheet-edge: rgba(255, 255, 255, 0.07);
+  --a-sheet-shadow: 0 10px 32px rgba(0, 0, 0, 0.48), 0 0 0 1px var(--a-sheet-edge);
+  --a-sidebar-hover: rgba(255, 255, 255, 0.06);
+  --a-sidebar-active: rgba(255, 255, 255, 0.12);
+  --a-emboss-light: rgba(255, 255, 255, 0.06);
+  --a-emboss-dark: rgba(0, 0, 0, 0.32);
+  --a-engrave: none;
+}
+
+@media (max-width: 767px) {
+  .admin-v2,
+  [data-admin-v2-portal] {
+    --a-paper: var(--a-paper-color);
+    --a-control-h: 38px;
+    --a-control-radius: 10px;
+  }
+}
+
+.admin-v2 {
+  background-color: var(--a-canvas);
+  color: var(--a-fg);
+  font-size: 14px;
+  font-weight: 500;
+  min-height: 100vh;
+}
+
+.admin-v2 p,
+.admin-v2 td {
+  font-weight: 450;
+}
+
+.admin-v2 h1,
+.admin-v2 h2,
+.admin-v2 h3 {
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.admin-v2 th,
+.admin-v2 strong,
+.admin-v2 b {
+  font-weight: 600;
+}
+
+/* Veynode Paper Shell & Floating Sheet (packages/ui/src/styles/paper.css) */
+.a-paper-shell {
+  background: var(--a-paper);
+}
+
+@media (min-width: 768px) {
+  html:has(.a-paper-shell),
+  html:has(.a-paper-shell) body,
+  html:has(.cs-workspace),
+  html:has(.cs-workspace) body {
+    height: 100%;
+    overflow: hidden;
+    scrollbar-gutter: auto;
+  }
+  .a-paper-shell {
+    height: 100dvh;
+    max-height: 100dvh;
+    min-height: 0 !important;
+    overflow: hidden;
+  }
+  .a-sidebar-inset {
+    height: calc(100dvh - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow: hidden;
+    border-radius: 18px;
+    box-shadow: var(--a-sheet-shadow);
+  }
+  #admin-main-content {
+    flex: 1 1 0%;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+}
+
+.a-sidebar-engrave {
+  text-shadow: var(--a-engrave);
+}
+
+.a-sidebar-nav-fade {
+  padding-bottom: 1.5rem;
+  mask-image: linear-gradient(to top, transparent, #000 1.5rem);
+  -webkit-mask-image: linear-gradient(to top, transparent, #000 1.5rem);
+}
+
+.a-sidebar-item:hover:not([aria-current='page']) {
+  background-color: var(--a-sidebar-hover);
+}
+
+.a-sidebar-item[aria-current='page'] {
+  background-color: var(--a-sidebar-active);
+}
+
+.a-sidebar-footer-card {
+  border-radius: 12px;
+  background-color: var(--a-surface);
+  box-shadow:
+    inset 0 1px 0 var(--a-emboss-light),
+    0 1px 0 var(--a-emboss-dark);
+}
+
+/* ============================================================================
+ * Rolling Numeric / Money Typography (inspired by nicecode-tools / CrychicUI)
+ * ============================================================================ */
+.a-rolling-num {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.a-digit-reel {
+  position: relative;
+  display: inline-block;
+  height: 1.15em;
+  width: 0.62em;
+  overflow: hidden;
+  vertical-align: -0.14em;
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+}
+
+.a-digit-track {
+  display: flex;
+  flex-direction: column;
+  will-change: transform;
+  transition: transform 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.a-digit-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.15em;
+  line-height: 1.15em;
+}
+
+.a-num-sep {
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .a-digit-track {
+    transition-duration: 1ms !important;
+  }
+}
+
+/* ============================================================================
+ * Veynode-Calibrated Floating Pill Scrollbars
+ * Note: Chromium 121+ ignores ::-webkit-scrollbar whenever scrollbar-width is set,
+ * falling back to OS scrollbars with stepper arrows. Scope scrollbar-width strictly
+ * to non-WebKit engines (Firefox) via @supports.
+ * ============================================================================ */
+@supports not selector(::-webkit-scrollbar) {
+  .admin-v2,
+  .admin-v2 *,
+  [data-admin-v2-portal] * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--a-fg) 18%, transparent) transparent;
+  }
+  .admin-v2 .a-scrollbar-subtle {
+    scrollbar-color: transparent transparent;
+  }
+  .admin-v2 .a-scrollbar-subtle:hover {
+    scrollbar-color: color-mix(in srgb, var(--a-fg) 18%, transparent) transparent;
+  }
+}
+
+.admin-v2 ::-webkit-scrollbar,
+[data-admin-v2-portal] ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.admin-v2 ::-webkit-scrollbar-button,
+[data-admin-v2-portal] ::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.admin-v2 ::-webkit-scrollbar-track,
+.admin-v2 ::-webkit-scrollbar-corner,
+[data-admin-v2-portal] ::-webkit-scrollbar-track,
+[data-admin-v2-portal] ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.admin-v2 ::-webkit-scrollbar-thumb,
+[data-admin-v2-portal] ::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--a-fg) 14%, transparent);
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  background-clip: content-box;
+}
+
+.admin-v2 ::-webkit-scrollbar-thumb:hover,
+[data-admin-v2-portal] ::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--a-fg) 28%, transparent);
+}
+
+.admin-v2 ::-webkit-scrollbar-thumb:active,
+[data-admin-v2-portal] ::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in srgb, var(--a-fg) 42%, transparent);
+}
+
+/* Hover-reveal ultra-quiet scrollbar for sidebar nav & conversation rail */
+.admin-v2 .a-scrollbar-subtle::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.admin-v2 .a-scrollbar-subtle::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border: 1px solid transparent;
+  background-clip: content-box;
+}
+
+.admin-v2 .a-scrollbar-subtle:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--a-fg) 16%, transparent);
+}
+
+.admin-v2 .a-scrollbar-subtle::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--a-fg) 30%, transparent);
+}
+
+/* Density adjustments for compact mode */
+.admin-v2[data-density='compact'] .a-table-cell {
+  padding-top: 0.3rem;
+  padding-bottom: 0.3rem;
+}
+
+.admin-v2[data-density='compact'] .a-table-head {
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
+}
+
+/* Legacy bridge inside AdminShell: inherit exact neutral charcoal/white palette */
+.admin-legacy-bridge.admin-shell {
+  min-height: auto;
+  background: transparent;
+}
+
+/* ============================================================================
+ * NiceClaw-Inspired Shimmer Skeleton System
+ * Smooth directional highlight sweep instead of jarring opacity pulsing.
+ * ============================================================================ */
+.a-skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--a-skeleton-base, rgb(18 18 18 / 7%));
+  border-radius: 6px;
+}
+
+.a-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 25%,
+    var(--a-skeleton-highlight, rgb(18 18 18 / 14%)) 50%,
+    transparent 75%
+  );
+  transform: translateX(-100%);
+  animation: a-skeleton-shimmer var(--a-skeleton-duration, 1.5s) ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes a-skeleton-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.a-highlight {
+  background-color: var(--a-highlight-bg);
+  color: var(--a-highlight-fg);
+  border-radius: 3px;
+  padding: 0 2px;
+  font-weight: 600;
+}
+
+/* Mobile responsive polish: flatten filter-bar left wrapper so trailing refresh button
+   flows inline instead of dropping to a lone orphan row on < 640px screens. */
+@media (max-width: 639px) {
+  .a-filter-bar > div:first-child {
+    display: contents;
+  }
+  .a-filter-bar > button:last-child {
+    margin-left: auto;
+  }
+}
+
+/* Mobile DataTable cards: normalize desktop right-aligned cell buttons to flush-left under labels */
+.a-mobile-card-val > button {
+  justify-content: flex-start;
+  padding-left: 0;
+  padding-right: 0.375rem;
+  min-width: 0;
+  height: auto;
+  min-height: 24px;
+}
+
+/* Secret / API-key masking without <input type="password"> so Chromium Password Manager
+   never hijacks nearby search or config inputs as login username fields. */
+.a-input-secret {
+  -webkit-text-security: disc;
+}
+
+.admin-v2 input[type='search']::-webkit-search-decoration,
+.admin-v2 input[type='search']::-webkit-search-cancel-button,
+.admin-v2 input[type='search']::-webkit-search-results-button,
+.admin-v2 input[type='search']::-webkit-search-results-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* Subtle portal animations — aligned to Veynode motion curves */
+@keyframes a-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes a-zoom-in {
+  from { opacity: 0; scale: 0.95; }
+  to { opacity: 1; scale: 1; }
+}
+
+@keyframes a-sheet-in {
+  from { translate: 100% 0; }
+  to { translate: 0 0; }
+}
+
+@keyframes a-sheet-left-in {
+  from { translate: -100% 0; }
+  to { translate: 0 0; }
+}
+
+@keyframes a-pop-in {
+  from { opacity: 0; scale: 0.95; }
+  to { opacity: 1; scale: 1; }
+}
+
+.a-anim-fade { animation: a-fade-in var(--dur-pop, 220ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); }
+.a-anim-dialog { animation: a-zoom-in var(--dur-pop, 220ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); }
+.a-anim-sheet-right { animation: a-sheet-in var(--dur-glide, 260ms) var(--ease-morph, cubic-bezier(0.32, 0.72, 0, 1)); }
+.a-anim-sheet-left { animation: a-sheet-left-in var(--dur-glide, 260ms) var(--ease-morph, cubic-bezier(0.32, 0.72, 0, 1)); }
+.a-anim-pop { animation: a-pop-in var(--dur-pop, 220ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .a-skeleton::after,
+  [data-slot='trace-spark'] > .veynode-spark-strip,
+  [data-slot='trace-line'][data-status='running'] > [data-slot='trace-title']::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+  .a-anim-fade,
+  .a-anim-dialog,
+  .a-anim-sheet-right,
+  .a-anim-sheet-left,
+  .a-anim-pop,
+  .a-pending-enter {
+    animation: none !important;
+  }
+}

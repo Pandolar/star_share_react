@@ -1,0 +1,1 @@
+import{t}from"./createLucideIcon.BIUA-s0b.chunk.js";var e={name:`gauge`,size:24,node:[[`path`,{d:`m12 14 4-4`,key:`9kzdfg`}],[`path`,{d:`M3.34 19a10 10 0 1 1 17.32 0`,key:`19p75a`}]]};e.node;var n=t(e);export{n as t};

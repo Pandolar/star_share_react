@@ -139,6 +139,26 @@ export default function SiteHead() {
   const selfHome = isHome && isSelf;
   const favicon = logo || (isSelf ? `${publicUrl}/favicon.ico` : neutralIcon);
 
+  // React 19 + react-helmet-async v3 hoists <link rel="icon"> without removing the static
+  // neutral placeholder in index.html, causing Chrome to stick to the blank 1x1 GIF.
+  // Sync the single canonical icon link in document.head directly so favicon always updates.
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const links = Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="shortcut icon"]'));
+    let link = links[0];
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'icon';
+      document.head.appendChild(link);
+    }
+    for (let i = 1; i < links.length; i += 1) {
+      links[i].remove();
+    }
+    if (link.getAttribute('href') !== favicon) {
+      link.setAttribute('href', favicon);
+    }
+  }, [favicon]);
+
   return (
     <>
       <Helmet>
@@ -152,7 +172,6 @@ export default function SiteHead() {
         {!selfHome && !site.loading && <meta name="robots" content="noindex, follow" />}
         <meta name="theme-color" content={selfHome ? '#fafbfc' : '#ffffff'} />
         {brand && <meta name="application-name" content={brand} />}
-        <link rel="icon" href={favicon} />
         {manifest && <link rel="manifest" href={manifest} />}
       </Helmet>
     </>

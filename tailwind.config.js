@@ -3,8 +3,8 @@ const { heroui } = require("@heroui/react");
 
 module.exports = {
   content: [
+    "./index.html",
     "./src/**/*.{js,jsx,ts,tsx}",
-    "./public/index.html",
     "./node_modules/@heroui/theme/dist/**/*.{js,ts,jsx,tsx}"
   ],
   darkMode: "class",
@@ -25,22 +25,17 @@ module.exports = {
         sans: [
           '-apple-system',
           'BlinkMacSystemFont',
-          'Segoe UI',
-          'Roboto',
-          'Oxygen',
-          'Ubuntu',
-          'Cantarell',
-          'Fira Sans',
-          'Droid Sans',
-          'Helvetica Neue',
+          '"PingFang SC"',
+          'system-ui',
           'sans-serif'
         ],
         mono: [
-          'source-code-pro',
+          '"JetBrains Mono Variable"',
+          'ui-monospace',
+          '"SF Mono"',
           'Menlo',
-          'Monaco',
           'Consolas',
-          'Courier New',
+          '"DejaVu Sans Mono"',
           'monospace'
         ]
       },
@@ -91,7 +86,6 @@ module.exports = {
     },
   },
   plugins: [
-    require('tailwindcss-filters'),
     heroui()
   ],
 }

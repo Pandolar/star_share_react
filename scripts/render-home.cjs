@@ -12,7 +12,7 @@ const build = path.resolve('build');
 const temp = fs.mkdtempSync(path.join(build, '.home-'));
 try {
   execFileSync(process.execPath, [require.resolve('typescript/bin/tsc'),
-    '--outDir', temp, '--rootDir', 'src', '--target', 'es2020', '--module', 'commonjs',
+    '--ignoreConfig', '--types', 'node', '--outDir', temp, '--rootDir', 'src', '--target', 'es2020', '--module', 'commonjs',
     '--jsx', 'react-jsx', '--esModuleInterop', '--skipLibCheck', '--strict', '--resolveJsonModule',
     'src/custom.d.ts', 'src/components/home/Landing.tsx', 'src/components/SEOHead.tsx'], { stdio: 'inherit' });
   // Node renders the same URLs as the browser bundle, including the configured CDN.
@@ -35,14 +35,17 @@ try {
   const site = { features: {}, status: 'active', payment_methods: [], logo_url: '' };
   const brand = 'NiceAIGC';
   const context = {};
-  const body = renderToStaticMarkup(h(HelmetProvider, { context },
-    h(SEOHead, { site, brand }),
+  const seoTags = renderToStaticMarkup(h(HelmetProvider, { context },
+    h(SEOHead, { site, brand })));
+  const body = renderToStaticMarkup(h(HelmetProvider, null,
     h(MemoryRouter, null, h(Landing, { site, brand, signedIn: false, info: { announcement: '' } }))));
-  const { title, meta, link, script } = context.helmet;
+  const helmetHead = context.helmet
+    ? [context.helmet.title, context.helmet.meta, context.helmet.link, context.helmet.script].join('')
+    : seoTags;
   const styles = Object.values(manifest.files).filter(url => url.endsWith('.chunk.css') &&
     fs.readFileSync(path.join(build, new URL(url, canonical).pathname), 'utf8').includes('.nice-home'));
   if (!styles.length) throw new Error('Homepage stylesheet missing');
-  const head = [title, meta, link, script, ...styles.map(url => `<link rel="stylesheet" href="${url}">`)].join('');
+  const head = [helmetHead, ...styles.map(url => `<link rel="stylesheet" href="${url}">`)].join('');
   const html = fs.readFileSync(path.join(build, 'index.html'), 'utf8')
     .replace(/<meta (?:property="og:|name="twitter:)[^>]*>/g, '')
     .replace('<title>首页</title>', () => head)

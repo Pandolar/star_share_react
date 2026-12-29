@@ -1,11 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Card, Image, Modal, ModalBody, ModalContent, ModalHeader, ScrollShadow, Spinner, Tooltip } from '@heroui/react';
 import { IdentityAvatar } from '../identity/IdentityAvatar';
-import { Download, FileText, Undo2 } from 'lucide-react';
+import { CornerUpLeft, Download, FileText, Undo2 } from 'lucide-react';
 import type { ChatAttachment, ChatCard, ChatMessage } from './types';
 import { CHAT_RECALL_CONTENT_TYPE, CHAT_RECALL_NOTICE } from './types';
 import { buildAttachmentUrl, fetchAttachmentBlob, formatBytes } from './attachmentCache';
 import ChatCardView from './ChatCardView';
+
+export interface ChatImageGalleryItem {
+  url: string;
+  alt?: string;
+}
 
 export interface ChatMessageListProps {
   messages: ChatMessage[];
@@ -25,6 +30,8 @@ export interface ChatMessageListProps {
   /** 用户侧点击卡片支付。 */
   onPayCard?: (message: ChatMessage, card: ChatCard) => void;
   payingCardId?: number | null;
+  /** 可选自定义图片预览器（管理端客服工作台用于接入 Viewer.js 多图画廊）。 */
+  onPreviewImage?: (url: string, alt?: string, gallery?: ChatImageGalleryItem[], initialIndex?: number) => void;
 }
 
 const relativeTime = (value: string): string => {
@@ -93,6 +100,22 @@ const LegacyImage: React.FC<{ url: string; onPreview: (url: string) => void }> =
   </div>;
 };
 
+const splitClientQuote = (raw: string): { leadingQuote: string | null; body: string } => {
+  const lines = raw.split('\n');
+  let i = 0;
+  if (!/^\s*>\s?/.test(lines[0] || '')) return { leadingQuote: null, body: raw };
+  const q: string[] = [];
+  while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+    q.push(lines[i].replace(/^\s*>\s?/, ''));
+    i += 1;
+  }
+  while (i < lines.length && lines[i].trim() === '') i += 1;
+  const quoteText = q.join('\n').trim();
+  const body = lines.slice(i).join('\n').trim();
+  if (quoteText && body) return { leadingQuote: quoteText, body };
+  return { leadingQuote: null, body: raw };
+};
+
 export function ChatText({ content, legacyImages = [], onPreview }: { content: string; legacyImages?: string[]; onPreview: (url: string) => void }) {
   const approved = new Set(legacyImages);
   const screenshots = new Set<string>();
@@ -102,8 +125,48 @@ export function ChatText({ content, legacyImages = [], onPreview }: { content: s
     screenshots.add(url);
     return false;
   }).join('\n');
+
+  const lines = text.split('\n');
+  const blocks: Array<{ kind: 'quote' | 'text'; value: string }> = [];
+  let i = 0;
+  while (i < lines.length) {
+    if (/^\s*>\s?/.test(lines[i])) {
+      const q: string[] = [];
+      while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+        q.push(lines[i].replace(/^\s*>\s?/, ''));
+        i += 1;
+      }
+      const val = q.join('\n').trim();
+      if (val) blocks.push({ kind: 'quote', value: val });
+      while (i < lines.length && lines[i].trim() === '') i += 1;
+    } else {
+      const p: string[] = [];
+      while (i < lines.length && !/^\s*>\s?/.test(lines[i])) {
+        p.push(lines[i]);
+        i += 1;
+      }
+      const val = p.join('\n').replace(/^\n+|\n+$/g, '');
+      if (val) blocks.push({ kind: 'text', value: val });
+    }
+  }
+
   return <>
-    {text && <p className="whitespace-pre-wrap break-words">{renderTextWithLinks(text, 'message')}</p>}
+    {blocks.length > 0 && (
+      <div className="space-y-1.5">
+        {blocks.map((block, idx) => (
+          block.kind === 'quote' ? (
+            <blockquote
+              key={`q-${idx}`}
+              className="rounded-lg border-l-[2.5px] border-current/45 bg-black/[0.06] px-2.5 py-1 text-xs leading-5 opacity-90 dark:bg-white/[0.1]"
+            >
+              <p className="whitespace-pre-wrap break-words">{renderTextWithLinks(block.value, `mq-${idx}`)}</p>
+            </blockquote>
+          ) : (
+            <p key={`p-${idx}`} className="whitespace-pre-wrap break-words">{renderTextWithLinks(block.value, `mp-${idx}`)}</p>
+          )
+        ))}
+      </div>
+    )}
     {Array.from(screenshots, (url) => <LegacyImage key={url} url={url} onPreview={onPreview} />)}
   </>;
 }
@@ -113,10 +176,31 @@ const senderName = (message: ChatMessage): string => {
   return message.sender_name || '用户';
 };
 
-const AttachmentView: React.FC<{ attachment: ChatAttachment; scope: 'user' | 'admin'; onPreview: (url: string) => void }> = ({
+const extractLegacyScreenshotUrls = (content: string, legacyImages: string[] = []): string[] => {
+  if (!legacyImages.length) return [];
+  const approved = new Set(legacyImages);
+  const screenshots: string[] = [];
+  const seen = new Set<string>();
+  for (const line of content.split('\n')) {
+    const url = legacyScreenshotUrl(line, approved);
+    if (url && !seen.has(url)) {
+      seen.add(url);
+      screenshots.push(url);
+    }
+  }
+  return screenshots;
+};
+
+const AttachmentView: React.FC<{
+  attachment: ChatAttachment;
+  scope: 'user' | 'admin';
+  onPreview: (url: string) => void;
+  onUrlResolved?: (attachmentId: string, url: string | null) => void;
+}> = ({
   attachment,
   scope,
   onPreview,
+  onUrlResolved,
 }) => {
   const [failed, setFailed] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
@@ -137,14 +221,19 @@ const AttachmentView: React.FC<{ attachment: ChatAttachment; scope: 'user' | 'ad
     load()
       .then((next) => {
         if (cancelled) URL.revokeObjectURL(next);
-        else { ownedUrl = next; setUrl(next); }
+        else {
+          ownedUrl = next;
+          setUrl(next);
+          onUrlResolved?.(attachment.id, next);
+        }
       })
       .catch(() => { if (!cancelled) setFailed(true); });
     return () => {
       cancelled = true;
+      onUrlResolved?.(attachment.id, null);
       if (ownedUrl) URL.revokeObjectURL(ownedUrl);
     };
-  }, [attachment.kind, load, retryNonce]);
+  }, [attachment.id, attachment.kind, load, onUrlResolved, retryNonce]);
   if (attachment.kind === 'image')
     return url ? (
       <Image src={url} alt={attachment.name} className="max-h-40 max-w-[220px] cursor-zoom-in" onClick={() => onPreview(url)} />
@@ -214,9 +303,18 @@ export default function ChatMessageList({
   onPayCard,
   payingCardId,
   onInspectKnowledge,
+  onPreviewImage,
 }: ChatMessageListProps): React.ReactElement {
   const bottomRef = useRef<HTMLDivElement>(null);
   const [previewUrl, setPreviewUrl] = useState('');
+  const resolvedAttachmentUrlsRef = useRef<Map<string, string>>(new Map());
+  const handleAttachmentUrlResolved = useCallback((attachmentId: string, resolvedUrl: string | null) => {
+    if (resolvedUrl) {
+      resolvedAttachmentUrlsRef.current.set(attachmentId, resolvedUrl);
+    } else {
+      resolvedAttachmentUrlsRef.current.delete(attachmentId);
+    }
+  }, []);
   const newestMessageId = messages[messages.length - 1]?.id;
   useEffect(() => {
     if (loading) return undefined;
@@ -236,6 +334,42 @@ export default function ChatMessageList({
     }
     visible.push(message);
   }
+  const handlePreviewImage = useCallback(
+    (clickedKey: string, url: string, alt?: string) => {
+      if (!onPreviewImage) {
+        setPreviewUrl(url);
+        return;
+      }
+      const gallery: ChatImageGalleryItem[] = [];
+      let initialIndex = -1;
+      for (const message of visible) {
+        const isRecalled = message.is_recalled === true || recallNotices.has(message.id);
+        if (isRecalled || message.role === 'system') continue;
+        for (const legacyUrl of extractLegacyScreenshotUrls(message.content || '', message.legacy_image_urls)) {
+          const itemKey = `legacy:${message.id}:${legacyUrl}`;
+          if (itemKey === clickedKey) initialIndex = gallery.length;
+          gallery.push({ url: legacyUrl, alt: '截图预览' });
+        }
+        const attachments = message.attachments || [];
+        for (let attachmentIndex = 0; attachmentIndex < attachments.length; attachmentIndex += 1) {
+          const attachment = attachments[attachmentIndex];
+          if (attachment.kind !== 'image') continue;
+          const itemKey = `att:${attachment.id}`;
+          const itemUrl = itemKey === clickedKey ? url : resolvedAttachmentUrlsRef.current.get(attachment.id);
+          if (!itemUrl) continue;
+          if (itemKey === clickedKey) initialIndex = gallery.length;
+          gallery.push({ url: itemUrl, alt: attachment.name || `图片${attachmentIndex + 1}` });
+        }
+      }
+      if (initialIndex < 0) {
+        initialIndex = gallery.length;
+        gallery.push({ url, alt });
+      }
+      onPreviewImage(url, alt, gallery, initialIndex);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [onPreviewImage, messages],
+  );
   if (loading)
     return (
       <div className="flex min-h-48 items-center justify-center">
@@ -279,22 +413,52 @@ export default function ChatMessageList({
                 {message.card && !recalled ? (
                   <ChatCardView message={message} card={message.card} scope={scope} onPayCard={onPayCard} paying={payingCardId === message.id} />
                 ) : (
-                  <div
-                    className={`rounded-2xl px-3 py-2 text-sm ${mine ? 'bg-primary text-primary-foreground' : 'bg-default-100 text-default-800'}`}
-                  >
-                    {recalled ? (
-                      <p className="whitespace-pre-wrap break-words text-xs italic opacity-70">{recallNotices.get(message.id) ?? CHAT_RECALL_NOTICE}</p>
-                    ) : (
-                      <>
-                        <ChatText content={message.content || ''} legacyImages={message.legacy_image_urls} onPreview={setPreviewUrl} />
-                        {message.attachments?.map((attachment, attachmentIndex) => (
-                          <div key={attachment.id}>
-                            {attachment.kind === 'image' && <p className="mb-1 text-xs opacity-70">图片{attachmentIndex + 1}</p>}
-                            <AttachmentView attachment={attachment} scope={scope} onPreview={setPreviewUrl} />
+                  <div className={`flex flex-col gap-1 ${mine ? 'items-end' : 'items-start'}`}>
+                    {(() => {
+                      const { leadingQuote, body } = recalled
+                        ? { leadingQuote: null, body: '' }
+                        : splitClientQuote(message.content || '');
+                      return (
+                        <>
+                          {leadingQuote && (
+                            <div
+                              className={`inline-flex max-w-[320px] items-start gap-1.5 rounded-xl border border-default-200 bg-default-50 px-2.5 py-1 text-xs leading-5 text-default-500 ${
+                                mine ? 'rounded-br-sm' : 'rounded-bl-sm'
+                              }`}
+                            >
+                              <CornerUpLeft className="mt-1 h-3 w-3 shrink-0 opacity-65" />
+                              <span className="line-clamp-2">{renderTextWithLinks(leadingQuote, `cq-${message.id}`)}</span>
+                            </div>
+                          )}
+                          <div
+                            className={`rounded-2xl px-3 py-2 text-sm ${mine ? 'bg-primary text-primary-foreground' : 'bg-default-100 text-default-800'}`}
+                          >
+                            {recalled ? (
+                              <p className="whitespace-pre-wrap break-words text-xs italic opacity-70">{recallNotices.get(message.id) ?? CHAT_RECALL_NOTICE}</p>
+                            ) : (
+                              <>
+                                <ChatText
+                                  content={body}
+                                  legacyImages={message.legacy_image_urls}
+                                  onPreview={(url) => handlePreviewImage(`legacy:${message.id}:${url}`, url, '截图预览')}
+                                />
+                                {message.attachments?.map((attachment, attachmentIndex) => (
+                                  <div key={attachment.id}>
+                                    {attachment.kind === 'image' && <p className="mb-1 text-xs opacity-70">图片{attachmentIndex + 1}</p>}
+                                    <AttachmentView
+                                      attachment={attachment}
+                                      scope={scope}
+                                      onUrlResolved={handleAttachmentUrlResolved}
+                                      onPreview={(url) => handlePreviewImage(`att:${attachment.id}`, url, attachment.name || `图片${attachmentIndex + 1}`)}
+                                    />
+                                  </div>
+                                ))}
+                              </>
+                            )}
                           </div>
-                        ))}
-                      </>
-                    )}
+                        </>
+                      );
+                    })()}
                   </div>
                 )}
                 <div className="mt-1 flex items-center gap-1">
