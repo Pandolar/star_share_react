@@ -128,7 +128,7 @@ esac
 [ -f build/asset-manifest.json ] || fail '缺少 build/asset-manifest.json'
 [ -d build/starstatic ] || fail '缺少 build/starstatic 目录'
 
-log '正在校验构建清单、入口引用和异步分块'
+log '正在校验构建清单、入口文件和 HTML 引用'
 python3 - "$REPO_DIR/build" <<'PY'
 import json
 import re
@@ -140,58 +140,68 @@ build = Path(sys.argv[1]).resolve()
 manifest = json.loads((build / 'asset-manifest.json').read_text(encoding='utf-8'))
 missing = []
 
-def local_path(value):
+def local_path(value, allow_relative=False):
     if not isinstance(value, str) or not value:
+        return None
+    if value.startswith(('data:', 'mailto:', 'tel:', 'javascript:', '#')):
         return None
     if value.startswith(('http://', 'https://')):
         value = urlsplit(value).path
-    elif not value.startswith('/'):
+    elif value.startswith('/'):
+        pass
+    elif allow_relative:
+        value = '/' + value.lstrip('./')
+    else:
         return None
-    return value.split('?', 1)[0]
+    return value.split('?', 1)[0].split('#', 1)[0]
 
-for value in manifest.get('files', {}).values():
-    path_value = local_path(value)
+manifest_files = manifest.get('files', {})
+if not isinstance(manifest_files, dict) or not manifest_files:
+    raise SystemExit('asset-manifest.json 缺少有效的 files 清单')
+
+for value in manifest_files.values():
+    path_value = local_path(value, allow_relative=True)
     if not path_value:
         continue
     path = build / path_value.lstrip('/')
     if not path.is_file():
         missing.append(value)
+
+entrypoints = manifest.get('entrypoints', [])
+if not isinstance(entrypoints, list) or not entrypoints:
+    raise SystemExit('asset-manifest.json 缺少有效的 entrypoints 入口声明')
+
+for entry in entrypoints:
+    path_value = local_path(entry, allow_relative=True)
+    if not path_value:
+        missing.append(str(entry))
+        continue
+    path = build / path_value.lstrip('/')
+    if not path.is_file():
+        missing.append(entry)
 
 html = (build / 'index.html').read_text(encoding='utf-8')
-for value in re.findall(r'(?:src|href)="([^"]+)"', html):
-    path_value = local_path(value)
+html_refs = re.findall(r'(?:src|href)="([^"]+)"', html)
+checked_html_refs = 0
+for value in html_refs:
+    path_value = local_path(value, allow_relative=True)
     if not path_value:
         continue
+    checked_html_refs += 1
     path = build / path_value.lstrip('/')
     if not path.is_file():
         missing.append(value)
+
+module_scripts = re.findall(r'<script\b[^>]*\btype="module"[^>]*\bsrc="([^"]+)"', html)
+if not module_scripts:
+    raise SystemExit('index.html 中未找到 Vite 入口 module script')
 
 if missing:
     raise SystemExit('缺少构建文件：' + ', '.join(sorted(set(missing))))
 
-main_files = list((build / 'starstatic/js').glob('main.*.js'))
-if len(main_files) != 1:
-    raise SystemExit(f'应当只有一个 main.*.js，实际找到 {len(main_files)} 个')
-
-source = main_files[0].read_text(encoding='utf-8')
-start = source.find('.u=')
-end = source.find('.chunk.js"', start)
-if start < 0 or end < 0:
-    raise SystemExit('无法解析 webpack 分块文件映射')
-# webpack 为压缩体积会把数字 chunk id 写成 JS 科学计数法字面量（如 4e3 即 4000），
-# 必须先按 JS 数字解析，再与文件名中的十进制 id 比较。
-def _chunk_id(key):
-    if re.fullmatch(r'\d+(?:\.\d+)?[eE][+-]?\d+', key):
-        return str(int(float(key)))
-    return key
-
-chunk_map = dict(re.findall(r'(\d+|[0-9a-f]+):"([0-9a-f]{8})"', source[start:end + 10]))
-expected = {f'{_chunk_id(chunk_id)}.{digest}.chunk.js' for chunk_id, digest in chunk_map.items()}
-emitted = {path.name for path in (build / 'starstatic/js').glob('*.chunk.js')}
-if expected != emitted:
-    raise SystemExit(f'分块文件不一致：缺少={sorted(expected-emitted)}，多余={sorted(emitted-expected)}')
-
-print(f'已校验 {len(manifest.get("files", {}))} 个清单条目和 {len(expected)} 个异步分块')
+print(
+    f'已校验 {len(manifest_files)} 个清单条目、{len(entrypoints)} 个入口和 {checked_html_refs} 个 HTML 资源引用'
+)
 PY
 
 commit=$(git rev-parse HEAD)

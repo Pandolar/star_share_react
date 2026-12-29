@@ -17,19 +17,32 @@ function normalizeOrigin(raw: string): string {
 
 /**
  * Emits a CRA-compatible `build/asset-manifest.json` so `scripts/render-home.cjs`
- * can resolve bundled images under `starstatic/media/*` and homepage `.chunk.css`
+ * and `deploy-star-share.sh` can resolve bundled assets under `starstatic/*`
  * with the exact same URLs (including `ASSET_CDN_URL` when configured).
+ *
+ * Uses `enforce: 'post'` + `writeBundle` and verifies each emitted file exists
+ * on disk so empty CSS-only JS chunks pruned by Vite/Rolldown never leak into
+ * `asset-manifest.json`.
  */
 function emitAssetManifestPlugin(publicPrefix: string): Plugin {
   return {
     name: 'star-asset-manifest',
     apply: 'build',
-    generateBundle(_options, bundle) {
+    enforce: 'post',
+    writeBundle(outputOptions, bundle) {
+      const outDir = outputOptions.dir
+        ? path.resolve(outputOptions.dir)
+        : path.resolve(__dirname, 'build');
       const files: Record<string, string> = {};
       const entrypoints: string[] = [];
       const prefix = publicPrefix.endsWith('/') ? publicPrefix : `${publicPrefix}/`;
 
       for (const item of Object.values(bundle)) {
+        const diskPath = path.join(outDir, item.fileName);
+        if (!fs.existsSync(diskPath) || !fs.statSync(diskPath).isFile()) {
+          continue;
+        }
+
         const url = `${prefix}${item.fileName}`;
         files[item.fileName] = url;
 
@@ -70,7 +83,10 @@ function emitAssetManifestPlugin(publicPrefix: string): Plugin {
           const key = `starstatic/media/${name}`;
           if (!files[key]) {
             const matched = Object.keys(bundle).find(
-              (f) => f.startsWith(`starstatic/media/${path.parse(name).name}`) && f.endsWith(path.extname(name)),
+              (f) =>
+                f.startsWith(`starstatic/media/${path.parse(name).name}`) &&
+                f.endsWith(path.extname(name)) &&
+                fs.existsSync(path.join(outDir, f)),
             );
             if (matched) {
               files[key] = `${prefix}${matched}`;
@@ -79,11 +95,11 @@ function emitAssetManifestPlugin(publicPrefix: string): Plugin {
         }
       }
 
-      this.emitFile({
-        type: 'asset',
-        fileName: 'asset-manifest.json',
-        source: JSON.stringify({ files, entrypoints }, null, 2),
-      });
+      fs.writeFileSync(
+        path.join(outDir, 'asset-manifest.json'),
+        JSON.stringify({ files, entrypoints }, null, 2),
+        'utf-8',
+      );
     },
   };
 }
@@ -155,6 +171,16 @@ export default defineConfig(({ mode }) => {
       host: true,
       port: 4173,
       allowedHosts: true,
+    },
+    worker: {
+      format: 'es',
+      rolldownOptions: {
+        output: {
+          entryFileNames: 'starstatic/js/[name].[hash].worker.js',
+          chunkFileNames: 'starstatic/js/[name].[hash].chunk.js',
+          assetFileNames: 'starstatic/media/[name].[hash][extname]',
+        },
+      },
     },
     build: {
       outDir: 'build',
