@@ -5,7 +5,7 @@ import siteApi from '../../services/siteApi';
 import type { DistributorSite, SitePackage, SitePackagePatch } from '../../types/site';
 import { AdminQuote, QuoteResult, RateInput } from './AdminSpread';
 import { percent } from './distributorPricing';
-import { EmptyBlock, StatusChip } from '../../admin/ui';
+import { EmptyBlock, StatusChip } from '../../admin-old/core/ui';
 
 interface Props {
   site: DistributorSite;

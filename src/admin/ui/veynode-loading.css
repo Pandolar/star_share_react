@@ -1,0 +1,117 @@
+/* ============================================================================
+ * Veynode Loading Motion System (packages/ui/src/styles/ai.css + Pending.tsx)
+ * 1. TraceSpark: 6-frame geometric star stepped strictly via transform: translateX
+ * 2. TraceTitle Shimmer: GPU-composited "slide-to-unlock" veil sweep over full ink
+ * 3. Anti-flash delayed reveal for ultra-fast transitions
+ * ============================================================================ */
+
+[data-slot='trace-spark'] {
+  flex: none;
+  overflow: hidden;
+  color: var(--a-primary-text, #0b63d1);
+}
+
+[data-slot='trace-spark'] > .veynode-spark-strip {
+  display: block;
+  width: 600%;
+  transform: translateX(calc(-100% * 5 / 6));
+  will-change: transform;
+}
+
+[data-slot='trace-spark'][data-running='true'] > .veynode-spark-strip,
+[data-status='running'] > [data-slot='trace-spark'] > .veynode-spark-strip {
+  animation: veynode-spark 0.72s linear infinite alternate;
+}
+
+@keyframes veynode-spark {
+  0%,
+  16.66% {
+    transform: translateX(0);
+  }
+  16.67%,
+  33.33% {
+    transform: translateX(calc(-100% / 6));
+  }
+  33.34%,
+  50% {
+    transform: translateX(calc(-200% / 6));
+  }
+  50.01%,
+  66.66% {
+    transform: translateX(calc(-300% / 6));
+  }
+  66.67%,
+  83.33% {
+    transform: translateX(calc(-400% / 6));
+  }
+  83.34%,
+  100% {
+    transform: translateX(calc(-500% / 6));
+  }
+}
+
+[data-slot='trace-line'][data-status='running'] > [data-slot='trace-title'] {
+  --veil: color-mix(in srgb, var(--a-surface, #ffffff) 46%, transparent);
+  --half: calc(3ch + 36px);
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  color: var(--a-fg, #111827);
+}
+
+:root.dark [data-slot='trace-line'][data-status='running'] > [data-slot='trace-title'],
+.admin-v2[data-theme='dark'] [data-slot='trace-line'][data-status='running'] > [data-slot='trace-title'],
+:root[data-admin-theme='dark'] [data-slot='trace-line'][data-status='running'] > [data-slot='trace-title'] {
+  --veil: color-mix(in srgb, var(--a-surface, #18181b) 52%, transparent);
+  color: var(--a-fg, #f5f5f7);
+}
+
+[data-slot='trace-line'][data-status='running'] > [data-slot='trace-title']::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: calc(200% + 2 * var(--half));
+  pointer-events: none;
+  background: linear-gradient(
+    110deg,
+    var(--veil) calc(50% - var(--half)),
+    transparent 50%,
+    var(--veil) calc(50% + var(--half))
+  );
+  animation: veynode-shimmer 2s linear infinite;
+  will-change: transform;
+}
+
+@keyframes veynode-shimmer {
+  from {
+    transform: translateX(calc(-50% - var(--half)));
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes veynode-pending-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.a-pending-enter {
+  animation: veynode-pending-in 180ms cubic-bezier(0.22, 1, 0.36, 1) 300ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot='trace-spark'] > .veynode-spark-strip,
+  [data-slot='trace-line'][data-status='running'] > [data-slot='trace-title']::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+  .a-pending-enter {
+    animation: none !important;
+  }
+}

@@ -7,7 +7,10 @@ import { lazyWithRetry } from './utils/lazyWithRetry';
 import { WhiteLabelProvider, useWhiteLabel } from './contexts/WhiteLabelContext';
 import { CustomerServiceProvider } from './contexts/CustomerServiceContext';
 import { AdminAuthProvider, useAdminAuth } from './contexts/AdminAuthContext';
-import AdminPermissionRoute from './components/admin/AdminPermissionRoute';
+import { AdminPermissionRoute, AdminProtectedRoute } from './admin/layout/AdminGuards';
+import { AdminToastHost } from './admin/layout/AdminToastHost';
+import { VeynodeSpinner } from './admin/ui/spinner';
+import { LegacyAdminBridge } from './admin/layout/LegacyAdminBridge';
 import PagePatch from './components/PagePatch';
 import { WechatEmailBindGate } from './components/auth/WechatEmailBindGate';
 import type { SiteFeatureName } from './services/userApi';
@@ -21,32 +24,39 @@ const LoginPage = lazyWithRetry(() => import('./pages/auth/LoginPage'), 'LoginPa
 const RegisterPage = lazyWithRetry(() => import('./pages/auth/RegisterPage'), 'RegisterPage');
 const ForgotPasswordPage = lazyWithRetry(() => import('./pages/auth/ForgotPasswordPage'), 'ForgotPasswordPage');
 const CustomerServicePage = lazyWithRetry(() => import('./pages/features/CustomerServicePage'), 'CustomerServicePage');
-const AdminLoginPage = lazyWithRetry(() => import('./pages/admin/AdminLoginPage'), 'AdminLoginPage');
-const AdminLayout = lazyWithRetry(() => import('./components/admin/AdminLayout'), 'AdminLayout');
-const OverviewDashboardPage = lazyWithRetry(() => import('./pages/admin/OverviewDashboardPage'), 'OverviewDashboardPage');
-const PerformanceCenterPage = lazyWithRetry(() => import('./pages/admin/PerformanceCenterPage'), 'PerformanceCenterPage');
-const UsageAnalyticsPage = lazyWithRetry(() => import('./pages/admin/UsageAnalyticsPage'), 'UsageAnalyticsPage');
-const AdminProtectedRoute = lazyWithRetry(() => import('./components/admin/AdminProtectedRoute'), 'AdminProtectedRoute');
-const UsersManagePage = lazyWithRetry(() => import('./pages/admin/UsersManagePage'), 'UsersManagePage');
-const PackagesManagePage = lazyWithRetry(() => import('./pages/admin/PackagesManagePage'), 'PackagesManagePage');
-const SettingsManagePage = lazyWithRetry(() => import('./pages/admin/SettingsManagePage'), 'SettingsManagePage');
-const OrdersManagePage = lazyWithRetry(() => import('./pages/admin/OrdersManagePage'), 'OrdersManagePage');
-const CDKManagePage = lazyWithRetry(() => import('./pages/admin/CDKManagePage'), 'CDKManagePage');
-const ProductsManagePage = lazyWithRetry(() => import('./pages/admin/ProductsManagePage'), 'ProductsManagePage');
+const AdminLoginPage = lazyWithRetry(() => import('./admin/pages/login/AdminLoginPage'), 'AdminLoginPage');
+const AdminShell = lazyWithRetry(() => import('./admin/layout/AdminShell'), 'AdminShell');
+const AdminUsersPage = lazyWithRetry(() => import('./admin/pages/users/UsersPage'), 'AdminUsersPage');
+const PerformanceCenterPage = lazyWithRetry(() => import('./admin/pages/overview/PerformanceCenterPage'), 'PerformanceCenterPage');
+const UsageAnalyticsPage = lazyWithRetry(() => import('./admin/pages/overview/UsageAnalyticsPage'), 'UsageAnalyticsPage');
+const LegacyUsersManagePage = lazyWithRetry(() => import('./admin-old/pages/UsersManagePage'), 'LegacyUsersManagePage');
+const PackagesManagePage = lazyWithRetry(() => import('./admin/pages/packages/PackagesManagePage'), 'PackagesManagePage');
+const SettingsManagePage = lazyWithRetry(() => import('./admin/pages/settings/SettingsManagePage'), 'SettingsManagePage');
+const OrdersManagePage = lazyWithRetry(() => import('./admin/pages/orders/OrdersManagePage'), 'OrdersManagePage');
+const CDKManagePage = lazyWithRetry(() => import('./admin/pages/cdk/CDKManagePage'), 'CDKManagePage');
+const ProductsManagePage = lazyWithRetry(() => import('./admin/pages/products/ProductsManagePage'), 'ProductsManagePage');
 const EmbedChatPage = lazyWithRetry(() => import('./pages/embed/EmbedChatPage'), 'EmbedChatPage');
-const UserPackagesManagePage = lazyWithRetry(() => import('./pages/admin/UserPackagesManagePage'), 'UserPackagesManagePage');
-const TeamsManagePage = lazyWithRetry(() => import('./pages/admin/TeamsManagePage'), 'TeamsManagePage');
-const InviteManagePage = lazyWithRetry(() => import('./pages/admin/InviteManagePage'), 'InviteManagePage');
-const DistributorsManagePage = lazyWithRetry(() => import('./pages/admin/DistributorsManagePage'), 'DistributorsManagePage');
-const InvoicesManagePage = lazyWithRetry(() => import('./pages/admin/InvoicesManagePage'), 'InvoicesManagePage');
-const AuditLogsPage = lazyWithRetry(() => import('./pages/admin/AuditLogsPage'), 'AuditLogsPage');
-const RuntimeLogsPage = lazyWithRetry(() => import('./pages/admin/RuntimeLogsPage'), 'RuntimeLogsPage');
-const ArticlesManagePage = lazyWithRetry(() => import('./pages/admin/ArticlesManagePage'), 'ArticlesManagePage');
-const FeedbackManagePage = lazyWithRetry(() => import('./pages/admin/FeedbackManagePage'), 'FeedbackManagePage');
-const AdminCustomerServicePage = lazyWithRetry(() => import('./pages/admin/CustomerServicePage'), 'CustomerServicePage');
+const UserPackagesManagePage = lazyWithRetry(() => import('./admin/pages/user-packages/UserPackagesManagePage'), 'UserPackagesManagePage');
+const TeamsManagePage = lazyWithRetry(() => import('./admin/pages/teams/TeamsManagePage'), 'TeamsManagePage');
+const InviteManagePage = lazyWithRetry(() => import('./admin/pages/invites/InviteManagePage'), 'InviteManagePage');
+const DistributorsManagePage = lazyWithRetry(() => import('./admin/pages/distributors/DistributorsManagePage'), 'DistributorsManagePage');
+const AdminDistributorCustomersPage = lazyWithRetry(
+  () => import('./admin/pages/distributors/AdminDistributorSalesPage').then((m) => ({ default: m.AdminDistributorCustomersPage })),
+  'AdminDistributorCustomersPage',
+);
+const AdminDistributorOrdersPage = lazyWithRetry(
+  () => import('./admin/pages/distributors/AdminDistributorSalesPage').then((m) => ({ default: m.AdminDistributorOrdersPage })),
+  'AdminDistributorOrdersPage',
+);
+const InvoicesManagePage = lazyWithRetry(() => import('./admin/pages/invoices/InvoicesManagePage'), 'InvoicesManagePage');
+const AuditLogsPage = lazyWithRetry(() => import('./admin/pages/audit-logs/AuditLogsPage'), 'AuditLogsPage');
+const RuntimeLogsPage = lazyWithRetry(() => import('./admin/pages/runtime-logs/RuntimeLogsPage'), 'RuntimeLogsPage');
+const ArticlesManagePage = lazyWithRetry(() => import('./admin/pages/articles/ArticlesManagePage'), 'ArticlesManagePage');
+const FeedbackManagePage = lazyWithRetry(() => import('./admin/pages/feedback/FeedbackManagePage'), 'FeedbackManagePage');
+const AdminCustomerServicePage = lazyWithRetry(() => import('./admin/pages/service/CustomerServicePage'), 'AdminCustomerServicePage');
 const DistributorLoginPage = lazyWithRetry(() => import('./pages/distributor/DistributorLoginPage'), 'DistributorLoginPage');
-const AdministratorManagePage = lazyWithRetry(() => import('./pages/admin/AdministratorManagePage'), 'AdministratorManagePage');
-const AdminSecurityPage = lazyWithRetry(() => import('./pages/admin/AdminSecurityPage'), 'AdminSecurityPage');
+const AdministratorManagePage = lazyWithRetry(() => import('./admin/pages/administrators/AdministratorManagePage'), 'AdministratorManagePage');
+const AdminSecurityPage = lazyWithRetry(() => import('./admin/pages/security/AdminSecurityPage'), 'AdminSecurityPage');
 const DistributorLayout = lazyWithRetry(() => import('./components/distributor/DistributorLayout'), 'DistributorLayout');
 const DistributorHomePage = lazyWithRetry(() => import('./pages/distributor/DistributorHomePage'), 'DistributorHomePage');
 const DistributorCardsPage = lazyWithRetry(() => import('./pages/distributor/DistributorCardsPage'), 'DistributorCardsPage');
@@ -59,17 +69,31 @@ const DistributorSubAccountsPage = lazyWithRetry(() => import('./pages/distribut
 const DistributorProductsPage = lazyWithRetry(() => import('./pages/distributor/DistributorProductsPage'), 'DistributorProductsPage');
 const DistributorCustomersPage = lazyWithRetry(() => import('./pages/distributor/DistributorCustomersPage'), 'DistributorCustomersPage');
 const DistributorOrdersPage = lazyWithRetry(() => import('./pages/distributor/DistributorOrdersPage'), 'DistributorOrdersPage');
-const SitesManagePage = lazyWithRetry(() => import('./pages/admin/SitesManagePage'), 'SitesManagePage');
-const CommissionsManagePage = lazyWithRetry(() => import('./pages/admin/CommissionsManagePage'), 'CommissionsManagePage');
+const SitesManagePage = lazyWithRetry(() => import('./admin/pages/sites/SitesManagePage'), 'SitesManagePage');
+const CommissionsManagePage = lazyWithRetry(() => import('./admin/pages/commissions/CommissionsManagePage'), 'CommissionsManagePage');
 const RedeemPage = lazyWithRetry(() => import('./pages/storefront/RedeemPage'), 'RedeemPage');
 
-const WithdrawalsManagePage = lazyWithRetry(() => import('./pages/admin/WithdrawalsManagePage'), 'WithdrawalsManagePage');
+const WithdrawalsManagePage = lazyWithRetry(() => import('./admin/pages/withdrawals/WithdrawalsManagePage'), 'WithdrawalsManagePage');
 
-const RouteLoadingFallback: React.FC = () => (
-  <div className="flex min-h-screen items-center justify-center bg-white px-4 text-sm text-default-500">
-    页面加载中...
-  </div>
-);
+const RouteLoadingFallback: React.FC = () => {
+  const isAdmin = typeof window !== 'undefined' && window.location.pathname.startsWith('/star-admin');
+  if (isAdmin) {
+    return (
+      <div
+        role="status"
+        aria-label="页面加载中"
+        className="admin-v2 grid min-h-screen place-items-center bg-[var(--a-canvas)] px-4 text-[var(--a-fg-muted)]"
+      >
+        <VeynodeSpinner className="a-pending-enter size-5" aria-hidden="true" />
+      </div>
+    );
+  }
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-white px-4 text-sm text-default-500">
+      页面加载中...
+    </div>
+  );
+};
 
 const SiteFeatureRoute: React.FC<{ feature: SiteFeatureName; children: React.ReactNode }> = ({ feature, children }) => {
   const { features, loading, error } = useWhiteLabel();
@@ -81,7 +105,7 @@ const SiteFeatureRoute: React.FC<{ feature: SiteFeatureName; children: React.Rea
 
 const AdminRouteShell: React.FC = () => (
   <AdminProtectedRoute>
-    <AdminLayout />
+    <AdminShell />
   </AdminProtectedRoute>
 );
 
@@ -114,6 +138,7 @@ const App: React.FC = () => {
     <HelmetProvider>
       <Router>
         <PagePatch />
+        <AdminToastHost />
         <AdminAuthProvider>
         <WhiteLabelProvider>
           <div className="App">
@@ -188,9 +213,11 @@ const App: React.FC = () => {
                     <Route path="/star-admin" element={<AdminRouteShell />}>
                       <Route index element={<AdminIndexRedirect />} />
                       <Route path="overview" element={<AdminIndexRedirect />} />
-          <Route path="overview/performance" element={<RequireAdminPermission permission="performance.read"><PerformanceCenterPage /></RequireAdminPermission>} />
-          <Route path="overview/operations" element={<RequireAdminPermission permission="dashboard.read"><UsageAnalyticsPage /></RequireAdminPermission>} />
-                      <Route path="users" element={<RequireAdminPermission permission="user.read"><UsersManagePage /></RequireAdminPermission>} />
+                      <Route path="overview/performance" element={<RequireAdminPermission permission="performance.read"><PerformanceCenterPage /></RequireAdminPermission>} />
+                      <Route path="overview/operations" element={<RequireAdminPermission permission="dashboard.read"><UsageAnalyticsPage /></RequireAdminPermission>} />
+                      {/* 新版 Radix + Tailwind + TanStack Table 页面；同时保留 users-old 便于对照 */}
+                      <Route path="users" element={<RequireAdminPermission permission="user.read"><AdminUsersPage /></RequireAdminPermission>} />
+                      <Route path="users-old" element={<RequireAdminPermission permission="user.read"><LegacyAdminBridge><LegacyUsersManagePage /></LegacyAdminBridge></RequireAdminPermission>} />
                       <Route path="packages" element={<RequireAdminPermission permission="package.read"><PackagesManagePage /></RequireAdminPermission>} />
                       <Route path="user-packages" element={<RequireAdminPermission permission="user_package.read"><UserPackagesManagePage /></RequireAdminPermission>} />
                       <Route path="teams" element={<RequireAdminPermission permission="team.read"><TeamsManagePage /></RequireAdminPermission>} />
@@ -199,8 +226,8 @@ const App: React.FC = () => {
                       <Route path="cdk" element={<RequireAdminPermission permission="cdk.read"><CDKManagePage /></RequireAdminPermission>} />
                       <Route path="products" element={<RequireAdminPermission permission="customer_service.knowledge.manage"><ProductsManagePage /></RequireAdminPermission>} />
                       <Route path="distributors" element={<RequireAdminPermission permission="distributor.read"><DistributorsManagePage /></RequireAdminPermission>} />
-                      <Route path="distributor-customers" element={<RequireAdminPermission permission="distributor.read"><DistributorCustomersPage admin /></RequireAdminPermission>} />
-                      <Route path="distributor-orders" element={<RequireAdminPermission permission="commission.read"><DistributorOrdersPage admin /></RequireAdminPermission>} />
+                      <Route path="distributor-customers" element={<RequireAdminPermission permission="distributor.read"><AdminDistributorCustomersPage /></RequireAdminPermission>} />
+                      <Route path="distributor-orders" element={<RequireAdminPermission permission="commission.read"><AdminDistributorOrdersPage /></RequireAdminPermission>} />
                       <Route path="sites" element={<RequireAdminPermission permission="site.read"><SitesManagePage /></RequireAdminPermission>} />
                       <Route path="commissions" element={<RequireAdminPermission permission="commission.read"><CommissionsManagePage /></RequireAdminPermission>} />
                       <Route path="withdrawals" element={<RequireAdminPermission permission="distributor.withdrawal.manage"><WithdrawalsManagePage /></RequireAdminPermission>} />

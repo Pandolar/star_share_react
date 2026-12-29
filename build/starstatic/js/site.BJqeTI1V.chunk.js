@@ -1,0 +1,1 @@
+var e={register:`注册账号`,wechat_login:`微信登录`,invite:`邀请入口`,invite_rewards:`邀请奖励`,activity:`活动与补偿`,about:`关于与教程`,customer_service:`客服`,team:`组织团队`,promotion_code:`优惠码`,invoice:`开票`,cashback_credit:`返现余额抵扣`,reset_quota:`配额重置`},t={edit_branding:`品牌与客服`,edit_notice:`公告`,edit_features:`功能开关`,edit_prices:`套餐售价`,edit_packages:`套餐上下架`,edit_domains:`自定义域名`};export{t as n,e as t};

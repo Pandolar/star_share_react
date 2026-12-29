@@ -2,6 +2,7 @@
  * postMessage 通信工具
  * 向父页面发送导航/退出消息（使用 '*' targetOrigin，不校验来源）
  */
+import config from '../config';
 
 export interface PostMessageOptions {
     action: string;
@@ -47,7 +48,6 @@ export const notifyLogout = (redirectUrl?: string) => {
     let targetUrl = redirectUrl;
     if (!targetUrl) {
         try {
-            const config = require('../config');
             const { strategy, customUrl } = config.postMessage.logoutRedirect;
             targetUrl = getLogoutTargetUrl(strategy, customUrl);
         } catch {
