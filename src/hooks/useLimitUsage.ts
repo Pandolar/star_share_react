@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { limitUsageApi, LimitUsageData } from '../services/userApi';
+import { readUserCache, writeUserCache } from '../pages/user/stores/useUserCenterCache';
 import i18n from '../i18n';
 
 export interface LimitUsageState {
@@ -11,31 +12,39 @@ export interface LimitUsageState {
 }
 
 /**
- * 拉取当前用户额度使用详情的共享 Hook。
- * 供个人主页的套餐卡片（展示配额规则）和使用额度区块复用，避免重复请求。
+ * 拉取当前用户额度使用详情的共享 Hook（支持 SWR 缓存与无感后台刷新）。
+ * 供个人主页的套餐卡片（展示配额规则）和使用额度区块复用，避免重复请求与骨架屏闪烁。
  */
 export function useLimitUsage(enabled = true, live = true): LimitUsageState {
-  const [fetchedAt, setFetchedAt] = useState(0);
+  const initialCache = enabled ? readUserCache('limitUsage') : undefined;
+  const [fetchedAt, setFetchedAt] = useState(() => initialCache?.fetchedAt ?? 0);
   const fetching = useRef(false);
-  const [data, setData] = useState<LimitUsageData | null>(null);
-  const [loading, setLoading] = useState(enabled);
+  const [data, setData] = useState<LimitUsageData | null>(() => initialCache?.data ?? null);
+  const hasDataRef = useRef(Boolean(initialCache?.data));
+  const [loading, setLoading] = useState(() => enabled && !initialCache?.data);
   const [error, setError] = useState('');
 
-  const fetchUsage = useCallback(async () => {
+  const fetchUsage = useCallback(async (silent = false) => {
     if (fetching.current) return;
     fetching.current = true;
+    const isSilent = silent && hasDataRef.current;
     try {
-      setLoading(true);
+      if (!isSilent) setLoading(true);
       setError('');
       const resp = await limitUsageApi.getUsage();
       if (resp.code === 20000) {
-        setFetchedAt(Date.now());
+        const now = Date.now();
+        hasDataRef.current = true;
+        setFetchedAt(now);
         setData(resp.data);
-      } else {
+        writeUserCache('limitUsage', { data: resp.data, fetchedAt: now });
+      } else if (!hasDataRef.current) {
         setError(resp.msg || i18n.t('utils:limitUsage.fetchFailed'));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : i18n.t('utils:limitUsage.networkError'));
+      if (!hasDataRef.current) {
+        setError(err instanceof Error ? err.message : i18n.t('utils:limitUsage.networkError'));
+      }
     } finally {
       fetching.current = false;
       setLoading(false);
@@ -43,7 +52,7 @@ export function useLimitUsage(enabled = true, live = true): LimitUsageState {
   }, []);
 
   useEffect(() => {
-    if (enabled) fetchUsage();
+    if (enabled) void fetchUsage(hasDataRef.current);
   }, [enabled, fetchUsage]);
 
   useEffect(() => {
@@ -56,7 +65,7 @@ export function useLimitUsage(enabled = true, live = true): LimitUsageState {
       }
     }
     const refresh = () => {
-      if (!document.hidden) void fetchUsage();
+      if (!document.hidden) void fetchUsage(true);
     };
     const timer = Number.isFinite(next) ? window.setTimeout(refresh, Math.min(2147483647, Math.max(0, next - Date.now()) + 250)) : undefined;
     document.addEventListener('visibilitychange', refresh);
@@ -68,7 +77,9 @@ export function useLimitUsage(enabled = true, live = true): LimitUsageState {
     };
   }, [enabled, live, data, error, loading, fetchedAt, fetchUsage]);
 
-  return { data, fetchedAt, loading, error, refetch: fetchUsage };
+  const refetch = useCallback(() => fetchUsage(false), [fetchUsage]);
+
+  return { data, fetchedAt, loading, error, refetch };
 }
 
 /**

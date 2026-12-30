@@ -10,5 +10,12 @@
     "seconds_one": "{{count}} 秒",
     "seconds_other": "{{count}} 秒"
   },
-  "discount": { "payRate": "{{value}} 折", "off": "{{value}}% off" }
+  "discount": { "payRate": "{{value}} 折", "off": "{{value}}% off" },
+  "logoutModal": {
+    "title": "确认退出登录",
+    "confirm": "您确定要退出登录吗？",
+    "description": "这将清除登录状态和本次会话缓存；下次登录会重新获取最新套餐信息",
+    "cancel": "取消",
+    "logout": "退出登录"
+  }
 }

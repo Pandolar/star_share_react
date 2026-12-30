@@ -1,17 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Edit3, Eye, EyeOff } from 'lucide-react';
 import {
-  Modal,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalFooter,
-  Input,
-  Checkbox,
-  Button,
   Alert,
-} from '@heroui/react';
-import { Edit3, AlertCircle, Eye, EyeOff } from 'lucide-react';
+  Button,
+  Checkbox,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  FieldLabel,
+  Input,
+} from '../../../../admin/ui';
 import { userInfoApi } from '../../../../services/userApi';
 import { sendEmailCode as sendAuthEmailCode, resetPassword } from '../../../../services/authApi';
 import { useIsMobile } from '../../../../hooks/useIsMobile';
@@ -257,14 +259,24 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             return;
           }
           const ret: any = await resetPassword(userInfo.email, pwdEmailCode.trim(), newPassword.trim());
-          if (ret?.xtoken && ret?.xuserid) setAuthCookies({ xuserid: String(ret.xuserid), xtoken: String(ret.xtoken), xy_uuid_token: ret.xy_uuid_token ? String(ret.xy_uuid_token) : undefined });
+          if (ret?.xtoken && ret?.xuserid) {
+            setAuthCookies({
+              xuserid: String(ret.xuserid),
+              xtoken: String(ret.xtoken),
+              xy_uuid_token: ret.xy_uuid_token ? String(ret.xy_uuid_token) : undefined,
+            });
+          }
           onClose();
         } else {
           if (!currentPassword) {
             setEditError(t('validation.currentPasswordRequired'));
             return;
           }
-          const response = await userInfoApi.changeUserInfo({ change_type: 'password', old_password: btoa(currentPassword), password: btoa(newPassword) });
+          const response = await userInfoApi.changeUserInfo({
+            change_type: 'password',
+            old_password: btoa(currentPassword),
+            password: btoa(newPassword),
+          });
           if (response.code === 20000) onClose();
           else setEditError(response.msg || t('validation.changePasswordFailed'));
         }
@@ -365,221 +377,359 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   const sendCodeDisabled = emailCodeSending || countdown > 0 || !newEmail.trim() || Boolean(userInfo?.email && !userInfo.email.endsWith('@default.com'));
   const sendPwdCodeDisabled = pwdCodeSending || pwdCountdown > 0 || !userInfo?.email || userInfo.email.endsWith('@default.com');
 
+  const renderPasswordToggle = (visible: boolean, onToggle: () => void) => (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-label={visible ? 'Hide password' : 'Show password'}
+      className="inline-flex items-center justify-center rounded p-1 text-[var(--a-fg-subtle)] transition-colors hover:text-[var(--a-fg)] focus:outline-none"
+    >
+      {visible ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+    </button>
+  );
+
   return (
     <>
-      <Modal isOpen={isOpen} onClose={onClose} placement={isMobile ? 'bottom' : 'center'} size="2xl" scrollBehavior="inside" classNames={isMobile ? { base: 'm-0 max-h-[100dvh] h-[100dvh] rounded-none', body: 'px-3 pb-6', footer: 'sticky bottom-0 border-t border-divider bg-content1 pb-[max(1rem,env(safe-area-inset-bottom))]' } : undefined}>
-      <ModalContent>
-        <ModalHeader className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <Edit3 size={20} className="text-primary" />
-            <span>{modalTitle}</span>
-          </div>
-        </ModalHeader>
-        <ModalBody className="overflow-x-hidden px-3 sm:px-6">
-          <div>
-            {activeTab === 'username' && <div>
-              <div className="space-y-4 mt-4">
-                <div>
-                  <label className="block text-sm font-medium text-default-700 mb-2">{t('edit.username.current')}</label>
-                  <Input value={userInfo?.username || ''} isReadOnly variant="flat" className="bg-default-100" />
+      <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+        <DialogContent size={isMobile ? 'full' : 'lg'}>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Edit3 size={18} className="text-[var(--a-primary-text)]" aria-hidden="true" />
+              <span>{modalTitle}</span>
+            </DialogTitle>
+          </DialogHeader>
+          <DialogBody className={isMobile ? 'overflow-x-hidden px-4 pb-6' : 'overflow-x-hidden'}>
+            <div>
+              {activeTab === 'username' && (
+                <div className="space-y-4">
+                  <div>
+                    <FieldLabel>{t('edit.username.current')}</FieldLabel>
+                    <Input
+                      value={userInfo?.username || ''}
+                      readOnly
+                      autoComplete="off"
+                      className="bg-[var(--a-surface-subtle)] text-[var(--a-fg-muted)]"
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel required>{t('edit.username.new')}</FieldLabel>
+                    <Input
+                      value={newUsername}
+                      onChange={(e) => setNewUsername(e.target.value)}
+                      placeholder={t('edit.username.placeholder')}
+                      autoComplete="off"
+                      aria-invalid={!!editError && !newUsername.trim()}
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-default-700 mb-2">
-                    {t('edit.username.new')} <span className="text-danger">*</span>
-                  </label>
-                  <Input
-                    value={newUsername}
-                    onChange={(e) => setNewUsername(e.target.value)}
-                    placeholder={t('edit.username.placeholder')}
-                    variant="bordered"
-                    isInvalid={!!editError && !newUsername.trim()}
-                  />
-                </div>
-              </div>
-            </div>}
+              )}
 
-            {activeTab === 'email' && <div>
-              <div className="space-y-4 mt-4">
-                <div>
-                  <label className="block text-sm font-medium text-default-700 mb-2">{t('edit.email.current')}</label>
-                  <Input value={userInfo?.email || ''} isReadOnly variant="flat" className="bg-default-100" />
-                  {userInfo?.email && !userInfo.email.endsWith('@default.com') && (
-                    <p className="text-xs text-warning mt-1">{t('edit.email.notEditable')}</p>
+              {activeTab === 'email' && (
+                <div className="space-y-4">
+                  <div>
+                    <FieldLabel>{t('edit.email.current')}</FieldLabel>
+                    <Input
+                      value={userInfo?.email || ''}
+                      readOnly
+                      autoComplete="off"
+                      className="bg-[var(--a-surface-subtle)] text-[var(--a-fg-muted)]"
+                    />
+                    {userInfo?.email && !userInfo.email.endsWith('@default.com') && (
+                      <p className="mt-1 text-xs text-[var(--a-warning)]">{t('edit.email.notEditable')}</p>
+                    )}
+                  </div>
+                  {userInfo?.email?.endsWith('@default.com') ? (
+                    <>
+                      <div>
+                        <FieldLabel required>{t('edit.email.new')}</FieldLabel>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            value={newEmail}
+                            onChange={(e) => setNewEmail(e.target.value)}
+                            placeholder={t('edit.email.placeholder')}
+                            aria-invalid={!!editError && !newEmail.trim()}
+                            className="flex-1"
+                            type="email"
+                            autoComplete="off"
+                          />
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            loading={emailCodeSending}
+                            disabled={sendCodeDisabled}
+                            onClick={sendEmailCodeAction}
+                          >
+                            {countdown > 0 ? t('countdown', { seconds: countdown }) : t('actions.sendCode')}
+                          </Button>
+                        </div>
+                        {emailCodeSent && (
+                          <p className="mt-1 text-xs text-[var(--a-success)]">{t('edit.email.codeSent')}</p>
+                        )}
+                      </div>
+                      <div>
+                        <FieldLabel required>{t('edit.email.codeLabel')}</FieldLabel>
+                        <Input
+                          value={emailCode}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            if (value === '' || /^\d+$/.test(value)) setEmailCode(value);
+                          }}
+                          placeholder={t('edit.codePlaceholder')}
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          aria-invalid={!!editError && !emailCode.trim()}
+                        />
+                      </div>
+                      <div>
+                        <FieldLabel>{t('edit.email.optionalPassword')}</FieldLabel>
+                        <Input
+                          value={bindPassword}
+                          onChange={(e) => setBindPassword(e.target.value)}
+                          placeholder={t('edit.email.passwordPlaceholder')}
+                          type={showBindPassword ? 'text' : 'password'}
+                          autoComplete="new-password"
+                          endIcon={renderPasswordToggle(showBindPassword, () => setShowBindPassword(!showBindPassword))}
+                        />
+                        <p className="mt-1 text-xs text-[var(--a-fg-subtle)]">{t('edit.email.passwordHint')}</p>
+                      </div>
+                    </>
+                  ) : (
+                    <Alert tone="info" title={t('edit.email.cannotEditTitle')}>
+                      {t('edit.email.cannotEditDesc')}
+                    </Alert>
                   )}
                 </div>
-                {userInfo?.email?.endsWith('@default.com') ? <>
-                  <div>
-                    <label className="block text-sm font-medium text-default-700 mb-2">{t('edit.email.new')} <span className="text-danger">*</span></label>
-                    <div className="flex gap-2">
-                      <Input value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder={t('edit.email.placeholder')} variant="bordered" isInvalid={!!editError && !newEmail.trim()} className="flex-1" type="email" />
-                      <Button color="primary" size="sm" isLoading={emailCodeSending} isDisabled={sendCodeDisabled} onPress={sendEmailCodeAction}>{countdown > 0 ? t('countdown', { seconds: countdown }) : t('actions.sendCode')}</Button>
+              )}
+
+              {activeTab === 'password' && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-sm text-[var(--a-fg-muted)]">
+                      {useEmailReset ? t('edit.password.emailModeHint') : t('edit.password.currentModeHint')}
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setUseEmailReset(!useEmailReset);
+                        setEditError('');
+                      }}
+                    >
+                      {useEmailReset ? t('edit.password.useCurrent') : t('edit.password.useEmail')}
+                    </Button>
+                  </div>
+                  {!useEmailReset && (
+                    <div>
+                      <FieldLabel>{t('edit.password.current')}</FieldLabel>
+                      <Input
+                        value={currentPassword}
+                        onChange={(e) => setCurrentPassword(e.target.value)}
+                        type={showCurrentPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        endIcon={renderPasswordToggle(showCurrentPassword, () => setShowCurrentPassword(!showCurrentPassword))}
+                      />
                     </div>
-                    {emailCodeSent && <p className="text-xs text-success mt-1">{t('edit.email.codeSent')}</p>}
-                  </div>
-                </> : <Alert color="default" variant="flat" title={t('edit.email.cannotEditTitle')} description={t('edit.email.cannotEditDesc')} />}
-                {userInfo?.email?.endsWith('@default.com') && <>
+                  )}
+                  {useEmailReset && (
+                    <>
+                      {userInfo?.email?.endsWith('@default.com') && (
+                        <Alert tone="warning" title={t('edit.password.bindRealTitle')}>
+                          {t('edit.password.bindRealDesc')}
+                        </Alert>
+                      )}
+                      <div>
+                        <FieldLabel>{t('edit.email.codeLabel')}</FieldLabel>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            value={pwdEmailCode}
+                            onChange={(e) => setPwdEmailCode(e.target.value)}
+                            placeholder={t('edit.codePlaceholder')}
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            className="flex-1"
+                          />
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            loading={pwdCodeSending}
+                            disabled={sendPwdCodeDisabled}
+                            onClick={sendPwdResetCode}
+                          >
+                            {pwdCountdown > 0 ? t('countdown', { seconds: pwdCountdown }) : t('actions.sendCode')}
+                          </Button>
+                        </div>
+                        {pwdCodeSent && (
+                          <p className="mt-1 text-xs text-[var(--a-success)]">{t('edit.password.codeSent')}</p>
+                        )}
+                      </div>
+                    </>
+                  )}
                   <div>
-                    <label className="block text-sm font-medium text-default-700 mb-2">{t('edit.email.codeLabel')} <span className="text-danger">*</span></label>
-                    <Input value={emailCode} onChange={(e) => { const value = e.target.value; if (value === '' || /^\d+$/.test(value)) setEmailCode(value); }} placeholder={t('edit.codePlaceholder')} variant="bordered" type="text" inputMode="numeric" isInvalid={!!editError && !emailCode.trim()} />
+                    <FieldLabel>{t('edit.password.new')}</FieldLabel>
+                    <Input
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder={t('edit.password.placeholder')}
+                      type={showNewPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      endIcon={renderPasswordToggle(showNewPassword, () => setShowNewPassword(!showNewPassword))}
+                    />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-default-700 mb-2">{t('edit.email.optionalPassword')}</label>
-                    <Input value={bindPassword} onChange={(e) => setBindPassword(e.target.value)} placeholder={t('edit.email.passwordPlaceholder')} variant="bordered" type={showBindPassword ? 'text' : 'password'} endContent={<button className="focus:outline-none" type="button" onClick={() => setShowBindPassword(!showBindPassword)}>{showBindPassword ? <EyeOff size={16} className="text-default-400" /> : <Eye size={16} className="text-default-400" />}</button>} />
-                    <p className="text-xs text-default-400 mt-1">{t('edit.email.passwordHint')}</p>
+                    <FieldLabel>{t('edit.password.confirm')}</FieldLabel>
+                    <Input
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      endIcon={renderPasswordToggle(showConfirmPassword, () => setShowConfirmPassword(!showConfirmPassword))}
+                    />
                   </div>
-                </>}
-              </div>
-            </div>}
+                </div>
+              )}
 
-            {activeTab === 'password' && <div>
-              <div className="space-y-4 mt-4">
-                <div className="flex items-center justify-between gap-3"><p className="text-sm text-default-600">{useEmailReset ? t('edit.password.emailModeHint') : t('edit.password.currentModeHint')}</p><Button size="sm" variant="light" onPress={() => { setUseEmailReset(!useEmailReset); setEditError(''); }}>{useEmailReset ? t('edit.password.useCurrent') : t('edit.password.useEmail')}</Button></div>
-                {!useEmailReset && <Input label={t('edit.password.current')} value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} type={showCurrentPassword ? 'text' : 'password'} endContent={<button className="focus:outline-none" type="button" onClick={() => setShowCurrentPassword(!showCurrentPassword)}>{showCurrentPassword ? <EyeOff size={16} className="text-default-400" /> : <Eye size={16} className="text-default-400" />}</button>} />}
-                {useEmailReset && <>
-                  {userInfo?.email?.endsWith('@default.com') && <Alert color="warning" title={t('edit.password.bindRealTitle')} description={t('edit.password.bindRealDesc')} />}
-                  <div className="flex gap-2"><Input label={t('edit.email.codeLabel')} value={pwdEmailCode} onValueChange={setPwdEmailCode} placeholder={t('edit.codePlaceholder')} /><Button color="primary" variant="flat" isLoading={pwdCodeSending} isDisabled={sendPwdCodeDisabled} onPress={sendPwdResetCode}>{pwdCountdown > 0 ? t('countdown', { seconds: pwdCountdown }) : t('actions.sendCode')}</Button></div>
-                  {pwdCodeSent && <p className="text-xs text-success">{t('edit.password.codeSent')}</p>}
-                </>}
-                <Input label={t('edit.password.new')} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder={t('edit.password.placeholder')} type={showNewPassword ? 'text' : 'password'} endContent={<button className="focus:outline-none" type="button" onClick={() => setShowNewPassword(!showNewPassword)}>{showNewPassword ? <EyeOff size={16} className="text-default-400" /> : <Eye size={16} className="text-default-400" />}</button>} />
-                <Input label={t('edit.password.confirm')} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} type={showConfirmPassword ? 'text' : 'password'} endContent={<button className="focus:outline-none" type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)}>{showConfirmPassword ? <EyeOff size={16} className="text-default-400" /> : <Eye size={16} className="text-default-400" />}</button>} />
-              </div>
-            </div>}
+              {(showPaymentTab || showBillingTab) && (
+                <>
+                  {showPaymentTab && activeTab === 'payment_info' && (
+                    <div className="space-y-4">
+                      <Alert tone="info" title={t('edit.payment.infoTitle')}>
+                        {t('edit.payment.infoDesc')}
+                      </Alert>
+                      {userInfo?.preferences?.payment_info && (
+                        <Alert tone="success" title={t('edit.payment.currentSet')}>
+                          <p className="text-xs">
+                            {t('edit.payment.realNameLine', { name: userInfo.preferences.payment_info.real_name })}
+                          </p>
+                          <p className="text-xs">
+                            {t('edit.payment.accountLine', { account: userInfo.preferences.payment_info.account })}
+                          </p>
+                        </Alert>
+                      )}
+                      <div>
+                        <FieldLabel required>{t('edit.payment.realName')}</FieldLabel>
+                        <Input
+                          value={realName}
+                          onChange={(e) => setRealName(e.target.value)}
+                          placeholder={t('edit.payment.realNamePlaceholder')}
+                          autoComplete="off"
+                          aria-invalid={!!editError && !realName.trim()}
+                        />
+                        <p className="mt-1 text-xs text-[var(--a-fg-subtle)]">{t('edit.payment.realNameHint')}</p>
+                      </div>
+                      <div>
+                        <FieldLabel required>{t('edit.payment.account')}</FieldLabel>
+                        <Input
+                          value={paymentAccount}
+                          onChange={(e) => setPaymentAccount(e.target.value)}
+                          placeholder={t('edit.payment.accountPlaceholder')}
+                          autoComplete="off"
+                          aria-invalid={!!editError && !paymentAccount.trim()}
+                        />
+                        <p className="mt-1 text-xs text-[var(--a-fg-subtle)]">
+                          {t('edit.payment.accountHint')}
+                        </p>
+                      </div>
+                      <Alert tone="warning">
+                        <span className="text-xs text-[var(--a-warning)]">{t('edit.payment.warning')}</span>
+                      </Alert>
+                    </div>
+                  )}
 
-            {(showPaymentTab || showBillingTab) && (
-              <>
-            {showPaymentTab && activeTab === 'payment_info' && <div>
-              <div className="space-y-4 mt-4">
-                <div className="p-3 bg-primary/10 border border-primary/20 rounded-lg">
-                  <p className="text-sm text-primary">{t('edit.payment.infoTitle')}</p>
-                  <p className="text-xs text-default-500 mt-1">{t('edit.payment.infoDesc')}</p>
-                </div>
-                {userInfo?.preferences?.payment_info && (
-                  <div className="p-3 bg-success/10 border border-success/20 rounded-lg">
-                    <p className="text-xs text-success">{t('edit.payment.currentSet')}</p>
-                    <p className="text-xs text-default-500 mt-1">
-                      {t('edit.payment.realNameLine', { name: userInfo.preferences.payment_info.real_name })}
-                    </p>
-                    <p className="text-xs text-default-500">
-                      {t('edit.payment.accountLine', { account: userInfo.preferences.payment_info.account })}
-                    </p>
-                  </div>
-                )}
-                <div>
-                  <label className="block text-sm font-medium text-default-700 mb-2">
-                    {t('edit.payment.realName')} <span className="text-danger">*</span>
-                  </label>
-                  <Input
-                    value={realName}
-                    onChange={(e) => setRealName(e.target.value)}
-                    placeholder={t('edit.payment.realNamePlaceholder')}
-                    variant="bordered"
-                    isInvalid={!!editError && !realName.trim()}
-                  />
-                  <p className="text-xs text-default-400 mt-1">{t('edit.payment.realNameHint')}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-default-700 mb-2">
-                    {t('edit.payment.account')} <span className="text-danger">*</span>
-                  </label>
-                  <Input
-                    value={paymentAccount}
-                    onChange={(e) => setPaymentAccount(e.target.value)}
-                    placeholder={t('edit.payment.accountPlaceholder')}
-                    variant="bordered"
-                    isInvalid={!!editError && !paymentAccount.trim()}
-                  />
-                  <p className="text-xs text-default-400 mt-1">
-                    {t('edit.payment.accountHint')}
-                  </p>
-                </div>
-                <div className="p-3 bg-warning/10 border border-warning/20 rounded-lg">
-                  <p className="text-xs text-warning">{t('edit.payment.warning')}</p>
-                </div>
-              </div>
-            </div>}
-            {showBillingTab && activeTab === 'billing_profile' && <div>
-              <div className="space-y-4 mt-4">
-                <Alert
-                  color="danger"
-                  variant="solid"
-                  title={t('edit.billing.warnTitle')}
-                  description={t('edit.billing.warnDesc')}
-                  classNames={{ title: 'font-bold text-base', description: 'text-sm font-medium' }}
-                />
-                {userInfo?.preferences?.billing_profile ? (
-                  <Alert
-                    color="warning"
-                    variant="flat"
-                    title={t('edit.billing.editTitle')}
-                    description={t('edit.billing.editDesc')}
-                  />
-                ) : (
-                  <Alert color="primary" variant="flat" title={t('edit.billing.setupTitle')} description={t('edit.billing.setupDesc')} />
-                )}
-                <Input
-                  label={t('edit.billing.titleLabel')}
-                  value={billingTitle}
-                  onChange={(event) => setBillingTitle(event.target.value)}
-                  placeholder={t('edit.billing.titlePlaceholder')}
-                  variant="bordered"
-                  isRequired
-                />
-                <Input
-                  label={t('edit.billing.taxLabel')}
-                  value={billingTaxNumber}
-                  onChange={(event) => setBillingTaxNumber(event.target.value.toUpperCase())}
-                  placeholder={t('edit.billing.taxPlaceholder')}
-                  variant="bordered"
-                  isRequired
-                />
-                <Checkbox isSelected={billingConfirmed} onValueChange={setBillingConfirmed}>
-                  {t('edit.billing.confirmCheckbox')}
-                </Checkbox>
-              </div>
-            </div>}
-              </>
-            )}
-          </div>
-
-          {editError && (
-            <div className="p-3 bg-danger/10 border border-danger/20 rounded-lg mt-4">
-              <div className="flex items-start gap-2">
-                <AlertCircle size={16} className="text-danger flex-shrink-0 mt-0.5" />
-                <p className="text-sm text-danger">{editError}</p>
-              </div>
+                  {showBillingTab && activeTab === 'billing_profile' && (
+                    <div className="space-y-4">
+                      <Alert tone="danger" title={t('edit.billing.warnTitle')}>
+                        <span className="font-medium text-[var(--a-danger)]">{t('edit.billing.warnDesc')}</span>
+                      </Alert>
+                      {userInfo?.preferences?.billing_profile ? (
+                        <Alert tone="warning" title={t('edit.billing.editTitle')}>
+                          {t('edit.billing.editDesc')}
+                        </Alert>
+                      ) : (
+                        <Alert tone="info" title={t('edit.billing.setupTitle')}>
+                          {t('edit.billing.setupDesc')}
+                        </Alert>
+                      )}
+                      <div>
+                        <FieldLabel required>{t('edit.billing.titleLabel')}</FieldLabel>
+                        <Input
+                          value={billingTitle}
+                          onChange={(event) => setBillingTitle(event.target.value)}
+                          placeholder={t('edit.billing.titlePlaceholder')}
+                          autoComplete="off"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <FieldLabel required>{t('edit.billing.taxLabel')}</FieldLabel>
+                        <Input
+                          value={billingTaxNumber}
+                          onChange={(event) => setBillingTaxNumber(event.target.value.toUpperCase())}
+                          placeholder={t('edit.billing.taxPlaceholder')}
+                          autoComplete="off"
+                          required
+                        />
+                      </div>
+                      <label className="flex cursor-pointer select-none items-start gap-2.5 text-sm text-[var(--a-fg)]">
+                        <Checkbox
+                          checked={billingConfirmed}
+                          onCheckedChange={(v) => setBillingConfirmed(v === true)}
+                          className="mt-0.5"
+                        />
+                        <span className="leading-snug">{t('edit.billing.confirmCheckbox')}</span>
+                      </label>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
-          )}
-        </ModalBody>
-        <ModalFooter>
-          <Button variant="light" onPress={onClose} isDisabled={editLoading}>
-            {t('actions.cancel')}
-          </Button>
-          <Button color="primary" onPress={() => void handleSubmit()} isDisabled={isSubmitDisabled} isLoading={editLoading}>
-            {t('actions.save')}
-          </Button>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
-      <Modal isOpen={specialTaxWarningOpen} onClose={() => setSpecialTaxWarningOpen(false)} placement="center" size="md">
-        <ModalContent>
-          {(onCloseWarning) => (
-            <>
-              <ModalHeader>{t('edit.specialTax.title')}</ModalHeader>
-              <ModalBody>
-                <Alert
-                  color="warning"
-                  variant="flat"
-                  title={t('edit.specialTax.message')}
-                />
-              </ModalBody>
-              <ModalFooter>
-                <Button variant="light" onPress={onCloseWarning}>{t('edit.specialTax.back')}</Button>
-                <Button color="primary" onPress={() => { onCloseWarning(); void handleSubmit(true); }}>{t('edit.specialTax.confirm')}</Button>
-              </ModalFooter>
-            </>
-          )}
-        </ModalContent>
-      </Modal>
+
+            {editError && (
+              <Alert tone="danger" className="mt-4">
+                <span className="text-[var(--a-danger)]">{editError}</span>
+              </Alert>
+            )}
+          </DialogBody>
+          <DialogFooter className={isMobile ? 'pb-[max(1rem,env(safe-area-inset-bottom))]' : undefined}>
+            <Button variant="ghost" onClick={onClose} disabled={editLoading}>
+              {t('actions.cancel')}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => void handleSubmit()}
+              disabled={isSubmitDisabled}
+              loading={editLoading}
+            >
+              {t('actions.save')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={specialTaxWarningOpen} onOpenChange={setSpecialTaxWarningOpen}>
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>{t('edit.specialTax.title')}</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            <Alert tone="warning" title={t('edit.specialTax.message')} />
+          </DialogBody>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setSpecialTaxWarningOpen(false)}>
+              {t('edit.specialTax.back')}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                setSpecialTaxWarningOpen(false);
+                void handleSubmit(true);
+              }}
+            >
+              {t('edit.specialTax.confirm')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
-   );
+  );
 };

@@ -29,7 +29,7 @@ export const UserAgreementConsent: React.FC<UserAgreementConsentProps> = ({
   if (!isVisible) return null;
 
   return (
-    <div className={`inline-flex items-center gap-2 text-xs text-default-500 ${className}`}>
+    <div className={`inline-flex items-center gap-2 text-[13px] leading-5 text-neutral-600 ${className}`}>
       <Checkbox
         size="sm"
         isSelected={isSelected}
@@ -37,11 +37,24 @@ export const UserAgreementConsent: React.FC<UserAgreementConsentProps> = ({
         aria-label={t('agreement.checkboxLabel')}
         classNames={{ base: '!m-0 shrink-0 p-0', wrapper: 'm-0', label: 'hidden' }}
       />
-      <Trans
-        i18nKey="agreement.text"
-        ns="auth"
-        components={{ a: <a href={userAgreementUrl} target="_blank" rel="noreferrer noopener" className="ml-1 text-primary hover:underline">《用户协议》</a> }}
-      />
+      <span>
+        <Trans
+          i18nKey="agreement.text"
+          ns="auth"
+          components={{
+            a: (
+              <a
+                href={userAgreementUrl}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="font-medium text-primary hover:underline underline-offset-2"
+              >
+                《用户协议》
+              </a>
+            ),
+          }}
+        />
+      </span>
     </div>
   );
 };

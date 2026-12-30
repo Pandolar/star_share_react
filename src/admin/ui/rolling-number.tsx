@@ -38,11 +38,12 @@ function parseNumericText(raw: string): ParsedNumericText {
 interface DigitReelProps {
   digit: number;
   animate: boolean;
+  animateOnMount: boolean;
   delayMs?: number;
 }
 
-const DigitReel: React.FC<DigitReelProps> = ({ digit, animate, delayMs = 0 }) => {
-  const [shown, setShown] = useState<number>(() => (animate ? 0 : digit));
+const DigitReel: React.FC<DigitReelProps> = ({ digit, animate, animateOnMount, delayMs = 0 }) => {
+  const [shown, setShown] = useState<number>(() => (animate && animateOnMount ? 0 : digit));
   const mountedRef = useRef(false);
 
   useEffect(() => {
@@ -53,12 +54,16 @@ const DigitReel: React.FC<DigitReelProps> = ({ digit, animate, delayMs = 0 }) =>
     }
     if (!mountedRef.current) {
       mountedRef.current = true;
-      const frame = window.requestAnimationFrame(() => setShown(digit));
-      return () => window.cancelAnimationFrame(frame);
+      if (animateOnMount) {
+        const frame = window.requestAnimationFrame(() => setShown(digit));
+        return () => window.cancelAnimationFrame(frame);
+      }
+      setShown(digit);
+      return undefined;
     }
     setShown(digit);
     return undefined;
-  }, [digit, animate]);
+  }, [digit, animate, animateOnMount]);
 
   return (
     <span className="a-digit-reel" aria-hidden="true">
@@ -84,12 +89,14 @@ export interface RollingNumberProps {
   value: string | number;
   /** Subtle financial styling on currency symbol, decimals, and units (default true). */
   styledParts?: boolean;
+  /** Whether to roll from 0 on initial mount (default false: only animate when value changes). */
+  animateOnMount?: boolean;
   className?: string;
 }
 
 /**
  * CrychicUI `typography.Money` / `kit.Numeric` inspired rolling-digit numeric component:
- * - Each digit rolls vertically on mount and on every value update via GPU translate3d
+ * - Only rolls vertically when digits actually change (zero animation when unchanged)
  * - Anchors digit keys from the right so growing/shrinking integer places stay smooth
  * - Styled currency symbol ("¥"), softened decimals (".08"), and crisp unit suffix
  * - Tabular numerals & reduced-motion support
@@ -97,6 +104,7 @@ export interface RollingNumberProps {
 export const RollingNumber: React.FC<RollingNumberProps> = ({
   value,
   styledParts = true,
+  animateOnMount = false,
   className,
 }) => {
   const raw = typeof value === 'number' ? value.toLocaleString('zh-CN') : String(value);
@@ -119,7 +127,7 @@ export const RollingNumber: React.FC<RollingNumberProps> = ({
       const place = intDigitIndexFromRight;
       intDigitIndexFromRight -= 1;
       const delay = Math.min(place - 1, 5) * 18;
-      return <DigitReel key={`int-d-${place}`} digit={Number(ch)} animate={animate} delayMs={delay} />;
+      return <DigitReel key={`int-d-${place}`} digit={Number(ch)} animate={animate} animateOnMount={animateOnMount} delayMs={delay} />;
     }
     return (
       <span key={`int-sep-${intChars.length - idx}`} className="a-num-sep" aria-hidden="true">
@@ -130,7 +138,7 @@ export const RollingNumber: React.FC<RollingNumberProps> = ({
 
   const decNodes = decChars.map((ch, idx) => {
     if (ch >= '0' && ch <= '9') {
-      return <DigitReel key={`dec-d-${idx}`} digit={Number(ch)} animate={animate} delayMs={idx * 14} />;
+      return <DigitReel key={`dec-d-${idx}`} digit={Number(ch)} animate={animate} animateOnMount={animateOnMount} delayMs={idx * 14} />;
     }
     return (
       <span key={`dec-sep-${idx}`} className="a-num-sep" aria-hidden="true">

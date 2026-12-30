@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, Megaphone } from 'lucide-react';
 import { UserMarkdown } from '../../components/UserMarkdown';
@@ -16,7 +16,7 @@ export default function MobileNotice({ notice, version }: { notice: string; vers
   const [summary, setSummary] = useState('');
   const card = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = body.current!;
     const measure = () => {
       setLong(element.scrollHeight > 76);
@@ -43,18 +43,18 @@ export default function MobileNotice({ notice, version }: { notice: string; vers
   };
   const collapsed = long && !expanded;
   return (
-    <section ref={card} aria-label={t('notice.siteNotice')} className={`relative rounded-2xl border px-4 py-3 ${read ? 'border-default-200 bg-content1' : 'border-warning-200 bg-warning-50'}`}>
-      <div className="flex items-center gap-2 font-semibold text-warning-800">
+    <section ref={card} aria-label={t('notice.siteNotice')} className={`relative rounded-2xl border px-4 py-3 ${read ? 'border-[var(--a-border)] bg-[var(--a-surface)]' : 'border-[var(--a-warning-border)] bg-[var(--a-warning-soft)]'}`}>
+      <div className="flex items-center gap-2 font-semibold text-[var(--a-warning)]">
         <Megaphone size={19} />{t('notice.siteNotice')}
-        {!read && long && <span className="rounded-md bg-warning-100 px-1.5 py-0.5 text-xs">{t('notice.new')}</span>}
+        {!read && long && <span className="rounded-md bg-[var(--a-warning-soft)] px-1.5 py-0.5 text-xs border border-[var(--a-warning-border)]">{t('notice.new')}</span>}
       </div>
-      {collapsed && <p className="mt-2 line-clamp-2 text-[15px] leading-6 text-default-700">{summary || t('notice.viewDetail')}</p>}
+      {collapsed && <p className="mt-2 line-clamp-2 text-[15px] leading-6 text-[var(--a-fg-muted)]">{summary || t('notice.viewDetail')}</p>}
       <div id="site-notice-body" aria-hidden={collapsed} className={collapsed ? 'invisible h-0 overflow-hidden' : 'mt-2'}>
         <div ref={body} className="flow-root text-[15px] leading-6 [&_.prose_h1]:text-base [&_.prose_h2]:text-base [&_.prose_h3]:text-base [&_.prose_p]:mb-1 [&_.prose_img]:max-w-full">
           <UserMarkdown>{notice}</UserMarkdown>
         </div>
       </div>
-      {long && <button type="button" onClick={toggle} aria-expanded={expanded} aria-controls="site-notice-body" className={`-mb-2 flex min-h-11 w-full items-center justify-end gap-1 text-sm font-medium text-warning-800 ${collapsed ? 'after:absolute after:inset-0' : ''}`}>
+      {long && <button type="button" onClick={toggle} aria-expanded={expanded} aria-controls="site-notice-body" className={`-mb-2 flex min-h-11 w-full items-center justify-end gap-1 text-sm font-medium text-[var(--a-warning)] ${collapsed ? 'after:absolute after:inset-0' : ''}`}>
         {expanded ? t('notice.collapse') : t('notice.expand')}<ChevronDown size={16} className={expanded ? 'rotate-180' : ''} />
       </button>}
     </section>

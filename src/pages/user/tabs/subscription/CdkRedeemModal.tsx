@@ -1,16 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Modal,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalFooter,
-  Button,
-  Input,
-} from '@heroui/react';
 import { motion } from 'framer-motion';
 import { CheckCircle, AlertCircle } from 'lucide-react';
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  FieldLabel,
+  Input,
+} from '../../../../admin/ui';
 import { exchangeUserApi } from '../../../../services/userApi';
 import { celebrateSuccess } from '../../../../utils/confetti';
 import { UserAgreementConsent, useUserAgreementRequirement } from '../../../../components/UserAgreementConsent';
@@ -78,74 +81,88 @@ export const CdkRedeemModal: React.FC<CdkRedeemModalProps> = ({ isOpen, onClose,
   };
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      size="md"
-      scrollBehavior="inside"
-      classNames={{
-        base: 'max-h-[80vh]',
-        body: 'py-6',
-        footer: 'sticky bottom-0 bg-background border-t border-divider',
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) onClose();
       }}
     >
-      <ModalContent>
-        <ModalHeader>
-          <div>
-            <h2 className="text-xl font-bold">{t('cdk.title')}</h2>
-            <p className="text-sm text-default-500 mt-1">{t('cdk.subtitle')}</p>
-          </div>
-        </ModalHeader>
-        <ModalBody>
+      <DialogContent size="md" className="max-h-[80vh]">
+        <DialogHeader>
+          <DialogTitle>{t('cdk.title')}</DialogTitle>
+          <DialogDescription>{t('cdk.subtitle')}</DialogDescription>
+        </DialogHeader>
+        <DialogBody className="py-5">
           {status === 'success' ? (
-            <div className="text-center space-y-4 py-4">
+            <div className="space-y-4 py-4 text-center">
               <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', duration: 0.6 }}>
-                <CheckCircle className="w-16 h-16 mx-auto text-success" />
+                <CheckCircle className="mx-auto h-16 w-16 text-[var(--a-success)]" />
               </motion.div>
-              <p className="text-success font-semibold">{message || t('cdk.success')}</p>
+              <p className="font-semibold text-[var(--a-success)]">{message || t('cdk.success')}</p>
             </div>
           ) : (
             <div className="space-y-4">
-              <Input
-                label={t('cdk.label')}
-                placeholder={t('cdk.placeholder')}
-                value={cdkValue}
-                onValueChange={setCdkValue}
-                isDisabled={loading}
-                isRequired
-              />
+              <div>
+                <FieldLabel htmlFor="cdk-redeem-input" required>
+                  {t('cdk.label')}
+                </FieldLabel>
+                <Input
+                  id="cdk-redeem-input"
+                  placeholder={t('cdk.placeholder')}
+                  value={cdkValue}
+                  onChange={(e) => setCdkValue(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !loading && !(isAgreementRequired && !agreementAccepted)) {
+                      void handleRedeem();
+                    }
+                  }}
+                  disabled={loading}
+                  required
+                />
+              </div>
               <UserAgreementConsent isSelected={agreementAccepted} onValueChange={setAgreementAccepted} />
               {status === 'failed' && (
-                <div className="flex items-center gap-2 text-danger text-sm">
-                  <AlertCircle className="w-4 h-4" />
+                <div className="flex items-center gap-2 rounded-lg border border-[var(--a-danger-border)] bg-[var(--a-danger-soft)] px-3 py-2 text-sm text-[var(--a-danger)]">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
                   <span>{message}</span>
                 </div>
               )}
-              <div className="flex md:hidden justify-end">
-                <Button variant="light" size="sm" onPress={handleRedeem} isLoading={loading} isDisabled={isAgreementRequired && !agreementAccepted}>
+              <div className="flex justify-end md:hidden">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => void handleRedeem()}
+                  loading={loading}
+                  disabled={isAgreementRequired && !agreementAccepted}
+                >
                   {t('cdk.confirm')}
                 </Button>
               </div>
             </div>
           )}
-        </ModalBody>
-        <ModalFooter>
+        </DialogBody>
+        <DialogFooter>
           {status !== 'success' ? (
             <>
-              <Button variant="light" onPress={onClose} isDisabled={loading}>
+              <Button variant="ghost" onClick={onClose} disabled={loading}>
                 {t('cdk.cancel')}
               </Button>
-              <Button variant="light" onPress={handleRedeem} isLoading={loading} isDisabled={isAgreementRequired && !agreementAccepted}>
+              <Button
+                variant="primary"
+                onClick={() => void handleRedeem()}
+                loading={loading}
+                disabled={isAgreementRequired && !agreementAccepted}
+              >
                 {t('cdk.confirm')}
               </Button>
             </>
           ) : (
-            <Button color="primary" onPress={onClose}>
+            <Button variant="primary" onClick={onClose}>
               {t('cdk.close')}
             </Button>
           )}
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 };

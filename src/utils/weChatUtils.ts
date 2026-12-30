@@ -13,24 +13,40 @@ export const getCurrentPageUrl = (): string => {
 };
 
 export const copyToClipboard = async (text: string): Promise<boolean> => {
-    try {
-        if (navigator.clipboard && window.isSecureContext) {
+    if (typeof document === 'undefined') return false;
+    if (navigator.clipboard && window.isSecureContext) {
+        try {
             await navigator.clipboard.writeText(text);
             return true;
+        } catch {
+            // Fall through to execCommand fallback below.
         }
+    }
+    try {
         const textArea = document.createElement('textarea');
         textArea.value = text;
+        textArea.setAttribute('readonly', '');
         textArea.style.position = 'fixed';
-        textArea.style.left = '-999999px';
-        textArea.style.top = '-999999px';
+        textArea.style.top = '0';
+        textArea.style.left = '0';
+        textArea.style.width = '1px';
+        textArea.style.height = '1px';
+        textArea.style.padding = '0';
+        textArea.style.border = '0';
+        textArea.style.outline = 'none';
+        textArea.style.boxShadow = 'none';
+        textArea.style.background = 'transparent';
+        textArea.style.opacity = '0';
+        textArea.style.fontSize = '16px';
+        textArea.style.pointerEvents = 'none';
         document.body.appendChild(textArea);
-        textArea.focus();
+        textArea.focus({ preventScroll: true });
         textArea.select();
+        textArea.setSelectionRange(0, text.length);
         const result = document.execCommand('copy');
         document.body.removeChild(textArea);
         return result;
-    } catch (err) {
-        console.error('复制到剪贴板失败:', err);
+    } catch {
         return false;
     }
 };

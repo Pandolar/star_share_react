@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Card, Image, Modal, ModalBody, ModalContent, ModalHeader, ScrollShadow, Spinner, Tooltip } from '@heroui/react';
+import { useTranslation } from 'react-i18next';
 import { IdentityAvatar } from '../identity/IdentityAvatar';
-import { CornerUpLeft, Download, FileText, Undo2 } from 'lucide-react';
+import { Copy, CornerUpLeft, Download, FileText, MessageSquareQuote, Undo2 } from 'lucide-react';
+import { Button, SimpleTooltip, Skeleton } from '../../admin/ui';
+import { openAdminImageViewer } from '../../admin/lib/imageViewer';
+import i18n from '../../i18n';
+import { formatDateTime } from '../../i18n/format';
 import type { ChatAttachment, ChatCard, ChatMessage } from './types';
 import { CHAT_RECALL_CONTENT_TYPE, CHAT_RECALL_NOTICE } from './types';
 import { buildAttachmentUrl, fetchAttachmentBlob, formatBytes } from './attachmentCache';
@@ -32,14 +36,18 @@ export interface ChatMessageListProps {
   payingCardId?: number | null;
   /** 可选自定义图片预览器（管理端客服工作台用于接入 Viewer.js 多图画廊）。 */
   onPreviewImage?: (url: string, alt?: string, gallery?: ChatImageGalleryItem[], initialIndex?: number) => void;
+  /** 复制消息文本回调。 */
+  onCopyText?: (text: string) => void;
+  /** 引用回复回调。 */
+  onQuoteText?: (quote: { sender: string; text: string }) => void;
 }
 
 const relativeTime = (value: string): string => {
   const seconds = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 1000));
-  if (seconds < 60) return '刚刚';
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} 分钟前`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)} 小时前`;
-  return `${Math.floor(seconds / 86400)} 天前`;
+  if (seconds < 60) return i18n.t('user-misc:chat.messageList.justNow');
+  if (seconds < 3600) return i18n.t('user-misc:chat.messageList.minutesAgo', { count: Math.floor(seconds / 60) });
+  if (seconds < 86400) return i18n.t('user-misc:chat.messageList.hoursAgo', { count: Math.floor(seconds / 3600) });
+  return i18n.t('user-misc:chat.messageList.daysAgo', { count: Math.floor(seconds / 86400) });
 };
 
 const URL_PATTERN = /https?:\/\/[^\s<>"'，。；：！？、\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]+/g;
@@ -91,12 +99,13 @@ const legacyScreenshotUrl = (line: string, approved: Set<string>): string | null
 };
 
 const LegacyImage: React.FC<{ url: string; onPreview: (url: string) => void }> = ({ url, onPreview }) => {
+  const { t } = useTranslation('user-misc', { keyPrefix: 'chat.messageList' });
   const [failed, setFailed] = useState(false);
   return <div className="mt-2">
-    {!failed && <button type="button" aria-label="放大截图" className="cursor-zoom-in" onClick={() => onPreview(url)}>
-      <img src={url} alt="截图" loading="lazy" referrerPolicy="no-referrer" className="max-h-40 max-w-[220px] rounded-lg object-contain" onError={() => setFailed(true)} />
+    {!failed && <button type="button" aria-label={t('zoomScreenshot')} className="cursor-zoom-in" onClick={() => onPreview(url)}>
+      <img src={url} alt={t('screenshotAlt')} loading="lazy" referrerPolicy="no-referrer" className="max-h-40 max-w-[220px] rounded-lg object-contain" onError={() => setFailed(true)} />
     </button>}
-    <a href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="mt-1 block break-all text-xs underline underline-offset-2">{failed ? '打开原始截图' : '原始截图链接'}</a>
+    <a href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="mt-1 block break-all text-xs underline underline-offset-2">{failed ? t('openOriginalScreenshot') : t('originalScreenshotLink')}</a>
   </div>;
 };
 
@@ -173,7 +182,7 @@ export function ChatText({ content, legacyImages = [], onPreview }: { content: s
 
 const senderName = (message: ChatMessage): string => {
   if (message.role === 'admin') return 'Nice';
-  return message.sender_name || '用户';
+  return message.sender_name || i18n.t('user-misc:chat.messageList.defaultUser');
 };
 
 const extractLegacyScreenshotUrls = (content: string, legacyImages: string[] = []): string[] => {
@@ -202,6 +211,7 @@ const AttachmentView: React.FC<{
   onPreview,
   onUrlResolved,
 }) => {
+  const { t } = useTranslation('user-misc', { keyPrefix: 'chat.messageList' });
   const [failed, setFailed] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
   const [url, setUrl] = useState('');
@@ -236,11 +246,16 @@ const AttachmentView: React.FC<{
   }, [attachment.id, attachment.kind, load, onUrlResolved, retryNonce]);
   if (attachment.kind === 'image')
     return url ? (
-      <Image src={url} alt={attachment.name} className="max-h-40 max-w-[220px] cursor-zoom-in" onClick={() => onPreview(url)} />
+      <img
+        src={url}
+        alt={attachment.name}
+        className="max-h-44 max-w-[240px] cursor-zoom-in rounded-lg border border-[var(--a-border)] object-contain transition-opacity hover:opacity-90"
+        onClick={() => onPreview(url)}
+      />
     ) : failed ? (
-      <Button size="sm" variant="light" onPress={() => { setFailed(false); setRetryNonce((value) => value + 1); }}>图片加载失败，重试</Button>
+      <Button size="xs" variant="ghost" onClick={() => { setFailed(false); setRetryNonce((value) => value + 1); }}>{t('imageLoadFailed')}</Button>
     ) : (
-      <Spinner size="sm" />
+      <Skeleton className="h-24 w-32 rounded-lg" />
     );
   const download = async () => {
     const next = await load();
@@ -251,27 +266,26 @@ const AttachmentView: React.FC<{
     window.setTimeout(() => URL.revokeObjectURL(next), 0);
   };
   return (
-    <Card className="mt-2 max-w-xs border border-default-200" shadow="none">
-      <div className="flex items-center gap-2 p-3">
-        <FileText size={20} className="text-default-500" />
+    <div className="mt-2 max-w-xs rounded-xl border border-[var(--a-border)] bg-[var(--a-surface)]">
+      <div className="flex items-center gap-2.5 p-2.5">
+        <FileText size={18} className="shrink-0 text-[var(--a-primary-text)]" />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm">{attachment.name}</p>
-          <p className="text-xs text-default-500">{formatBytes(attachment.bytes)}</p>
+          <p className="truncate text-[13px] font-medium text-[var(--a-fg)]">{attachment.name}</p>
+          <p className="text-[11.5px] tabular-nums text-[var(--a-fg-subtle)]">{formatBytes(attachment.bytes)}</p>
         </div>
         <Button
-          isIconOnly
-          size="sm"
-          variant="light"
-          aria-label="下载附件"
-          isLoading={loading}
-          onPress={() => {
+          size="icon"
+          variant="ghost"
+          aria-label={t('downloadAttachment')}
+          loading={loading}
+          onClick={() => {
             void download();
           }}
         >
-          <Download size={16} />
+          <Download size={15} />
         </Button>
       </div>
-    </Card>
+    </div>
   );
 };
 
@@ -295,7 +309,7 @@ export default function ChatMessageList({
   hasMore = false,
   loadingMore = false,
   onLoadMore,
-  emptyText = '暂无消息',
+  emptyText,
   scope,
   recallWindowMinutes,
   onRecall,
@@ -304,10 +318,37 @@ export default function ChatMessageList({
   payingCardId,
   onInspectKnowledge,
   onPreviewImage,
+  onCopyText,
+  onQuoteText,
 }: ChatMessageListProps): React.ReactElement {
+  const { t } = useTranslation('user-misc', { keyPrefix: 'chat.messageList' });
+  const resolvedEmptyText = emptyText ?? t('empty');
   const bottomRef = useRef<HTMLDivElement>(null);
-  const [previewUrl, setPreviewUrl] = useState('');
   const resolvedAttachmentUrlsRef = useRef<Map<string, string>>(new Map());
+  const [longPressMenu, setLongPressMenu] = useState<{
+    messageId: number;
+    sender: string;
+    text: string;
+    mine: boolean;
+  } | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const clearLongPressTimer = useCallback(() => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => clearLongPressTimer(), [clearLongPressTimer]);
+
+  useEffect(() => {
+    if (!longPressMenu) return undefined;
+    const dismiss = () => setLongPressMenu(null);
+    window.addEventListener('pointerdown', dismiss, { passive: true });
+    return () => window.removeEventListener('pointerdown', dismiss);
+  }, [longPressMenu]);
   const handleAttachmentUrlResolved = useCallback((attachmentId: string, resolvedUrl: string | null) => {
     if (resolvedUrl) {
       resolvedAttachmentUrlsRef.current.set(attachmentId, resolvedUrl);
@@ -336,10 +377,6 @@ export default function ChatMessageList({
   }
   const handlePreviewImage = useCallback(
     (clickedKey: string, url: string, alt?: string) => {
-      if (!onPreviewImage) {
-        setPreviewUrl(url);
-        return;
-      }
       const gallery: ChatImageGalleryItem[] = [];
       let initialIndex = -1;
       for (const message of visible) {
@@ -348,7 +385,7 @@ export default function ChatMessageList({
         for (const legacyUrl of extractLegacyScreenshotUrls(message.content || '', message.legacy_image_urls)) {
           const itemKey = `legacy:${message.id}:${legacyUrl}`;
           if (itemKey === clickedKey) initialIndex = gallery.length;
-          gallery.push({ url: legacyUrl, alt: '截图预览' });
+          gallery.push({ url: legacyUrl, alt: t('screenshotPreview') });
         }
         const attachments = message.attachments || [];
         for (let attachmentIndex = 0; attachmentIndex < attachments.length; attachmentIndex += 1) {
@@ -358,151 +395,314 @@ export default function ChatMessageList({
           const itemUrl = itemKey === clickedKey ? url : resolvedAttachmentUrlsRef.current.get(attachment.id);
           if (!itemUrl) continue;
           if (itemKey === clickedKey) initialIndex = gallery.length;
-          gallery.push({ url: itemUrl, alt: attachment.name || `图片${attachmentIndex + 1}` });
+          gallery.push({ url: itemUrl, alt: attachment.name || t('imageIndex', { index: attachmentIndex + 1 }) });
         }
       }
       if (initialIndex < 0) {
         initialIndex = gallery.length;
         gallery.push({ url, alt });
       }
-      onPreviewImage(url, alt, gallery, initialIndex);
+      if (onPreviewImage) {
+        onPreviewImage(url, alt, gallery, initialIndex);
+      } else {
+        openAdminImageViewer(url, alt || t('previewTitle'), gallery, initialIndex);
+      }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [onPreviewImage, messages],
   );
   if (loading)
     return (
-      <div className="flex min-h-48 items-center justify-center">
-        <Spinner label="加载消息中" />
+      <div role="status" aria-busy="true" aria-label={t('loading')} className="flex h-full flex-col gap-4 px-2 py-4">
+        <div className="flex items-start gap-2.5">
+          <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+          <div className="space-y-1.5">
+            <Skeleton className="h-3 w-14 rounded" />
+            <Skeleton className="h-11 w-56 max-w-[65vw] rounded-2xl rounded-tl-md" />
+          </div>
+        </div>
+        <div className="flex items-start justify-end gap-2.5">
+          <div className="flex flex-col items-end space-y-1.5">
+            <Skeleton className="h-3 w-12 rounded" />
+            <Skeleton className="h-10 w-44 max-w-[60vw] rounded-2xl rounded-tr-md" />
+          </div>
+          <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+        </div>
+        <div className="flex items-start gap-2.5">
+          <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+          <div className="space-y-1.5">
+            <Skeleton className="h-3 w-14 rounded" />
+            <Skeleton className="h-16 w-64 max-w-[70vw] rounded-2xl rounded-tl-md" />
+          </div>
+        </div>
       </div>
     );
   return (
-    <>
-      <ScrollShadow className="h-full min-h-0 overflow-y-auto space-y-3 px-1" hideScrollBar>
-        {hasMore && (
-          <div className="text-center">
-            <Button size="sm" variant="light" isLoading={loadingMore} onPress={onLoadMore}>
-              加载更早消息
-            </Button>
-          </div>
-        )}
-        {visible.length === 0 && <p className="py-10 text-center text-sm text-default-500">{emptyText}</p>}
-        {visible.map((message, index) => {
-          const recalled = message.is_recalled === true || recallNotices.has(message.id);
-          if (message.role === 'system')
-            return (
-              <p key={message.id} className="py-1 text-center text-xs text-default-400">
-                {renderTextWithLinks(message.content || '', `s${message.id}`)}
-              </p>
-            );
-          const mine = message.role === selfRole;
-          const grouped = index > 0 && visible[index - 1].role === message.role;
-          const canRecall =
-            !recalled
-            && mine
-            && Boolean(onRecall)
-            && recallWindowMinutes !== undefined
-            && withinRecallWindow(message.created_at, recallWindowMinutes);
+    <div
+      className="h-full min-h-0 space-y-3 overflow-y-auto px-2 py-1"
+      onScroll={() => {
+        if (longPressMenu) setLongPressMenu(null);
+      }}
+    >
+      {hasMore && (
+        <div className="py-1 text-center">
+          <Button size="xs" variant="secondary" loading={loadingMore} onClick={onLoadMore}>
+            {t('loadEarlier')}
+          </Button>
+        </div>
+      )}
+      {visible.length === 0 && (
+        <p className="py-12 text-center text-[13.5px] text-[var(--a-fg-muted)]">{resolvedEmptyText}</p>
+      )}
+      {visible.map((message, index) => {
+        const recalled = message.is_recalled === true || recallNotices.has(message.id);
+        if (message.role === 'system')
           return (
-            <div key={message.id} className={`flex gap-2 ${mine ? 'justify-end' : 'justify-start'} ${grouped ? '-mt-1' : 'mt-3'}`}>
-              {!mine && (
-                <IdentityAvatar userId={scope === 'admin' ? messageSenderUserId(message) : CUSTOMER_SERVICE_AVATAR_ID} name={senderName(message)} size={28} className="mt-4" />
-              )}
-              <div className={`max-w-[80%] ${mine ? 'items-end' : 'items-start'} flex flex-col`}>
-                {!grouped && <span className="mb-1 text-xs text-default-500">{senderName(message)}</span>}
-                {message.card && !recalled ? (
-                  <ChatCardView message={message} card={message.card} scope={scope} onPayCard={onPayCard} paying={payingCardId === message.id} />
-                ) : (
-                  <div className={`flex flex-col gap-1 ${mine ? 'items-end' : 'items-start'}`}>
-                    {(() => {
-                      const { leadingQuote, body } = recalled
-                        ? { leadingQuote: null, body: '' }
-                        : splitClientQuote(message.content || '');
-                      return (
-                        <>
-                          {leadingQuote && (
-                            <div
-                              className={`inline-flex max-w-[320px] items-start gap-1.5 rounded-xl border border-default-200 bg-default-50 px-2.5 py-1 text-xs leading-5 text-default-500 ${
-                                mine ? 'rounded-br-sm' : 'rounded-bl-sm'
-                              }`}
-                            >
-                              <CornerUpLeft className="mt-1 h-3 w-3 shrink-0 opacity-65" />
-                              <span className="line-clamp-2">{renderTextWithLinks(leadingQuote, `cq-${message.id}`)}</span>
-                            </div>
-                          )}
-                          <div
-                            className={`rounded-2xl px-3 py-2 text-sm ${mine ? 'bg-primary text-primary-foreground' : 'bg-default-100 text-default-800'}`}
-                          >
-                            {recalled ? (
-                              <p className="whitespace-pre-wrap break-words text-xs italic opacity-70">{recallNotices.get(message.id) ?? CHAT_RECALL_NOTICE}</p>
-                            ) : (
-                              <>
-                                <ChatText
-                                  content={body}
-                                  legacyImages={message.legacy_image_urls}
-                                  onPreview={(url) => handlePreviewImage(`legacy:${message.id}:${url}`, url, '截图预览')}
-                                />
-                                {message.attachments?.map((attachment, attachmentIndex) => (
-                                  <div key={attachment.id}>
-                                    {attachment.kind === 'image' && <p className="mb-1 text-xs opacity-70">图片{attachmentIndex + 1}</p>}
-                                    <AttachmentView
-                                      attachment={attachment}
-                                      scope={scope}
-                                      onUrlResolved={handleAttachmentUrlResolved}
-                                      onPreview={(url) => handlePreviewImage(`att:${attachment.id}`, url, attachment.name || `图片${attachmentIndex + 1}`)}
-                                    />
-                                  </div>
-                                ))}
-                              </>
-                            )}
-                          </div>
-                        </>
-                      );
-                    })()}
-                  </div>
-                )}
-                <div className="mt-1 flex items-center gap-1">
-                  {scope === 'admin' && message.ai_meta?.source && <span className="text-xs text-secondary">{message.ai_meta.source === 'human_reviewed' ? '人工确认建议' : message.ai_meta.source === 'incident' ? '事故话术' : '自动回复'}</span>}
-                  {scope === 'admin' && message.role === 'admin' && message.ai_meta?.source && onInspectKnowledge && <Button size="sm" variant="light" className="h-6 min-w-0 px-1 text-xs" onPress={() => onInspectKnowledge(message.id)}>查看知识来源</Button>}
-                  <Tooltip content={new Date(message.created_at).toLocaleString()}>
-                    <span className="text-xs text-default-400">{relativeTime(message.created_at)}</span>
-                  </Tooltip>
-                  {scope === 'admin' && message.role === 'admin' && !recalled && (
-                    <span className={`text-xs ${message.id <= (userLastReadMessageId ?? 0) ? 'text-success' : 'text-default-500'}`}>
-                      {message.id <= (userLastReadMessageId ?? 0) ? '客户已读' : '客户未读'}
-                    </span>
-                  )}
-                  {canRecall && (
-                    <Tooltip content={`撤回这条消息（${recallWindowMinutes} 分钟内可撤回）`}>
-                      <Button isIconOnly size="sm" variant="light" aria-label="撤回消息" onPress={() => onRecall?.(message)}>
-                        <Undo2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </Tooltip>
-                  )}
-                </div>
-              </div>
-              {mine && (
-                <IdentityAvatar userId={scope === 'admin' ? CUSTOMER_SERVICE_AVATAR_ID : messageSenderUserId(message)} name={senderName(message)} size={28} className="mt-4" />
-              )}
+            <div key={message.id} className="my-1.5 flex justify-center">
+              <span className="inline-block rounded-full bg-[var(--a-surface-active)] px-3 py-0.5 text-center text-[11.5px] text-[var(--a-fg-muted)]">
+                {renderTextWithLinks(message.content || '', `s${message.id}`)}
+              </span>
             </div>
           );
-        })}
-        <div ref={bottomRef} />
-      </ScrollShadow>
-      <Modal
-        isOpen={Boolean(previewUrl)}
-        onOpenChange={(open) => {
-          if (!open) setPreviewUrl('');
-        }}
-        size="3xl"
-      >
-        <ModalContent>
-          <ModalHeader>图片预览</ModalHeader>
-          <ModalBody className="pb-6">
-            <Image src={previewUrl} alt="附件预览" referrerPolicy="no-referrer" className="max-h-[70vh] object-contain" />
-          </ModalBody>
-        </ModalContent>
-      </Modal>
-    </>
+        const mine = message.role === selfRole;
+        const grouped = index > 0 && visible[index - 1].role === message.role;
+        const canRecall =
+          !recalled
+          && mine
+          && Boolean(onRecall)
+          && recallWindowMinutes !== undefined
+          && withinRecallWindow(message.created_at, recallWindowMinutes);
+        return (
+          <div key={message.id} className={`group/msg flex items-start gap-2.5 ${mine ? 'justify-end' : 'justify-start'} ${grouped ? '-mt-1' : 'mt-2.5'}`}>
+            {!mine && (
+              <IdentityAvatar
+                userId={scope === 'admin' ? messageSenderUserId(message) : CUSTOMER_SERVICE_AVATAR_ID}
+                name={senderName(message)}
+                size={30}
+                className={grouped ? 'mt-0.5' : 'mt-5'}
+              />
+            )}
+            <div className={`flex max-w-[78%] flex-col ${mine ? 'items-end' : 'items-start'}`}>
+              {!grouped && (
+                <span className="mb-1 px-0.5 text-[11.5px] font-medium text-[var(--a-fg-muted)]">
+                  {senderName(message)}
+                </span>
+              )}
+              {(() => {
+                const { leadingQuote, body } = recalled
+                  ? { leadingQuote: null, body: '' }
+                  : splitClientQuote(message.content || '');
+                const cleanText = body.trim();
+                const showActions = !recalled && cleanText !== '' && Boolean(onCopyText || onQuoteText);
+                const isLongPressOpen = longPressMenu?.messageId === message.id;
+                const handleTouchStart = (event: React.TouchEvent) => {
+                  if (!showActions || event.touches.length !== 1) return;
+                  const touch = event.touches[0];
+                  longPressStartRef.current = { x: touch.clientX, y: touch.clientY };
+                  clearLongPressTimer();
+                  longPressTimerRef.current = window.setTimeout(() => {
+                    longPressTimerRef.current = null;
+                    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                      navigator.vibrate(10);
+                    }
+                    setLongPressMenu({
+                      messageId: message.id,
+                      sender: senderName(message),
+                      text: cleanText,
+                      mine,
+                    });
+                  }, 420);
+                };
+                const handleTouchMove = (event: React.TouchEvent) => {
+                  if (!longPressStartRef.current || event.touches.length !== 1) return;
+                  const touch = event.touches[0];
+                  if (
+                    Math.abs(touch.clientX - longPressStartRef.current.x) > 8 ||
+                    Math.abs(touch.clientY - longPressStartRef.current.y) > 8
+                  ) {
+                    clearLongPressTimer();
+                  }
+                };
+                return (
+                  <div className={`relative flex max-w-full items-center gap-1.5 ${mine ? 'flex-row-reverse' : 'flex-row'}`}>
+                    {isLongPressOpen && (
+                      <div
+                        role="menu"
+                        onPointerDown={(event) => event.stopPropagation()}
+                        className={`a-anim-pop absolute -top-11 z-30 flex items-center gap-1 rounded-xl border border-[var(--a-border)] bg-[#18181b] px-1.5 py-1 text-white shadow-lg sm:hidden ${
+                          mine ? 'right-0' : 'left-0'
+                        }`}
+                      >
+                        {onCopyText && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onCopyText(cleanText);
+                              setLongPressMenu(null);
+                            }}
+                            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium text-white active:bg-white/15"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>{t('copyMessage')}</span>
+                          </button>
+                        )}
+                        {onCopyText && onQuoteText && <span className="h-3.5 w-px bg-white/20" aria-hidden="true" />}
+                        {onQuoteText && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onQuoteText({ sender: senderName(message), text: cleanText });
+                              setLongPressMenu(null);
+                            }}
+                            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium text-white active:bg-white/15"
+                          >
+                            <MessageSquareQuote className="h-3.5 w-3.5" />
+                            <span>{t('quoteReply')}</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {message.card && !recalled ? (
+                      <ChatCardView message={message} card={message.card} scope={scope} onPayCard={onPayCard} paying={payingCardId === message.id} />
+                    ) : (
+                      <div
+                        className={`flex max-w-full flex-col gap-1.5 ${mine ? 'items-end' : 'items-start'}`}
+                        onTouchStart={handleTouchStart}
+                        onTouchMove={handleTouchMove}
+                        onTouchEnd={clearLongPressTimer}
+                        onTouchCancel={clearLongPressTimer}
+                        onContextMenu={(event) => {
+                          if (showActions && window.matchMedia('(max-width: 639px)').matches) {
+                            event.preventDefault();
+                            setLongPressMenu({
+                              messageId: message.id,
+                              sender: senderName(message),
+                              text: cleanText,
+                              mine,
+                            });
+                          }
+                        }}
+                      >
+                        {leadingQuote && (
+                          <div
+                            className={`inline-flex max-w-[320px] items-start gap-1.5 rounded-xl border border-[var(--a-border)] bg-[var(--a-surface)] px-2.5 py-1 text-xs leading-5 text-[var(--a-fg-muted)] ${
+                              mine ? 'rounded-br-sm' : 'rounded-bl-sm'
+                            }`}
+                          >
+                            <CornerUpLeft className="mt-1 h-3 w-3 shrink-0 opacity-65" />
+                            <span className="line-clamp-2">{renderTextWithLinks(leadingQuote, `cq-${message.id}`)}</span>
+                          </div>
+                        )}
+                        <div
+                          className={`rounded-2xl px-3.5 py-2 text-[14px] leading-relaxed ${
+                            recalled
+                              ? 'border border-dashed border-[var(--a-border-strong)] bg-[var(--a-surface)] italic text-[var(--a-fg-subtle)]'
+                              : mine
+                                ? 'rounded-tr-md bg-[var(--a-primary)] text-[var(--a-primary-fg)] shadow-sm'
+                                : 'rounded-tl-md border border-[var(--a-border)] bg-[var(--a-surface)] text-[var(--a-fg)] shadow-sm'
+                          }`}
+                        >
+                          {recalled ? (
+                            <p className="whitespace-pre-wrap break-words text-xs italic opacity-75">{recallNotices.get(message.id) ?? CHAT_RECALL_NOTICE}</p>
+                          ) : (
+                            <>
+                              <ChatText
+                                content={body}
+                                legacyImages={message.legacy_image_urls}
+                                onPreview={(url) => handlePreviewImage(`legacy:${message.id}:${url}`, url, t('screenshotPreview'))}
+                              />
+                              {message.attachments?.map((attachment, attachmentIndex) => (
+                                <div key={attachment.id} className="mt-1.5">
+                                  {attachment.kind === 'image' && <p className="mb-1 text-xs opacity-75">{t('imageIndex', { index: attachmentIndex + 1 })}</p>}
+                                  <AttachmentView
+                                    attachment={attachment}
+                                    scope={scope}
+                                    onUrlResolved={handleAttachmentUrlResolved}
+                                    onPreview={(url) => handlePreviewImage(`att:${attachment.id}`, url, attachment.name || t('imageIndex', { index: attachmentIndex + 1 }))}
+                                  />
+                                </div>
+                              ))}
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    {showActions && (
+                      <div className="hidden shrink-0 items-center gap-0.5 transition-opacity duration-150 sm:flex sm:opacity-0 sm:group-hover/msg:opacity-100 sm:focus-within:opacity-100">
+                        {onCopyText && (
+                          <SimpleTooltip side="top" content={t('copyMessage')}>
+                            <button
+                              type="button"
+                              aria-label={t('copyMessage')}
+                              onClick={() => onCopyText(cleanText)}
+                              className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[var(--a-fg-subtle)] transition-colors hover:bg-[var(--a-surface-hover)] hover:text-[var(--a-fg)]"
+                            >
+                              <Copy className="h-3.5 w-3.5" />
+                            </button>
+                          </SimpleTooltip>
+                        )}
+                        {onQuoteText && (
+                          <SimpleTooltip side="top" content={t('quoteReply')}>
+                            <button
+                              type="button"
+                              aria-label={t('quoteReply')}
+                              onClick={() => onQuoteText({ sender: senderName(message), text: cleanText })}
+                              className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[var(--a-fg-subtle)] transition-colors hover:bg-[var(--a-surface-hover)] hover:text-[var(--a-fg)]"
+                            >
+                              <MessageSquareQuote className="h-3.5 w-3.5" />
+                            </button>
+                          </SimpleTooltip>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+              <div className="mt-1 flex items-center gap-1.5 px-0.5">
+                {scope === 'admin' && message.ai_meta?.source && (
+                  <span className="text-[11px] font-medium text-[var(--a-violet-fg)]">
+                    {message.ai_meta.source === 'human_reviewed' ? '人工确认建议' : message.ai_meta.source === 'incident' ? '事故话术' : '自动回复'}
+                  </span>
+                )}
+                {scope === 'admin' && message.role === 'admin' && message.ai_meta?.source && onInspectKnowledge && (
+                  <Button size="xs" variant="ghost" className="h-5 px-1.5 text-[11px]" onClick={() => onInspectKnowledge(message.id)}>
+                    查看知识来源
+                  </Button>
+                )}
+                <SimpleTooltip content={formatDateTime(message.created_at)}>
+                  <span className="text-[11px] tabular-nums text-[var(--a-fg-subtle)]">{relativeTime(message.created_at)}</span>
+                </SimpleTooltip>
+                {scope === 'admin' && message.role === 'admin' && !recalled && (
+                  <span className={`text-[11px] ${message.id <= (userLastReadMessageId ?? 0) ? 'text-[var(--a-success)]' : 'text-[var(--a-fg-muted)]'}`}>
+                    {message.id <= (userLastReadMessageId ?? 0) ? '客户已读' : '客户未读'}
+                  </span>
+                )}
+                {canRecall && (
+                  <SimpleTooltip content={`撤回这条消息（${recallWindowMinutes} 分钟内可撤回）`}>
+                    <button
+                      type="button"
+                      aria-label="撤回消息"
+                      onClick={() => onRecall?.(message)}
+                      className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[var(--a-fg-muted)] transition-colors hover:bg-[var(--a-surface-hover)] hover:text-[var(--a-fg)]"
+                    >
+                      <Undo2 className="h-3.5 w-3.5" />
+                    </button>
+                  </SimpleTooltip>
+                )}
+              </div>
+            </div>
+            {mine && (
+              <IdentityAvatar
+                userId={scope === 'admin' ? CUSTOMER_SERVICE_AVATAR_ID : messageSenderUserId(message)}
+                name={senderName(message)}
+                size={30}
+                className={grouped ? 'mt-0.5' : 'mt-5'}
+              />
+            )}
+          </div>
+        );
+      })}
+      <div ref={bottomRef} />
+    </div>
   );
 }

@@ -10,7 +10,10 @@
 }
 
 .mobile-center .community-card {
-  @apply rounded-2xl border border-default-100 bg-content1 shadow-none;
+  border-radius: 1rem;
+  border: 1px solid var(--a-border);
+  background-color: var(--a-surface);
+  box-shadow: none;
 }
 
 .mobile-center .community-card-body {
@@ -60,7 +63,9 @@
 }
 
 .mobile-center .team-facts > div {
-  @apply rounded-xl bg-default-50 p-3;
+  border-radius: 0.75rem;
+  background-color: var(--a-surface-subtle);
+  padding: 0.75rem;
 }
 
 .mobile-center .team-facts > :last-child {

@@ -21,6 +21,7 @@
     "loadFailedTitle": "Failed to Load Team",
     "reload": "Reload",
     "heading": "Teams",
+    "subtitle": "Manage team members, seats, and plan benefits",
     "refresh": "Refresh team information",
     "paymentsClosedTitle": "Online Payment Unavailable",
     "paymentsClosedDesc": "You can still view and manage teams, members, and invitations, but you cannot create, adjust, or renew a team subscription.",

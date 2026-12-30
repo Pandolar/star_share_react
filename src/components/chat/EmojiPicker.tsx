@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button } from '@heroui/react';
+import { useTranslation } from 'react-i18next';
 import { Smile } from 'lucide-react';
 
 /**
@@ -111,6 +111,7 @@ export interface EmojiPickerProps {
 }
 
 export default function EmojiPicker({ disabled, onPick }: EmojiPickerProps): React.ReactElement {
+  const { t } = useTranslation('user-misc', { keyPrefix: 'chat.emoji' });
   const [open, setOpen] = useState(false);
   const [category, setCategory] = useState('smileys');
   const [recent, setRecent] = useState<string[]>(() => loadRecent());
@@ -149,29 +150,30 @@ export default function EmojiPicker({ disabled, onPick }: EmojiPickerProps): Rea
 
   return (
     <div className="relative" ref={rootRef}>
-      <Button
-        isIconOnly
-        variant="light"
-        aria-label="选择表情"
-        isDisabled={disabled}
-        onPress={() => setOpen((previous) => !previous)}
+      <button
+        type="button"
+        aria-label={t('openLabel')}
+        title={t('openLabel')}
+        disabled={disabled}
+        onClick={() => setOpen((previous) => !previous)}
+        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--a-fg-muted)] transition-colors hover:bg-[var(--a-surface-hover)] hover:text-[var(--a-fg)] disabled:pointer-events-none disabled:opacity-40"
       >
-        <Smile size={18} />
-      </Button>
+        <Smile className="h-4 w-4" />
+      </button>
       {open && (
         <div
-          className="absolute bottom-full left-0 z-50 mb-2 w-72 rounded-xl border border-default-200 bg-white p-2 shadow-lg dark:bg-default-50"
+          className="a-anim-pop absolute bottom-full left-0 z-50 mb-2 w-72 rounded-xl border border-[var(--a-border)] bg-[var(--a-surface-elevated)] p-2.5 shadow-[var(--a-shadow-float)]"
           role="dialog"
-          aria-label="表情选择"
+          aria-label={t('dialogLabel')}
         >
           <div className="mb-2 flex flex-wrap gap-1">
             {recent.length > 0 && (
               <button
                 type="button"
                 onClick={() => setCategory('recent')}
-                className={`rounded-full px-2 py-0.5 text-xs ${category === 'recent' ? 'bg-primary text-white' : 'bg-default-100 text-default-600'}`}
+                className={`rounded-full px-2 py-0.5 text-xs font-medium transition-colors ${category === 'recent' ? 'bg-[var(--a-primary)] text-[var(--a-primary-fg)]' : 'bg-[var(--a-surface-subtle)] text-[var(--a-fg-muted)] hover:text-[var(--a-fg)]'}`}
               >
-                最近
+                {t('recent')}
               </button>
             )}
             {CATEGORIES.map((item) => (
@@ -179,9 +181,9 @@ export default function EmojiPicker({ disabled, onPick }: EmojiPickerProps): Rea
                 key={item.key}
                 type="button"
                 onClick={() => setCategory(item.key)}
-                className={`rounded-full px-2 py-0.5 text-xs ${category === item.key ? 'bg-primary text-white' : 'bg-default-100 text-default-600'}`}
+                className={`rounded-full px-2 py-0.5 text-xs font-medium transition-colors ${category === item.key ? 'bg-[var(--a-primary)] text-[var(--a-primary-fg)]' : 'bg-[var(--a-surface-subtle)] text-[var(--a-fg-muted)] hover:text-[var(--a-fg)]'}`}
               >
-                {item.label}
+                {t(`categories.${item.key}`)}
               </button>
             ))}
           </div>
@@ -191,14 +193,14 @@ export default function EmojiPicker({ disabled, onPick }: EmojiPickerProps): Rea
                 key={`${emoji}-${index}`}
                 type="button"
                 onClick={() => pick(emoji)}
-                className="rounded-md p-1 text-xl leading-6 transition-colors hover:bg-default-100 focus:outline-none focus-visible:bg-default-200"
-                aria-label={`插入表情 ${emoji}`}
+                className="rounded-md p-1 text-xl leading-6 transition-colors hover:bg-[var(--a-surface-hover)] focus:outline-none focus-visible:bg-[var(--a-surface-active)]"
+                aria-label={t('insertLabel', { emoji })}
               >
                 {emoji}
               </button>
             ))}
           </div>
-          <p className="mt-1 text-center text-[10px] text-default-400">点击插入，可连续选择</p>
+          <p className="mt-1.5 text-center text-[10.5px] text-[var(--a-fg-subtle)]">{t('hint')}</p>
         </div>
       )}
     </div>

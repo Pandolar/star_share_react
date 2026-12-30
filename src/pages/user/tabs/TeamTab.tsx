@@ -7,30 +7,36 @@ import { formatDateTime, formatDiscount, formatDuration, formatMoney } from '../
 import TeamQuestions from './team/TeamQuestions';
 import {
   Alert,
+  Badge,
   Button,
   Card,
-  CardBody,
-  Chip,
-  Divider,
+  CardContent,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  FieldLabel,
   Input,
-  Modal,
-  ModalBody,
-  ModalContent,
-  ModalFooter,
-  ModalHeader,
-  NumberInput,
   Select,
+  SelectContent,
   SelectItem,
-  Spinner,
-  useDisclosure,
-} from '@heroui/react';
+  SelectTrigger,
+  SelectValue,
+  Separator,
+  getPackageTierTone,
+} from '../../../admin/ui';
+import { ListSectionSkeleton } from '../components/UserLoadingSkeleton';
+import { UserTabShell } from '../components/UserTabHeader';
+import { readUserCache, writeUserCache } from '../stores/useUserCenterCache';
 import {
   CalendarDays,
   Check,
-  CircleDollarSign,
-  Clock3,
   Crown,
   MailPlus,
+  Minus,
+  Plus,
   RefreshCw,
   Settings2,
   UserMinus,
@@ -67,16 +73,106 @@ function teamQuote(plan: TeamPlan, seats: number) {
   return { total: (total / 100).toFixed(2), saved: (original - total) / 100 };
 }
 
-const TEAM_STATUS: Record<string, { labelKey: string; color: 'success' | 'warning' | 'danger' | 'default' }> = {
-  active: { labelKey: 'teamTab.status.active', color: 'success' },
-  pending: { labelKey: 'teamTab.status.pending', color: 'warning' },
-  expired: { labelKey: 'teamTab.status.expired', color: 'danger' },
-  cancelled: { labelKey: 'teamTab.status.cancelled', color: 'default' },
+const TEAM_STATUS: Record<string, { labelKey: string; tone: 'success' | 'warning' | 'danger' | 'neutral' }> = {
+  active: { labelKey: 'teamTab.status.active', tone: 'success' },
+  pending: { labelKey: 'teamTab.status.pending', tone: 'warning' },
+  expired: { labelKey: 'teamTab.status.expired', tone: 'danger' },
+  cancelled: { labelKey: 'teamTab.status.cancelled', tone: 'neutral' },
 };
 
 const MEMBER_STATUS: Record<string, string> = {
   active: 'teamTab.memberStatus.active',
   suspended: 'teamTab.memberStatus.suspended',
+};
+
+interface SeatStepperInputProps {
+  id: string;
+  label: string;
+  description?: string;
+  value: number;
+  min: number;
+  max: number;
+  disabled?: boolean;
+  onChange: (next: number) => void;
+}
+
+const SeatStepperInput: React.FC<SeatStepperInputProps> = ({
+  id,
+  label,
+  description,
+  value,
+  min,
+  max,
+  disabled,
+  onChange,
+}) => {
+  const [draft, setDraft] = useState(String(value));
+
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  const commit = (raw: string) => {
+    const parsed = parseInt(raw, 10);
+    const clamped = Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : min;
+    onChange(clamped);
+    setDraft(String(clamped));
+  };
+
+  return (
+    <div>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <div className="flex items-center gap-2">
+        <Button
+          size="icon"
+          variant="outline"
+          disabled={disabled || value <= min}
+          onClick={() => {
+            const next = Math.max(min, value - 1);
+            onChange(next);
+            setDraft(String(next));
+          }}
+          aria-label="减少"
+        >
+          <Minus className="h-4 w-4" />
+        </Button>
+        <Input
+          id={id}
+          type="number"
+          inputMode="numeric"
+          min={min}
+          max={max}
+          step={1}
+          value={draft}
+          disabled={disabled}
+          onChange={(e) => {
+            const raw = e.target.value;
+            setDraft(raw);
+            if (/^\d+$/.test(raw.trim())) {
+              const parsed = parseInt(raw.trim(), 10);
+              if (parsed >= min && parsed <= max) onChange(parsed);
+            }
+          }}
+          onBlur={() => commit(draft)}
+          className="text-center font-semibold"
+        />
+        <Button
+          size="icon"
+          variant="outline"
+          disabled={disabled || value >= max}
+          onClick={() => {
+            const next = Math.min(max, value + 1);
+            onChange(next);
+            setDraft(String(next));
+          }}
+          aria-label="增加"
+        >
+          <Plus className="h-4 w-4" />
+        </Button>
+      </div>
+      {description && <p className="mt-1.5 text-xs text-[var(--a-fg-muted)]">{description}</p>}
+    </div>
+  );
 };
 
 interface InviteRowProps {
@@ -89,60 +185,63 @@ interface InviteRowProps {
 const InviteRow: React.FC<InviteRowProps> = ({ invitation, owner, actionId, onAction }) => {
   const { t } = useTranslation('user-team');
   return (
-  <div className="team-row flex flex-col gap-3 border-b border-divider py-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between">
-    <div className="min-w-0">
-      <p className="team-row-name truncate font-medium">{invitation.team_name || t('teamTab.invite.defaultTeamName')}</p>
-      <p className="team-row-name mt-1 truncate text-sm text-default-500">
-        {owner
-          ? t('teamTab.invite.invited', { name: invitation.invitee_name || t('teamTab.userFallback', { id: invitation.invitee_user_id }) })
-          : t('teamTab.invite.from', { name: invitation.inviter_name || t('teamTab.userFallback', { id: invitation.inviter_user_id }) })}
-      </p>
-      <p className="mt-1 text-xs text-default-400">{t('teamTab.invite.expires', { date: formatDate(invitation.expires_at) })}</p>
-    </div>
-    {owner ? (
-      <Button
-        size="sm"
-        color="danger"
-        variant="flat"
-        isLoading={actionId === invitation.id}
-        onPress={() => onAction(invitation, 'revoke')}
-      >
-        {t('teamTab.invite.revoke')}
-      </Button>
-    ) : (
-      <div className="team-row-actions flex gap-2">
-        <Button
-          size="sm"
-          variant="flat"
-          startContent={<X className="h-4 w-4" />}
-          isDisabled={actionId === invitation.id}
-          onPress={() => onAction(invitation, 'reject')}
-        >
-          {t('teamTab.invite.reject')}
-        </Button>
-        <Button
-          size="sm"
-          color="primary"
-          startContent={<Check className="h-4 w-4" />}
-          isLoading={actionId === invitation.id}
-          onPress={() => onAction(invitation, 'accept')}
-        >
-          {t('teamTab.invite.accept')}
-        </Button>
+    <div className="team-row flex flex-col gap-3 border-b border-[var(--a-border)] py-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <p className="team-row-name truncate font-medium text-[var(--a-fg)]">
+          {invitation.team_name || t('teamTab.invite.defaultTeamName')}
+        </p>
+        <p className="team-row-name mt-1 truncate text-sm text-[var(--a-fg-muted)]">
+          {owner
+            ? t('teamTab.invite.invited', { name: invitation.invitee_name || t('teamTab.userFallback', { id: invitation.invitee_user_id }) })
+            : t('teamTab.invite.from', { name: invitation.inviter_name || t('teamTab.userFallback', { id: invitation.inviter_user_id }) })}
+        </p>
+        <p className="mt-1 text-xs text-[var(--a-fg-subtle)]">{t('teamTab.invite.expires', { date: formatDate(invitation.expires_at) })}</p>
       </div>
-    )}
-  </div>
-);
+      {owner ? (
+        <Button
+          size="sm"
+          variant="dangerSoft"
+          loading={actionId === invitation.id}
+          onClick={() => onAction(invitation, 'revoke')}
+        >
+          {t('teamTab.invite.revoke')}
+        </Button>
+      ) : (
+        <div className="team-row-actions flex gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={actionId === invitation.id}
+            onClick={() => onAction(invitation, 'reject')}
+          >
+            <X className="h-4 w-4" />
+            {t('teamTab.invite.reject')}
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            loading={actionId === invitation.id}
+            onClick={() => onAction(invitation, 'accept')}
+          >
+            {actionId !== invitation.id && <Check className="h-4 w-4" />}
+            {t('teamTab.invite.accept')}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
 };
 
 export const TeamTab: React.FC = () => {
   const { t } = useTranslation('user-team');
-  const [overview, setOverview] = useState<TeamOverview | null>(null);
-  const [loading, setLoading] = useState(true);
+  const cachedTeam = readUserCache('team');
+  const [overview, setOverview] = useState<TeamOverview | null>(() => cachedTeam ?? null);
+  const [loading, setLoading] = useState(() => !cachedTeam);
+  const hasTeamRef = React.useRef(Boolean(cachedTeam));
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const navigate = useNavigate();
-  const [teamName, setTeamName] = useState('');
+  const [teamName, setTeamName] = useState(() => cachedTeam?.team?.team_name ?? '');
   const [email, setEmail] = useState('');
   const [inviting, setInviting] = useState(false);
   const [actionId, setActionId] = useState<number | null>(null);
@@ -153,13 +252,13 @@ export const TeamTab: React.FC = () => {
   const [expansionEstimate, setExpansionEstimate] = useState<TeamExpansionEstimate | null>(null);
   const [expansionEstimateLoading, setExpansionEstimateLoading] = useState(false);
   const [expansionEstimateError, setExpansionEstimateError] = useState('');
-  const [checkout, setCheckout] = useState<TeamCheckout | null>(null);
+  const [checkout, setCheckout] = useState<TeamCheckout | null>(() => cachedTeam?.pending_checkout ?? null);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const paymentCheckoutRef = React.useRef({ id: checkout?.checkout_id, open: paymentOpen });
   paymentCheckoutRef.current = { id: checkout?.checkout_id, open: paymentOpen };
-  const orderModal = useDisclosure();
-  const cancelModal = useDisclosure();
-  const exitModal = useDisclosure();
+  const [orderModalOpen, setOrderModalOpen] = useState(false);
+  const [cancelModalOpen, setCancelModalOpen] = useState(false);
+  const [exitModalOpen, setExitModalOpen] = useState(false);
   const [cancellingTeam, setCancellingTeam] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [agreementAccepted, setAgreementAccepted] = useState(true);
@@ -169,14 +268,16 @@ export const TeamTab: React.FC = () => {
 
   const loadOverview = useCallback(async (background = false): Promise<TeamOverview | null> => {
     if (background) setRefreshing(true);
-    else setLoading(true);
+    else if (!hasTeamRef.current) setLoading(true);
     try {
       const response = await teamUserApi.getTeam();
       if (response.code !== 20000 || !response.data) {
         throw new Error(response.msg || i18n.t('user-team:teamTab.errors.loadTeam'));
       }
+      hasTeamRef.current = true;
       setOverview(response.data);
       setCheckout(response.data.pending_checkout || null);
+      writeUserCache('team', response.data);
       setError('');
       if (response.data.team) {
         setTeamName(response.data.team.team_name);
@@ -186,8 +287,10 @@ export const TeamTab: React.FC = () => {
       }
       return response.data;
     } catch (requestError) {
-      const message = requestError instanceof Error ? requestError.message : i18n.t('user-team:teamTab.errors.loadTeam');
-      setError(message);
+      if (!hasTeamRef.current) {
+        const message = requestError instanceof Error ? requestError.message : i18n.t('user-team:teamTab.errors.loadTeam');
+        setError(message);
+      }
       return null;
     } finally {
       setLoading(false);
@@ -254,11 +357,11 @@ export const TeamTab: React.FC = () => {
     setSeats(Math.max(floorAtOpen, Math.min(plan?.max_seats || 200, desiredSeats)));
     setExpansionEstimate(null);
     setExpansionEstimateError('');
-    orderModal.onOpen();
+    setOrderModalOpen(true);
   };
 
   useEffect(() => {
-    if (!orderModal.isOpen || orderAction !== 'expand' || !selectedPlan || !team) return;
+    if (!orderModalOpen || orderAction !== 'expand' || !selectedPlan || !team) return;
     let cancelled = false;
     setExpansionEstimate(null);
     setExpansionEstimateError('');
@@ -274,7 +377,7 @@ export const TeamTab: React.FC = () => {
       })
       .finally(() => { if (!cancelled) setExpansionEstimateLoading(false); });
     return () => { cancelled = true; };
-  }, [orderAction, orderModal.isOpen, selectedPlan, seats, team]);
+  }, [orderAction, orderModalOpen, selectedPlan, seats, team]);
 
   const continuePayment = () => {
     const pending = overview?.pending_checkout;
@@ -306,7 +409,7 @@ export const TeamTab: React.FC = () => {
       if (response.code !== 20000) throw new Error(response.msg || t('teamTab.errors.cancelTeam'));
       setPaymentOpen(false);
       setCheckout(null);
-      cancelModal.onClose();
+      setCancelModalOpen(false);
       toast.success(t('teamTab.toast.cancelSuccess'));
       await loadOverview(true);
     } catch (requestError) {
@@ -356,7 +459,7 @@ export const TeamTab: React.FC = () => {
         throw new Error(response.msg || t('teamTab.errors.createOrder'));
       }
       setCheckout(response.data);
-      orderModal.onClose();
+      setOrderModalOpen(false);
       setPaymentOpen(true);
       await loadOverview(true);
     } catch (requestError) {
@@ -365,7 +468,7 @@ export const TeamTab: React.FC = () => {
         const latest = await loadOverview(true);
         if (latest?.pending_checkout?.recoverable) {
           setCheckout(latest.pending_checkout);
-          orderModal.onClose();
+          setOrderModalOpen(false);
           setPaymentOpen(true);
           toast.info(t('teamTab.toast.orderRecovered'));
         } else {
@@ -378,6 +481,7 @@ export const TeamTab: React.FC = () => {
       setCreatingOrder(false);
     }
   };
+
   const createInvoiceOrder = async (): Promise<TeamCheckout | null> => {
     if (!checkout?.checkout_id) return null;
     const checkoutId = checkout.checkout_id;
@@ -405,7 +509,6 @@ export const TeamTab: React.FC = () => {
       return null;
     }
   };
-
 
   const sendInvite = async () => {
     const normalizedEmail = email.trim();
@@ -469,7 +572,7 @@ export const TeamTab: React.FC = () => {
       const response = await teamUserApi.leave();
       if (response.code !== 20000) throw new Error(response.msg || t('teamTab.errors.actionFailed'));
       toast.success(response.msg || (team?.is_owner ? t('teamTab.toast.disbanded') : t('teamTab.toast.left')));
-      exitModal.onClose();
+      setExitModalOpen(false);
       await loadOverview(true);
     } catch (requestError) {
       toast.error(requestError instanceof Error ? requestError.message : t('teamTab.errors.actionFailed'));
@@ -480,29 +583,34 @@ export const TeamTab: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="flex min-h-[320px] items-center justify-center">
-        <Spinner size="lg" label={t('teamTab.loading')} />
-      </div>
+      <UserTabShell icon={<UsersRound />} title={t('teamTab.heading')} subtitle={t('teamTab.subtitle')}>
+        <ListSectionSkeleton rows={4} showKpis label={t('teamTab.loading')} />
+      </UserTabShell>
     );
   }
 
   if (error && !overview) {
     return (
-      <Card>
-        <CardBody className="items-center gap-4 py-12 text-center">
-          <Alert color="danger" title={t('teamTab.loadFailedTitle')} description={error} className="max-w-xl" />
-          <Button color="primary" startContent={<RefreshCw className="h-4 w-4" />} onPress={() => void loadOverview()}>
-            {t('teamTab.reload')}
-          </Button>
-        </CardBody>
-      </Card>
+      <UserTabShell icon={<UsersRound />} title={t('teamTab.heading')} subtitle={t('teamTab.subtitle')}>
+        <Card>
+          <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
+            <Alert tone="danger" title={t('teamTab.loadFailedTitle')} className="max-w-xl text-left">
+              {error}
+            </Alert>
+            <Button variant="primary" onClick={() => void loadOverview()}>
+              <RefreshCw className="h-4 w-4" />
+              {t('teamTab.reload')}
+            </Button>
+          </CardContent>
+        </Card>
+      </UserTabShell>
     );
   }
 
   const statusMeta = TEAM_STATUS[team?.status || ''];
   const status = statusMeta
-    ? { label: t(statusMeta.labelKey), color: statusMeta.color }
-    : { label: team?.status || t('teamTab.status.unknown'), color: 'default' as const };
+    ? { label: t(statusMeta.labelKey), tone: statusMeta.tone }
+    : { label: team?.status || t('teamTab.status.unknown'), tone: 'neutral' as const };
   const canCreate = !team && overview?.plan_config.enabled && plans.length > 0;
   const paymentsOpen = paymentMethods.length > 0;
   const pendingCheckout = overview?.pending_checkout;
@@ -511,205 +619,309 @@ export const TeamTab: React.FC = () => {
   const suspended = activeMembers.some(member => String(member.user_id) === getCookie('xuserid') && member.status === 'suspended');
   const exampleSize = plans.length ? Math.max(plans[0].min_seats, Math.min(5, plans[0].max_seats)) : 5;
   const pendingInvitations = (incoming.length > 0 || outgoing.length > 0) && (
-        <Card className="community-card">
-          <CardBody className="community-card-body team-list-body gap-4 p-5 sm:p-6">
-            <div>
-              <h2 className="font-semibold">{t('teamTab.pendingInvites.title')}</h2>
-              <p className="mt-1 text-sm text-default-500">{incoming.length ? t('teamTab.pendingInvites.incomingNote') : t('teamTab.pendingInvites.outgoingNote')}</p>
-            </div>
-            <Divider />
-            {incoming.map((invitation) => (
-              <InviteRow key={`incoming-${invitation.id}`} invitation={invitation} actionId={actionId} onAction={invitationAction} />
-            ))}
-            {outgoing.map((invitation) => (
-              <InviteRow key={`outgoing-${invitation.id}`} invitation={invitation} owner actionId={actionId} onAction={invitationAction} />
-            ))}
-          </CardBody>
-        </Card>
-      );
+    <Card className="community-card">
+      <CardContent className="community-card-body team-list-body space-y-4 p-5 sm:p-6">
+        <div>
+          <h2 className="font-semibold text-[var(--a-fg)]">{t('teamTab.pendingInvites.title')}</h2>
+          <p className="mt-1 text-sm text-[var(--a-fg-muted)]">
+            {incoming.length ? t('teamTab.pendingInvites.incomingNote') : t('teamTab.pendingInvites.outgoingNote')}
+          </p>
+        </div>
+        <Separator />
+        <div>
+          {incoming.map((invitation) => (
+            <InviteRow key={`incoming-${invitation.id}`} invitation={invitation} actionId={actionId} onAction={invitationAction} />
+          ))}
+          {outgoing.map((invitation) => (
+            <InviteRow key={`outgoing-${invitation.id}`} invitation={invitation} owner actionId={actionId} onAction={invitationAction} />
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
 
   return (
-    <div className={isMobileDevice ? 'community-stack' : 'space-y-6'}>
-      <div className="team-toolbar flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="community-desktop-heading flex items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary">
-            <UsersRound className="h-6 w-6" />
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-bold">{t('teamTab.heading')}</h1>
-              {team && <Chip size="sm" color={status.color} variant="flat">{status.label}</Chip>}
-            </div>
-          </div>
-        </div>
-        {isMobileDevice && team && <Chip size="sm" color={status.color} variant="flat">{status.label}</Chip>}
+    <UserTabShell
+      icon={<UsersRound />}
+      title={t('teamTab.heading')}
+      subtitle={t('teamTab.subtitle')}
+      badge={team ? <Badge tone={status.tone}>{status.label}</Badge> : undefined}
+      actions={
         <Button
           size="sm"
-          variant="light"
-          isIconOnly
-          className="community-touch team-refresh"
+          variant="secondary"
           aria-label={t('teamTab.refresh')}
-          title={t('teamTab.refresh')}
-          isLoading={refreshing}
-          onPress={() => void loadOverview(true)}
+          loading={refreshing}
+          onClick={() => void loadOverview(true)}
         >
           {!refreshing && <RefreshCw className="h-4 w-4" />}
+          <span>{t('teamTab.refresh')}</span>
         </Button>
-        {!paymentsOpen && <Alert className="team-payment-notice" color="warning" variant="flat" title={t('teamTab.paymentsClosedTitle')} description={t('teamTab.paymentsClosedDesc')} />}
-      </div>
+      }
+      mobileClassName="community-stack"
+      mobileHeader={
+        <div className="team-toolbar flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          {team && <Badge tone={status.tone}>{status.label}</Badge>}
+          <Button
+            size="icon"
+            variant="ghost"
+            className="community-touch team-refresh"
+            aria-label={t('teamTab.refresh')}
+            title={t('teamTab.refresh')}
+            loading={refreshing}
+            onClick={() => void loadOverview(true)}
+          >
+            {!refreshing && <RefreshCw className="h-4 w-4" />}
+          </Button>
+          {!paymentsOpen && (
+            <Alert className="team-payment-notice" tone="warning" title={t('teamTab.paymentsClosedTitle')}>
+              {t('teamTab.paymentsClosedDesc')}
+            </Alert>
+          )}
+        </div>
+      }
+    >
+      {!isMobileDevice && !paymentsOpen && (
+        <Alert tone="warning" title={t('teamTab.paymentsClosedTitle')}>
+          {t('teamTab.paymentsClosedDesc')}
+        </Alert>
+      )}
 
       {!team && pendingInvitations}
 
       {!team ? (
         <>
-        <Card className="community-card border border-primary-100 bg-primary-50/40 shadow-none">
-          <CardBody className="community-card-body gap-4 p-5">
-            <div>
-              <h2 className="text-lg font-semibold">{t('teamTab.intro.title')}</h2>
-              <p className="mt-1 text-sm leading-6 text-default-600">{t('teamTab.intro.desc')}</p>
-            </div>
-            <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-              {[
-                [t('teamTab.intro.accountsTitle'), t('teamTab.intro.accountsDesc')], [t('teamTab.intro.quotaTitle'), t('teamTab.intro.quotaDesc')],
-                [t('teamTab.intro.chatTitle'), t('teamTab.intro.chatDesc')], [t('teamTab.intro.replaceTitle'), t('teamTab.intro.replaceDesc')],
-              ].map(([title, text]) => <div key={title}><dt className="font-semibold text-primary-700">{title}</dt><dd className="mt-1 text-sm text-default-600">{text}</dd></div>)}
-            </dl>
-            <p className="rounded-xl bg-content1 p-3 text-sm leading-6">{t('teamTab.intro.example', { seats: exampleSize, invitees: exampleSize - 1 })}</p>
-            <p className="text-sm text-default-600">{t('teamTab.intro.personalPlanNote')}</p>
-            {canCreate ? (
-              <Button className="community-touch self-stretch sm:self-start" color="primary" startContent={<Crown className="h-4 w-4" />} isDisabled={!paymentsOpen} onPress={() => openOrder('initial')}>
-                {t('teamTab.intro.chooseSeats')}
-              </Button>
-            ) : (
-              <Chip variant="flat">{t('teamTab.intro.createClosed')}</Chip>
-            )}
-          </CardBody>
-        </Card>
-        <TeamQuestions />
+          <Card className="community-card border-[var(--a-primary-soft-border)] bg-[var(--a-primary-soft)]">
+            <CardContent className="community-card-body space-y-4 p-5">
+              <div>
+                <h2 className="text-lg font-semibold text-[var(--a-fg)]">{t('teamTab.intro.title')}</h2>
+                <p className="mt-1 text-sm leading-6 text-[var(--a-fg-muted)]">{t('teamTab.intro.desc')}</p>
+              </div>
+              <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                {[
+                  [t('teamTab.intro.accountsTitle'), t('teamTab.intro.accountsDesc')],
+                  [t('teamTab.intro.quotaTitle'), t('teamTab.intro.quotaDesc')],
+                  [t('teamTab.intro.chatTitle'), t('teamTab.intro.chatDesc')],
+                  [t('teamTab.intro.replaceTitle'), t('teamTab.intro.replaceDesc')],
+                ].map(([title, text]) => (
+                  <div key={title}>
+                    <dt className="font-semibold text-[var(--a-primary-text)]">{title}</dt>
+                    <dd className="mt-1 text-sm text-[var(--a-fg-muted)]">{text}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="rounded-xl border border-[var(--a-border)] bg-[var(--a-surface)] p-3 text-sm leading-6 text-[var(--a-fg)]">
+                {t('teamTab.intro.example', { seats: exampleSize, invitees: exampleSize - 1 })}
+              </p>
+              <p className="text-sm text-[var(--a-fg-muted)]">{t('teamTab.intro.personalPlanNote')}</p>
+              {canCreate ? (
+                <Button
+                  className="community-touch w-full sm:w-auto"
+                  variant="primary"
+                  size="md"
+                  disabled={!paymentsOpen}
+                  onClick={() => openOrder('initial')}
+                >
+                  <Crown className="h-4 w-4" />
+                  {t('teamTab.intro.chooseSeats')}
+                </Button>
+              ) : (
+                <Badge tone="neutral">{t('teamTab.intro.createClosed')}</Badge>
+              )}
+            </CardContent>
+          </Card>
+          <TeamQuestions />
         </>
       ) : (
         <>
           {team.status === 'pending' && (
-            <Alert
-              color="warning"
-              variant="flat"
-              title={t('teamTab.pending.title')}
-              description={pendingCheckout?.recoverable
-                ? t('teamTab.pending.recoverableDesc')
-                : t('teamTab.pending.missingDesc')}
-              startContent={<Clock3 className="h-5 w-5" />}
-              endContent={team.is_owner && (
-                <div className="flex flex-wrap justify-end gap-2">
-                  <Button size="sm" variant="light" onPress={cancelModal.onOpen}>{t('teamTab.actions.cancelCreate')}</Button>
-                  <Button size="sm" variant="flat" color="warning" isDisabled={!paymentsOpen} onPress={replacePendingOrder}>{t('teamTab.actions.replaceOrder')}</Button>
-                  {pendingCheckout?.recoverable && <Button size="sm" color="warning" onPress={continuePayment}>{t('teamTab.actions.continuePay')}</Button>}
-                </div>
-              )}
-            />
+            <Alert tone="warning" title={t('teamTab.pending.title')}>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <span>
+                  {pendingCheckout?.recoverable
+                    ? t('teamTab.pending.recoverableDesc')
+                    : t('teamTab.pending.missingDesc')}
+                </span>
+                {team.is_owner && (
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <Button size="xs" variant="ghost" onClick={() => setCancelModalOpen(true)}>
+                      {t('teamTab.actions.cancelCreate')}
+                    </Button>
+                    <Button size="xs" variant="warningSoft" disabled={!paymentsOpen} onClick={replacePendingOrder}>
+                      {t('teamTab.actions.replaceOrder')}
+                    </Button>
+                    {pendingCheckout?.recoverable && (
+                      <Button size="xs" variant="primary" onClick={continuePayment}>
+                        {t('teamTab.actions.continuePay')}
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </Alert>
           )}
 
           {team.status !== 'pending' && pendingCheckout && (
             <Alert
-              color="warning"
-              variant="flat"
-              title={t('teamTab.pendingCheckout.title', { action: t(`teamTab.pendingCheckout.action.${pendingCheckout.action === 'expand' ? 'expand' : pendingCheckout.action === 'change' ? 'change' : pendingCheckout.action === 'renewal' ? 'renewal' : 'initial'}`) })}
-              description={t('teamTab.pendingCheckout.desc', {
-                package: pendingCheckout.package_name || t('teamTab.planFallback', { id: pendingCheckout.package_id }),
-                seats: pendingCheckout.old_seat_count && pendingCheckout.added_seats
-                  ? t('teamTab.pendingCheckout.seatBreakdown', { old: pendingCheckout.old_seat_count, added: pendingCheckout.added_seats, seats: t('seats.count', { count: pendingCheckout.seat_count }) })
-                  : t('seats.count', { count: pendingCheckout.seat_count }),
-                amount: pendingCheckout.payable_amount ? formatMoney(pendingCheckout.payable_amount) : '--',
+              tone="warning"
+              title={t('teamTab.pendingCheckout.title', {
+                action: t(
+                  `teamTab.pendingCheckout.action.${
+                    pendingCheckout.action === 'expand'
+                      ? 'expand'
+                      : pendingCheckout.action === 'change'
+                        ? 'change'
+                        : pendingCheckout.action === 'renewal'
+                          ? 'renewal'
+                          : 'initial'
+                  }`,
+                ),
               })}
-              startContent={<CircleDollarSign className="h-5 w-5" />}
-              endContent={<Button size="sm" color="warning" isDisabled={!paymentsOpen && !pendingCheckout.recoverable} onPress={continuePayment}>{pendingCheckout.recoverable ? t('teamTab.actions.continuePay') : t('teamTab.actions.regenerate')}</Button>}
-            />
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <span>
+                  {t('teamTab.pendingCheckout.desc', {
+                    package: pendingCheckout.package_name || t('teamTab.planFallback', { id: pendingCheckout.package_id }),
+                    seats: pendingCheckout.old_seat_count && pendingCheckout.added_seats
+                      ? t('teamTab.pendingCheckout.seatBreakdown', {
+                          old: pendingCheckout.old_seat_count,
+                          added: pendingCheckout.added_seats,
+                          seats: t('seats.count', { count: pendingCheckout.seat_count }),
+                        })
+                      : t('seats.count', { count: pendingCheckout.seat_count }),
+                    amount: pendingCheckout.payable_amount ? formatMoney(pendingCheckout.payable_amount) : '--',
+                  })}
+                </span>
+                <Button
+                  size="xs"
+                  variant="warningSoft"
+                  className="self-start sm:self-center"
+                  disabled={!paymentsOpen && !pendingCheckout.recoverable}
+                  onClick={continuePayment}
+                >
+                  {pendingCheckout.recoverable ? t('teamTab.actions.continuePay') : t('teamTab.actions.regenerate')}
+                </Button>
+              </div>
+            </Alert>
           )}
 
           {team.status === 'expired' && (
-            <Alert
-              color="danger"
-              variant="flat"
-              title={t('teamTab.expired.title')}
-              description={team.is_owner
-                ? t('teamTab.expired.ownerDesc')
-                : t('teamTab.expired.memberDesc')}
-              startContent={<Clock3 className="h-5 w-5" />}
-              endContent={team.is_owner
-                ? <Button size="sm" color="danger" variant="flat" onPress={exitModal.onOpen}>{t('teamTab.actions.disband')}</Button>
-                : <Button size="sm" color="danger" variant="flat" onPress={exitModal.onOpen}>{t('teamTab.actions.leave')}</Button>}
-            />
+            <Alert tone="danger" title={t('teamTab.expired.title')}>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <span>{team.is_owner ? t('teamTab.expired.ownerDesc') : t('teamTab.expired.memberDesc')}</span>
+                <Button
+                  size="xs"
+                  variant="dangerSoft"
+                  className="self-start sm:self-center"
+                  onClick={() => setExitModalOpen(true)}
+                >
+                  {team.is_owner ? t('teamTab.actions.disband') : t('teamTab.actions.leave')}
+                </Button>
+              </div>
+            </Alert>
           )}
 
           <Card className="community-card">
-            <CardBody className="community-card-body gap-5 p-5 sm:p-6">
+            <CardContent className="community-card-body space-y-5 p-5 sm:p-6">
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="team-name text-xl font-bold">{team.team_name}</h2>
-                    {team.is_owner && <Chip size="sm" variant="flat" color="primary">{t('teamTab.ownerBadge')}</Chip>}
+                    <h2 className="team-name text-xl font-bold text-[var(--a-fg)]">{team.team_name}</h2>
+                    {team.is_owner && <Badge tone="primary">{t('teamTab.ownerBadge')}</Badge>}
                   </div>
-                  {team.status === 'active' && <p className="mt-1 text-sm text-default-600">{team.is_owner
-                    ? t('teamTab.teamInfo.inviteSummary', { count: availableSeats, pending: outgoing.length })
-                    : suspended ? t('teamTab.teamInfo.suspended') : t('teamTab.teamInfo.member')}</p>}
+                  {team.status === 'active' && (
+                    <p className="mt-1 text-sm text-[var(--a-fg-muted)]">
+                      {team.is_owner
+                        ? t('teamTab.teamInfo.inviteSummary', { count: availableSeats, pending: outgoing.length })
+                        : suspended ? t('teamTab.teamInfo.suspended') : t('teamTab.teamInfo.member')}
+                    </p>
+                  )}
                 </div>
                 <div className="team-overview-actions flex flex-wrap gap-2">
                   {team.is_owner ? (
                     <>
                       {canExpand && (
-                        <Button size="sm" color="primary" variant="flat" startContent={<UsersRound className="h-4 w-4" />} isDisabled={!paymentsOpen} onPress={() => openOrder('expand')}>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="border-[var(--a-primary-soft-border)] bg-[var(--a-primary-soft)] text-[var(--a-primary-text)]"
+                          disabled={!paymentsOpen}
+                          onClick={() => openOrder('expand')}
+                        >
+                          <UsersRound className="h-4 w-4" />
                           {t('teamTab.actions.expand')}
                         </Button>
                       )}
                       {team.status === 'active' && !team.pending_package_id && (
-                        <Button size="sm" variant="flat" startContent={<Settings2 className="h-4 w-4" />} isDisabled={!paymentsOpen} onPress={() => openOrder('change')}>
+                        <Button size="sm" variant="secondary" disabled={!paymentsOpen} onClick={() => openOrder('change')}>
+                          <Settings2 className="h-4 w-4" />
                           {t('teamTab.actions.change')}
                         </Button>
                       )}
                       {(team.status === 'active' || team.status === 'expired') && (
-                        <Button size="sm" color="primary" startContent={<CalendarDays className="h-4 w-4" />} isDisabled={!paymentsOpen} onPress={() => openOrder('renewal')}>
+                        <Button size="sm" variant="primary" disabled={!paymentsOpen} onClick={() => openOrder('renewal')}>
+                          <CalendarDays className="h-4 w-4" />
                           {t('teamTab.actions.renew')}
                         </Button>
                       )}
                     </>
                   ) : team.status === 'active' ? (
-                    <Button size="sm" color="danger" variant="flat" startContent={<UserMinus className="h-4 w-4" />} onPress={exitModal.onOpen}>
+                    <Button size="sm" variant="dangerSoft" onClick={() => setExitModalOpen(true)}>
+                      <UserMinus className="h-4 w-4" />
                       {t('teamTab.actions.leave')}
                     </Button>
                   ) : null}
-                  {!team.is_owner && team.status === 'active' && !suspended && <>
-                    <Button size="sm" color="primary" onPress={() => navigate('/jumpns')}>{isAgentStorefront ? t('teamTab.actions.enterService') : t('teamTab.actions.enterChat')}</Button>
-                    <Button size="sm" variant="flat" onPress={() => navigate(isMobileDevice ? '?tab=usage' : '?tab=profile')}>{t('teamTab.actions.viewQuota')}</Button>
-                  </>}
+                  {!team.is_owner && team.status === 'active' && !suspended && (
+                    <>
+                      <Button size="sm" variant="primary" onClick={() => navigate('/jumpns')}>
+                        {isAgentStorefront ? t('teamTab.actions.enterService') : t('teamTab.actions.enterChat')}
+                      </Button>
+                      <Button size="sm" variant="secondary" onClick={() => navigate(isMobileDevice ? '?tab=usage' : '?tab=profile')}>
+                        {t('teamTab.actions.viewQuota')}
+                      </Button>
+                    </>
+                  )}
                 </div>
               </div>
 
-              <Divider />
+              <Separator />
 
               <div className="team-facts grid gap-4 sm:grid-cols-3">
                 <div>
-                  <p className="text-xs text-default-500">{t('teamTab.facts.currentPlan')}</p>
-                  <p className="mt-1 font-semibold">{team.package_name || t('teamTab.planFallback', { id: team.package_id })}</p>
-                  {team.package_level && <p className="mt-1 text-xs text-default-400">{team.package_level}</p>}
+                  <p className="text-xs text-[var(--a-fg-muted)]">{t('teamTab.facts.currentPlan')}</p>
+                  <p className="mt-1 font-semibold text-[var(--a-fg)]">
+                    {team.package_name || t('teamTab.planFallback', { id: team.package_id })}
+                  </p>
+                  {team.package_level && (
+                    <div className="mt-1.5">
+                      <Badge tone={getPackageTierTone(team.package_level)}>{team.package_level}</Badge>
+                    </div>
+                  )}
                 </div>
                 <div>
-                  <p className="text-xs text-default-500">{team.is_owner ? t('teamTab.facts.usedSeats') : t('teamTab.facts.members')}</p>
-                  <p className="mt-1 font-semibold">{t('teamTab.facts.seatUsage', { used: team.is_owner ? occupiedSeats : activeMembers.length, total: team.seat_count })}</p>
+                  <p className="text-xs text-[var(--a-fg-muted)]">
+                    {team.is_owner ? t('teamTab.facts.usedSeats') : t('teamTab.facts.members')}
+                  </p>
+                  <p className="mt-1 font-semibold text-[var(--a-fg)]">
+                    {t('teamTab.facts.seatUsage', { used: team.is_owner ? occupiedSeats : activeMembers.length, total: team.seat_count })}
+                  </p>
                 </div>
                 <div>
-                  <p className="text-xs text-default-500">{t('teamTab.facts.expiresAt')}</p>
-                  <p className="mt-1 font-semibold">{formatDate(team.expires_at)}</p>
+                  <p className="text-xs text-[var(--a-fg-muted)]">{t('teamTab.facts.expiresAt')}</p>
+                  <p className="mt-1 font-semibold text-[var(--a-fg)]">{formatDate(team.expires_at)}</p>
                 </div>
               </div>
 
               {team.pending_package_id && (
-                <Alert
-                  color="primary"
-                  variant="flat"
-                  title={t('teamTab.pendingChange.title')}
-                  description={t('teamTab.pendingChange.desc', { package: team.pending_package_name || t('teamTab.planFallback', { id: team.pending_package_id }), seats: t('seats.count', { count: team.pending_seat_count || team.seat_count }), date: formatDate(team.pending_effective_at) })}
-                />
+                <Alert tone="info" title={t('teamTab.pendingChange.title')}>
+                  {t('teamTab.pendingChange.desc', {
+                    package: team.pending_package_name || t('teamTab.planFallback', { id: team.pending_package_id }),
+                    seats: t('seats.count', { count: team.pending_seat_count || team.seat_count }),
+                    date: formatDate(team.pending_effective_at),
+                  })}
+                </Alert>
               )}
-            </CardBody>
+            </CardContent>
           </Card>
 
           {pendingInvitations}
@@ -718,92 +930,108 @@ export const TeamTab: React.FC = () => {
             <>
               {team.is_owner && team.status === 'active' && (
                 <Card className="community-card">
-                  <CardBody className="community-card-body gap-4 p-5 sm:p-6">
+                  <CardContent className="community-card-body space-y-4 p-5 sm:p-6">
                     <div>
-                      <h2 className="font-semibold">{t('teamTab.invite.title')}</h2>
-                      <p className="mt-1 text-sm text-default-500">{t('teamTab.invite.desc')}</p>
+                      <h2 className="font-semibold text-[var(--a-fg)]">{t('teamTab.invite.title')}</h2>
+                      <p className="mt-1 text-sm text-[var(--a-fg-muted)]">{t('teamTab.invite.desc')}</p>
                     </div>
-                    <div className="team-invite-form flex flex-col gap-2 sm:flex-row">
-                      <Input
-                        type="email"
-                        label={t('teamTab.invite.emailLabel')}
-                        placeholder={t('teamTab.invite.emailPlaceholder')}
-                        value={email}
-                        onValueChange={setEmail}
-                        onKeyDown={(event) => event.key === 'Enter' && void sendInvite()}
-                        startContent={<MailPlus className="h-4 w-4 text-default-400" />}
-                        className="team-email flex-1"
-                      />
+                    <div className="team-invite-form flex flex-col gap-2.5 sm:flex-row sm:items-end">
+                      <div className="team-email flex-1">
+                        <FieldLabel htmlFor="team-invite-email">{t('teamTab.invite.emailLabel')}</FieldLabel>
+                        <Input
+                          id="team-invite-email"
+                          type="email"
+                          placeholder={t('teamTab.invite.emailPlaceholder')}
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          onKeyDown={(event) => event.key === 'Enter' && void sendInvite()}
+                          startIcon={<MailPlus className="h-4 w-4" />}
+                          className="h-10"
+                        />
+                      </div>
                       <Button
-                        color="primary"
-                        className="community-touch team-send h-14 sm:self-start"
-                        isLoading={inviting}
-                        isDisabled={availableSeats <= 0}
-                        onPress={() => void sendInvite()}
+                        variant="primary"
+                        className="community-touch team-send h-10 sm:self-end"
+                        loading={inviting}
+                        disabled={availableSeats <= 0}
+                        onClick={() => void sendInvite()}
                       >
                         {t('teamTab.invite.send')}
                       </Button>
                     </div>
                     {availableSeats <= 0 && (
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm text-warning-600">
+                        <p className="text-sm text-[var(--a-warning)]">
                           {team.pending_seat_count && team.pending_seat_count < team.seat_count
                             ? t('teamTab.invite.pendingSeatNote', { seats: t('seats.count', { count: team.pending_seat_count }) })
                             : t('teamTab.invite.noSeats')}
                         </p>
                         {canExpand && (
-                          <Button size="sm" color="warning" variant="flat" isDisabled={!paymentsOpen} onPress={() => openOrder('expand')}>
+                          <Button size="xs" variant="warningSoft" disabled={!paymentsOpen} onClick={() => openOrder('expand')}>
                             {t('teamTab.actions.expand')}
                           </Button>
                         )}
                       </div>
                     )}
-                  </CardBody>
+                  </CardContent>
                 </Card>
               )}
 
               <Card className="community-card">
-                <CardBody className="community-card-body team-list-body gap-3 p-5 sm:p-6">
-                  <div className="team-members-heading flex items-center justify-between">
+                <CardContent className="community-card-body team-list-body space-y-3 p-5 sm:p-6">
+                  <div className="team-members-heading flex items-center justify-between gap-2">
                     <div>
-                      <h2 className="font-semibold">{t('teamTab.members.title')}</h2>
-                      <p className="mt-1 text-sm text-default-500">
-                        {t('teamTab.members.count', { count: activeMembers.length })}{team.is_owner ? t('teamTab.members.ownerHint') : t('teamTab.members.memberHint')}
+                      <h2 className="font-semibold text-[var(--a-fg)]">{t('teamTab.members.title')}</h2>
+                      <p className="mt-1 text-sm text-[var(--a-fg-muted)]">
+                        {t('teamTab.members.count', { count: activeMembers.length })}
+                        {team.is_owner ? t('teamTab.members.ownerHint') : t('teamTab.members.memberHint')}
                       </p>
                     </div>
-                    {team.is_owner && <Chip size="sm" variant="flat">{t('teamTab.members.seatsLeft', { count: availableSeats })}</Chip>}
+                    {team.is_owner && <Badge tone="neutral">{t('teamTab.members.seatsLeft', { count: availableSeats })}</Badge>}
                   </div>
-                  <Divider />
-                  {activeMembers.map((member) => (
-                    <div key={member.id} className="team-row flex flex-col gap-3 border-b border-divider py-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="team-row-name truncate font-medium">{memberName(member)}</p>
-                          <Chip size="sm" variant="flat" color={member.status === 'active' ? 'success' : 'warning'}>
-                            {MEMBER_STATUS[member.status] ? t(MEMBER_STATUS[member.status]) : member.status}
-                          </Chip>
-                          {member.role === 'owner' && <Chip size="sm" color="primary" variant="flat">{t('teamTab.ownerBadge')}</Chip>}
+                  <Separator />
+                  <div>
+                    {activeMembers.map((member) => (
+                      <div
+                        key={member.id}
+                        className="team-row flex flex-col gap-3 border-b border-[var(--a-border)] py-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="team-row-name truncate font-medium text-[var(--a-fg)]">{memberName(member)}</p>
+                            <Badge tone={member.status === 'active' ? 'success' : 'warning'}>
+                              {MEMBER_STATUS[member.status] ? t(MEMBER_STATUS[member.status]) : member.status}
+                            </Badge>
+                            {member.role === 'owner' && <Badge tone="primary">{t('teamTab.ownerBadge')}</Badge>}
+                          </div>
+                          <p className="mt-1 text-xs text-[var(--a-fg-subtle)]">
+                            {t('teamTab.members.joinedAt', { date: formatDate(member.joined_at) })}
+                          </p>
                         </div>
-                        <p className="mt-1 text-xs text-default-400">{t('teamTab.members.joinedAt', { date: formatDate(member.joined_at) })}</p>
+                        {team.is_owner && team.status === 'active' && member.role !== 'owner' && (
+                          <div className="team-row-actions flex flex-wrap gap-2">
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              loading={actionId === member.id}
+                              onClick={() => void memberAction(member, member.status === 'suspended' ? 'resume' : 'suspend')}
+                            >
+                              {member.status === 'suspended' ? t('teamTab.members.resume') : t('teamTab.members.pause')}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="dangerSoft"
+                              disabled={actionId === member.id}
+                              onClick={() => void memberAction(member, 'remove')}
+                            >
+                              {t('teamTab.members.remove')}
+                            </Button>
+                          </div>
+                        )}
                       </div>
-                      {team.is_owner && team.status === 'active' && member.role !== 'owner' && (
-                        <div className="team-row-actions flex flex-wrap gap-2">
-                          <Button
-                            size="sm"
-                            variant="flat"
-                            isLoading={actionId === member.id}
-                            onPress={() => void memberAction(member, member.status === 'suspended' ? 'resume' : 'suspend')}
-                          >
-                            {member.status === 'suspended' ? t('teamTab.members.resume') : t('teamTab.members.pause')}
-                          </Button>
-                          <Button size="sm" color="danger" variant="flat" isDisabled={actionId === member.id} onPress={() => void memberAction(member, 'remove')}>
-                            {t('teamTab.members.remove')}
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </CardBody>
+                    ))}
+                  </div>
+                </CardContent>
               </Card>
             </>
           )}
@@ -812,145 +1040,239 @@ export const TeamTab: React.FC = () => {
 
       {team?.is_owner && team.status === 'active' && <TeamQuestions owner />}
 
-      <Modal isOpen={orderModal.isOpen} onClose={orderModal.onClose} size="lg" placement="center" scrollBehavior="inside">
-        <ModalContent>
-          <ModalHeader>
-            {orderAction === 'initial' ? (team?.status === 'pending' ? t('orders.regenerateOrder') : t('orders.createTeam')) : orderAction === 'renewal' ? t('teamTab.actions.renew') : orderAction === 'expand' ? t('teamTab.actions.expand') : t('teamTab.actions.change')}
-          </ModalHeader>
-          <ModalBody className="gap-4">
+      <Dialog open={orderModalOpen} onOpenChange={setOrderModalOpen}>
+        <DialogContent size="lg" className="max-h-[90vh]">
+          <DialogHeader>
+            <DialogTitle>
+              {orderAction === 'initial'
+                ? (team?.status === 'pending' ? t('orders.regenerateOrder') : t('orders.createTeam'))
+                : orderAction === 'renewal'
+                  ? t('teamTab.actions.renew')
+                  : orderAction === 'expand'
+                    ? t('teamTab.actions.expand')
+                    : t('teamTab.actions.change')}
+            </DialogTitle>
+          </DialogHeader>
+          <DialogBody className="space-y-4">
             {orderAction === 'initial' && (
-              <Input
-                label={t('orders.teamNameLabel')}
-                value={teamName}
-                onValueChange={setTeamName}
-                description={t('orders.teamNameDesc')}
-                maxLength={120}
-              />
+              <div>
+                <FieldLabel htmlFor="team-order-name">{t('orders.teamNameLabel')}</FieldLabel>
+                <Input
+                  id="team-order-name"
+                  value={teamName}
+                  onChange={(e) => setTeamName(e.target.value)}
+                  maxLength={120}
+                />
+                <p className="mt-1.5 text-xs text-[var(--a-fg-muted)]">{t('orders.teamNameDesc')}</p>
+              </div>
             )}
-            <Select
-              label={t('orders.planLabel')}
-              selectedKeys={planId ? [planId] : []}
-              isDisabled={orderAction === 'expand' || (orderAction === 'renewal' && team?.status === 'active')}
-              onSelectionChange={(keys) => {
-                const nextId = String(Array.from(keys)[0] || '');
-                setPlanId(nextId);
-                const plan = plans.find((item) => String(item.package_id) === nextId);
-                if (plan) setSeats((current) => Math.max(
-                  Math.max(plan.min_seats, orderAction === 'change' ? occupiedSeats : 0, orderAction === 'expand' ? (team?.seat_count || 0) + 1 : 0),
-                  Math.min(plan.max_seats, current),
-                ));
-              }}
-              renderValue={() => selectedPlan ? t('orders.planValue', { name: selectedPlan.package_name, duration: formatDuration('days', selectedPlan.duration) }) : ''}
-            >
-              {plans.map((plan) => (
-                <SelectItem key={String(plan.package_id)} textValue={plan.package_name}>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="font-medium">{plan.package_name}</p>
-                      <p className="text-xs text-default-500">{t('orders.planMeta', { duration: formatDuration('days', plan.duration), min: plan.min_seats, max: plan.max_seats })}</p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {plan.discount_rate < 1 && <Chip size="sm" color="success" variant="flat">{formatDiscount(plan.discount_rate)}</Chip>}
-                      <p className="text-sm font-semibold">{t('orders.perPerson', { price: formatMoney(plan.discounted_unit_price) })}</p>
-                    </div>
-                  </div>
-                </SelectItem>
-              ))}
-            </Select>
+            <div>
+              <FieldLabel>{t('orders.planLabel')}</FieldLabel>
+              <Select
+                value={planId}
+                disabled={orderAction === 'expand' || (orderAction === 'renewal' && team?.status === 'active')}
+                onValueChange={(nextId) => {
+                  setPlanId(nextId);
+                  const plan = plans.find((item) => String(item.package_id) === nextId);
+                  if (plan) {
+                    setSeats((current) => Math.max(
+                      Math.max(plan.min_seats, orderAction === 'change' ? occupiedSeats : 0, orderAction === 'expand' ? (team?.seat_count || 0) + 1 : 0),
+                      Math.min(plan.max_seats, current),
+                    ));
+                  }
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder={t('orders.planLabel')}>
+                    {selectedPlan ? t('orders.planValue', { name: selectedPlan.package_name, duration: formatDuration('days', selectedPlan.duration) }) : ''}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {plans.map((plan) => (
+                    <SelectItem key={String(plan.package_id)} value={String(plan.package_id)}>
+                      <div className="flex w-full flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="font-medium text-[var(--a-fg)]">{plan.package_name}</p>
+                          <p className="text-xs text-[var(--a-fg-muted)]">
+                            {t('orders.planMeta', { duration: formatDuration('days', plan.duration), min: plan.min_seats, max: plan.max_seats })}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          {plan.discount_rate < 1 && <Badge tone="success">{formatDiscount(plan.discount_rate)}</Badge>}
+                          <p className="text-sm font-semibold text-[var(--a-fg)]">
+                            {t('orders.perPerson', { price: formatMoney(plan.discounted_unit_price) })}
+                          </p>
+                        </div>
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             {isExpansion && team && selectedPlan ? (
-              <NumberInput
+              <SeatStepperInput
+                id="team-add-seats-input"
                 label={t('orders.addSeatsLabel')}
                 value={seats - team.seat_count}
-                onValueChange={(value) => setSeats(Math.min(selectedPlan.max_seats, Math.max(seatFloor, team.seat_count + Math.trunc(value || 1))))}
-                minValue={seatFloor - team.seat_count}
-                maxValue={selectedPlan.max_seats - team.seat_count}
-                step={1}
-                isDisabled={creatingOrder}
+                min={seatFloor - team.seat_count}
+                max={selectedPlan.max_seats - team.seat_count}
+                disabled={creatingOrder}
+                onChange={(value) => setSeats(Math.min(selectedPlan.max_seats, Math.max(seatFloor, team.seat_count + Math.trunc(value || 1))))}
                 description={t('orders.addSeatsDesc')}
               />
             ) : (
-              <NumberInput
+              <SeatStepperInput
+                id="team-seats-input"
                 label={t('orders.seatsLabel')}
                 value={seats}
-                onValueChange={(value) => setSeats(Math.max(seatFloor, Math.trunc(value || 0)))}
-                minValue={seatFloor}
-                maxValue={orderAction === 'change' && team ? Math.min(selectedPlan?.max_seats || 200, team.seat_count) : selectedPlan?.max_seats || 200}
-                step={1}
-                isDisabled={creatingOrder || (orderAction === 'renewal' && team?.status === 'active')}
-                description={orderAction === 'initial' ? t('orders.seatsInitialDesc', { count: seats - 1 }) : t('orders.seatsChangeDesc', { count: occupiedSeats })}
+                min={seatFloor}
+                max={orderAction === 'change' && team ? Math.min(selectedPlan?.max_seats || 200, team.seat_count) : selectedPlan?.max_seats || 200}
+                disabled={creatingOrder || (orderAction === 'renewal' && team?.status === 'active')}
+                onChange={(value) => setSeats(Math.max(seatFloor, Math.trunc(value || 0)))}
+                description={
+                  orderAction === 'initial'
+                    ? t('orders.seatsInitialDesc', { count: seats - 1 })
+                    : t('orders.seatsChangeDesc', { count: occupiedSeats })
+                }
               />
             )}
             {orderAction === 'expand' ? (
-              <div className="grid gap-3 rounded-lg bg-default-50 p-4 sm:grid-cols-3">
-                <div><p className="text-xs text-default-500">{t('orders.expand.currentSeats')}</p><p className="mt-1 font-semibold">{t('seats.count', { count: team?.seat_count || 0 })}</p></div>
-                <div><p className="text-xs text-default-500">{t('orders.expand.added')}</p><p className="mt-1 font-semibold">{t('orders.expand.addedValue', { seats: t('seats.count', { count: Math.max(0, seats - (team?.seat_count || 0)) }) })}</p></div>
-                <div><p className="text-xs text-default-500">{t('orders.expand.total')}</p><p className="mt-1 font-semibold">{t('seats.count', { count: seats })}</p></div>
-                <div className="sm:col-span-2"><p className="text-xs text-default-500">{t('orders.expand.cycleValidity')}</p><p className="mt-1 font-semibold">{t('orders.expand.validUntil', { date: formatDate(expansionEstimate?.cycle_expires_at || team?.expires_at) })}</p></div>
-                <div><p className="text-xs text-default-500">{t('orders.expand.proratedLabel')}</p><p className="mt-1 font-semibold text-danger">{expansionEstimateLoading ? t('orders.expand.loadingQuote') : expansionEstimate ? formatMoney(expansionEstimate.base_amount) : '--'}</p></div>
+              <div className="grid gap-3 rounded-xl border border-[var(--a-border)] bg-[var(--a-surface-subtle)] p-4 sm:grid-cols-3">
+                <div>
+                  <p className="text-xs text-[var(--a-fg-muted)]">{t('orders.expand.currentSeats')}</p>
+                  <p className="mt-1 font-semibold text-[var(--a-fg)]">{t('seats.count', { count: team?.seat_count || 0 })}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-[var(--a-fg-muted)]">{t('orders.expand.added')}</p>
+                  <p className="mt-1 font-semibold text-[var(--a-fg)]">
+                    {t('orders.expand.addedValue', { seats: t('seats.count', { count: Math.max(0, seats - (team?.seat_count || 0)) }) })}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-[var(--a-fg-muted)]">{t('orders.expand.total')}</p>
+                  <p className="mt-1 font-semibold text-[var(--a-fg)]">{t('seats.count', { count: seats })}</p>
+                </div>
+                <div className="sm:col-span-2">
+                  <p className="text-xs text-[var(--a-fg-muted)]">{t('orders.expand.cycleValidity')}</p>
+                  <p className="mt-1 font-semibold text-[var(--a-fg)]">
+                    {t('orders.expand.validUntil', { date: formatDate(expansionEstimate?.cycle_expires_at || team?.expires_at) })}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-[var(--a-fg-muted)]">{t('orders.expand.proratedLabel')}</p>
+                  <p className="mt-1 font-semibold text-[var(--a-danger)]">
+                    {expansionEstimateLoading ? t('orders.expand.loadingQuote') : expansionEstimate ? formatMoney(expansionEstimate.base_amount) : '--'}
+                  </p>
+                </div>
               </div>
             ) : selectedPlan && quote && (
-              <div className="space-y-2 rounded-xl bg-default-50 p-4 text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-1"><span>{t('orders.quote.perPerson', { price: formatMoney(selectedPlan.discounted_unit_price), duration: formatDuration('days', selectedPlan.duration) })}</span>
-                  {quote.saved > 0 && <span className="text-success-700">{t('orders.quote.teamDiscount', { discount: formatDiscount(selectedPlan.discount_rate) })}</span>}
+              <div className="space-y-2 rounded-xl border border-[var(--a-border)] bg-[var(--a-surface-subtle)] p-4 text-sm text-[var(--a-fg)]">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <span>{t('orders.quote.perPerson', { price: formatMoney(selectedPlan.discounted_unit_price), duration: formatDuration('days', selectedPlan.duration) })}</span>
+                  {quote.saved > 0 && (
+                    <span className="text-[var(--a-success)]">{t('orders.quote.teamDiscount', { discount: formatDiscount(selectedPlan.discount_rate) })}</span>
+                  )}
                 </div>
-                {quote.saved > 0 && <p className="text-success-700">{t('orders.quote.saved', { count: seats, amount: formatMoney(quote.saved) })}</p>}
-                <p className="flex flex-wrap items-center justify-between gap-1 border-t border-default-200 pt-2">{t('orders.quote.total', { count: seats })}<strong className="text-xl">{formatMoney(quote.total)}</strong></p>
+                {quote.saved > 0 && (
+                  <p className="text-[var(--a-success)]">{t('orders.quote.saved', { count: seats, amount: formatMoney(quote.saved) })}</p>
+                )}
+                <p className="flex flex-wrap items-center justify-between gap-1 border-t border-[var(--a-border)] pt-2">
+                  {t('orders.quote.total', { count: seats })}
+                  <strong className="text-xl text-[var(--a-fg)]">{formatMoney(quote.total)}</strong>
+                </p>
               </div>
             )}
-            {expansionEstimateError && <Alert color="warning" variant="flat" title={t('orders.expansionErrorTitle')} description={expansionEstimateError} />}
-            {orderAction === 'renewal' && (
-              <Alert color="primary" variant="flat" title={team?.status === 'expired' ? t('orders.renewal.expiredTitle') : t('orders.renewal.title')} description={team?.status === 'expired' ? t('orders.renewal.expiredDesc') : t('orders.renewal.desc', { from: formatDate(team?.expires_at), to: formatDate(renewalExpiry) })} />
+            {expansionEstimateError && (
+              <Alert tone="warning" title={t('orders.expansionErrorTitle')}>
+                {expansionEstimateError}
+              </Alert>
             )}
-            {orderAction === 'change' && !isChangeNoop && <p className="text-sm text-default-600">{t('orders.changeNote')}</p>}
+            {orderAction === 'renewal' && (
+              <Alert
+                tone="info"
+                title={team?.status === 'expired' ? t('orders.renewal.expiredTitle') : t('orders.renewal.title')}
+              >
+                {team?.status === 'expired'
+                  ? t('orders.renewal.expiredDesc')
+                  : t('orders.renewal.desc', { from: formatDate(team?.expires_at), to: formatDate(renewalExpiry) })}
+              </Alert>
+            )}
+            {orderAction === 'change' && !isChangeNoop && (
+              <p className="text-sm text-[var(--a-fg-muted)]">{t('orders.changeNote')}</p>
+            )}
             {orderAction === 'change' && isChangeNoop && (
-              <Alert color="warning" variant="flat" title={t('orders.noop.title')} description={t('orders.noop.desc')} endContent={<Button size="sm" color="warning" variant="flat" onPress={() => openOrder('renewal')}>{t('orders.noop.switchToRenew')}</Button>} />
+              <Alert tone="warning" title={t('orders.noop.title')}>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <span>{t('orders.noop.desc')}</span>
+                  <Button size="xs" variant="warningSoft" className="self-start sm:self-center" onClick={() => openOrder('renewal')}>
+                    {t('orders.noop.switchToRenew')}
+                  </Button>
+                </div>
+              </Alert>
             )}
             <UserAgreementConsent isSelected={agreementAccepted} onValueChange={setAgreementAccepted} />
-          </ModalBody>
-          <ModalFooter>
-            <Button variant="light" onPress={orderModal.onClose}>{t('teamTab.actions.cancel')}</Button>
-            <Button color="primary" isLoading={creatingOrder} isDisabled={!selectedPlan || isChangeNoop || (isExpansion && !expansionReady) || (isAgreementRequired && !agreementAccepted)} onPress={() => void createOrder()}>
-              {isExpansion ? t('orders.submit.expand') : orderAction === 'renewal' ? t('orders.submit.renew') : orderAction === 'initial' ? t('orders.submit.initial') : t('orders.submit.default')}
+          </DialogBody>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setOrderModalOpen(false)}>{t('teamTab.actions.cancel')}</Button>
+            <Button
+              variant="primary"
+              loading={creatingOrder}
+              disabled={!selectedPlan || isChangeNoop || (isExpansion && !expansionReady) || (isAgreementRequired && !agreementAccepted)}
+              onClick={() => void createOrder()}
+            >
+              {isExpansion
+                ? t('orders.submit.expand')
+                : orderAction === 'renewal'
+                  ? t('orders.submit.renew')
+                  : orderAction === 'initial'
+                    ? t('orders.submit.initial')
+                    : t('orders.submit.default')}
             </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      <Modal isOpen={cancelModal.isOpen} onClose={cancelModal.onClose} size="sm" placement="center">
-        <ModalContent>
-          <ModalHeader>{t('teamTab.cancelModal.title')}</ModalHeader>
-          <ModalBody>
-            <p className="text-sm leading-6 text-default-600">{t('teamTab.cancelModal.desc')}</p>
-          </ModalBody>
-          <ModalFooter>
-            <Button variant="light" onPress={cancelModal.onClose}>{t('teamTab.cancelModal.back')}</Button>
-            <Button color="danger" isLoading={cancellingTeam} onPress={() => void cancelPendingTeam()}>{t('teamTab.cancelModal.confirm')}</Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+      <Dialog open={cancelModalOpen} onOpenChange={setCancelModalOpen}>
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>{t('teamTab.cancelModal.title')}</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            <p className="text-sm leading-6 text-[var(--a-fg-muted)]">{t('teamTab.cancelModal.desc')}</p>
+          </DialogBody>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setCancelModalOpen(false)}>{t('teamTab.cancelModal.back')}</Button>
+            <Button variant="danger" loading={cancellingTeam} onClick={() => void cancelPendingTeam()}>
+              {t('teamTab.cancelModal.confirm')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      <Modal isOpen={exitModal.isOpen} onClose={exitModal.onClose} size="sm" placement="center">
-        <ModalContent>
-          <ModalHeader>{isOwnerDisband ? t('teamTab.actions.disband') : t('teamTab.actions.leave')}</ModalHeader>
-          <ModalBody>
+      <Dialog open={exitModalOpen} onOpenChange={setExitModalOpen}>
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>{isOwnerDisband ? t('teamTab.actions.disband') : t('teamTab.actions.leave')}</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
             {isOwnerDisband ? (
-              <p className="text-sm leading-6 text-default-600">
+              <p className="text-sm leading-6 text-[var(--a-fg-muted)]">
                 {t('teamTab.exitModal.disbandDesc', { team: team?.team_name })}
               </p>
             ) : (
-              <p className="text-sm leading-6 text-default-600">
+              <p className="text-sm leading-6 text-[var(--a-fg-muted)]">
                 {t('teamTab.exitModal.leaveDesc', { team: team?.team_name })}
               </p>
             )}
-          </ModalBody>
-          <ModalFooter>
-            <Button variant="light" onPress={exitModal.onClose}>{t('teamTab.actions.cancel')}</Button>
-            <Button color="danger" isLoading={exiting} onPress={() => void exitTeam()}>
+          </DialogBody>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setExitModalOpen(false)}>{t('teamTab.actions.cancel')}</Button>
+            <Button variant="danger" loading={exiting} onClick={() => void exitTeam()}>
               {isOwnerDisband ? t('teamTab.exitModal.confirmDisband') : t('teamTab.exitModal.confirmLeave')}
             </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <TeamPaymentModal
         methods={paymentMethods}
@@ -965,6 +1287,6 @@ export const TeamTab: React.FC = () => {
         onCreateInvoiceOrder={createInvoiceOrder}
         onCheckoutChange={setCheckout}
       />
-    </div>
+    </UserTabShell>
   );
 };

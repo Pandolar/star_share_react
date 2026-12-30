@@ -1,6 +1,7 @@
 import React from 'react';
 import { Dialog as RadixDialog } from 'radix-ui';
 import { X } from 'lucide-react';
+import i18n from '../../i18n';
 import { cn } from '../lib/cn';
 
 export const Sheet = RadixDialog.Root;
@@ -37,7 +38,7 @@ export const SheetContent = React.forwardRef<
     >
       {children}
       <RadixDialog.Close
-        aria-label="关闭抽屉"
+        aria-label={i18n.language?.startsWith('zh') ? '关闭抽屉' : 'Close drawer'}
         className="absolute right-4 top-3.5 inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--a-fg-muted)] transition-colors hover:bg-[var(--a-surface-hover)] hover:text-[var(--a-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--a-primary)]"
       >
         <X className="h-4 w-4" />
@@ -49,7 +50,7 @@ SheetContent.displayName = 'SheetContent';
 
 export const SheetHeader: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({ className, ...props }) => (
   <div
-    className={cn('flex flex-col gap-1 border-b border-[var(--a-border)] px-4 py-3.5 pr-12 sm:px-6 sm:py-4', className)}
+    className={cn('flex flex-col gap-1 border-b border-[var(--a-border)] py-3.5 pl-4 pr-12 sm:py-4 sm:pl-6 sm:pr-12', className)}
     {...props}
   />
 );

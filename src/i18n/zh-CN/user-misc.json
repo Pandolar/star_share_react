@@ -87,6 +87,7 @@
     },
     "disabled": "在线客服暂未开启",
     "title": "在线客服",
+    "subtitle": "联系人工客服，获取使用与订单支持",
     "attachmentPreview": "附件消息",
     "placeholder": {
       "active": "输入消息…",
@@ -105,6 +106,7 @@
   },
   "about": {
     "title": "关于我们",
+    "subtitle": "了解平台服务说明与持续运行状态",
     "loading": "正在加载...",
     "retry": "重试",
     "empty": "暂无关于我们内容",
@@ -118,10 +120,21 @@
     "uptimeMonths_other": "{{count}} 个月",
     "uptimeMinutes_one": "{{count}} 分",
     "uptimeMinutes_other": "{{count}} 分",
-    "uptimeSentence": "本站已运营：{{duration}}"
+    "uptimeSentence": "本站已运营：{{duration}}",
+    "uptimeTitle": "站点已稳定运行",
+    "uptimeSince": "始于 2023-03-21",
+    "unit": {
+      "years": "年",
+      "months": "个月",
+      "days": "天",
+      "hours": "小时",
+      "minutes": "分",
+      "seconds": "秒"
+    }
   },
   "announcement": {
     "title": "公告通知",
+    "subtitle": "查看平台最新公告与重要更新",
     "loading": "加载中...",
     "loadFailed": "加载失败",
     "retry": "重试",
@@ -132,6 +145,7 @@
     }
   },
   "activity": {
+    "subtitle": "查看当前限时优惠与专属活动详情",
     "loading": "加载中...",
     "loadFailed": "加载失败",
     "retry": "重试",
@@ -139,6 +153,99 @@
     "error": {
       "loadFailed": "获取活动信息失败",
       "network": "网络错误"
+    }
+  },
+  "chat": {
+    "composer": {
+      "defaultPlaceholder": "请输入消息…",
+      "shortcutHint": "{{placeholder}}（Enter 发送，Ctrl/⌘/Shift + Enter 换行）",
+      "keyHint": "Enter 发送 · Shift+Enter 换行",
+      "dropHint": "松开即可上传附件",
+      "uploading": "附件上传中…",
+      "imageIndex": "图片{{index}}",
+      "previewImage": "点击预览待发图片",
+      "removeAttachment": "移除附件",
+      "replyingTo": "引用回复 {{sender}}",
+      "cancelQuote": "取消引用",
+      "addAttachment": "添加附件",
+      "sendMessage": "发送消息",
+      "error": {
+        "attachmentsDisabled": "附件功能未开启",
+        "maxCount": "每条消息最多 {{count}} 个附件",
+        "maxTotalSize": "附件总大小最多 {{size}} MB",
+        "unsupportedType": "不支持的文件类型：{{name}}",
+        "fileTooLarge": "{{name}} 超过 {{size}} MB 限制",
+        "uploadFailed": "附件上传失败"
+      }
+    },
+    "messageList": {
+      "justNow": "刚刚",
+      "minutesAgo_one": "{{count}} 分钟前",
+      "minutesAgo_other": "{{count}} 分钟前",
+      "hoursAgo_one": "{{count}} 小时前",
+      "hoursAgo_other": "{{count}} 小时前",
+      "daysAgo_one": "{{count}} 天前",
+      "daysAgo_other": "{{count}} 天前",
+      "defaultUser": "用户",
+      "loading": "加载消息中",
+      "loadEarlier": "加载更早消息",
+      "empty": "暂无消息",
+      "zoomScreenshot": "放大截图",
+      "screenshotAlt": "截图",
+      "openOriginalScreenshot": "打开原始截图",
+      "originalScreenshotLink": "原始截图链接",
+      "screenshotPreview": "截图预览",
+      "imageIndex": "图片{{index}}",
+      "imageLoadFailed": "图片加载失败，重试",
+      "downloadAttachment": "下载附件",
+      "copyMessage": "复制消息",
+      "quoteReply": "引用回复",
+      "copied": "已复制消息",
+      "copyFailed": "复制失败",
+      "previewTitle": "图片预览",
+      "attachmentPreviewAlt": "附件预览"
+    },
+    "card": {
+      "defaultTitle": "补差价",
+      "paymentMethod": "指定支付方式：{{method}}",
+      "payNow": "立即支付",
+      "paidNotice": "已收到款项，无需重复支付",
+      "pendingNotice": "超时后请勿使用旧链接，已付款请勿重复支付",
+      "status": {
+        "unpaid": "待支付",
+        "pending": "支付中",
+        "paid": "已支付",
+        "failed": "已超时",
+        "received": "已到账",
+        "review": "到账待核对",
+        "refund_pending": "待退款",
+        "refunded": "已退款"
+      }
+    },
+    "entry": {
+      "contactSupport": "联系客服",
+      "openSupport": "打开客服",
+      "closeSupport": "关闭客服",
+      "modalTitle": "在线客服",
+      "cancel": "取消",
+      "goLogin": "去登录"
+    },
+    "emoji": {
+      "openLabel": "选择表情",
+      "dialogLabel": "表情选择",
+      "recent": "最近",
+      "insertLabel": "插入表情 {{emoji}}",
+      "hint": "点击插入，可连续选择",
+      "categories": {
+        "smileys": "笑脸",
+        "gestures": "手势",
+        "hearts": "爱心",
+        "animals": "动物",
+        "food": "食物",
+        "activities": "活动",
+        "objects": "物品",
+        "symbols": "符号"
+      }
     }
   }
 }

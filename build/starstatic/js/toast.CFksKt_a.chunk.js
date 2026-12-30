@@ -1,0 +1,1 @@
+import{t}from"./Toast.MxRDswKc.chunk.js";var e=(e,n)=>t(n,e),n={success:(t,n)=>e(`success`,t),error:(t,n)=>e(`error`,t),warning:(t,n)=>e(`warning`,t),info:(t,n)=>e(`info`,t)};export{n as t};

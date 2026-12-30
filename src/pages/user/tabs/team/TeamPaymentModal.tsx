@@ -1,9 +1,34 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Card, CardBody, Chip, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Progress, Spinner, Switch, Tooltip } from '@heroui/react';
 import { motion } from 'framer-motion';
-import { CheckCircle2, Clock3, ExternalLink, MessageCircle, QrCode, ReceiptText, RefreshCw, TriangleAlert, UserRoundCog } from 'lucide-react';
+import {
+  CheckCircle2,
+  Clock3,
+  ExternalLink,
+  MessageCircle,
+  QrCode,
+  ReceiptText,
+  RefreshCw,
+  TriangleAlert,
+  UserRoundCog,
+} from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  SimpleTooltip,
+  Switch,
+  VeynodeSpinner,
+} from '../../../../admin/ui';
 import { orderUserApi, teamUserApi, type InvoiceEligibility, type TeamCheckout, type PaymentMethod } from '../../../../services/userApi';
 import { PaymentMethodSelector, paymentMethodLabel } from '../../../../components/PaymentMethodSelector';
 import { toast } from '../../../../utils/toast';
@@ -259,149 +284,314 @@ export const TeamPaymentModal: React.FC<TeamPaymentModalProps> = ({
   const qrCodeValue = checkout?.qr_code || checkout?.payment_url || '';
   const activeMethodEnabled = Boolean(checkout?.pay_type && methods.includes(checkout.pay_type));
   const actionLabel = t(ACTION_LABELS[checkout?.action || ''] || 'payment.action.default');
-  const methodLabel = paymentMethodLabel(checkout?.pay_type || paymentMethod);
-  const jumpText = methodLabel === '支付宝' ? t('payment.jump.alipay') : t('payment.jump.wechat');
+  const activePayType = checkout?.pay_type || paymentMethod;
+  const methodLabel = paymentMethodLabel(activePayType);
+  const jumpText = activePayType === 'alipay' ? t('payment.jump.alipay') : t('payment.jump.wechat');
   const totalMinutes = 10 * 60 * 1000;
   const progressValue = Math.max(0, Math.min(100, (remainingMs / totalMinutes) * 100));
   const invoicePoints = Number(checkout?.invoice_snapshot?.surcharge_rate || invoiceEligibility?.surcharge_rate || 0) * 100;
   const paymentReady = !invoiceSelected || Boolean(checkout?.invoice_requested);
   const paymentBusy = switchingMethod || manualChecking;
+
   return (
-    <Modal isOpen={isOpen} onClose={onClose} size="lg" placement="center" scrollBehavior="inside">
-      <ModalContent>
-        <ModalHeader className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-success-50 text-success-600">
-            <QrCode className="h-5 w-5" />
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent size="lg" className="max-h-[92vh]">
+        <DialogHeader>
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--a-success-border)] bg-[var(--a-success-soft)] text-[var(--a-success)]">
+              <QrCode className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <DialogTitle>{t('payment.header.title')}</DialogTitle>
+                {checkout?.invoice_requested && (
+                  <Badge tone="primary">{t('payment.header.invoiceBadge')}</Badge>
+                )}
+              </div>
+              <DialogDescription>{actionLabel}</DialogDescription>
+            </div>
           </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2 text-lg font-semibold">{t('payment.header.title')}{checkout?.invoice_requested && <Chip size="sm" color="primary" variant="flat">{t('payment.header.invoiceBadge')}</Chip>}</div>
-            <div className="text-xs font-normal text-default-500">{actionLabel}</div>
-          </div>
-        </ModalHeader>
-        <ModalBody className="pb-5">
+        </DialogHeader>
+        <DialogBody className="pb-5">
           {paymentState === 'success' ? (
             <motion.div
               className="flex min-h-[320px] flex-col items-center justify-center gap-4 text-center"
               initial={{ opacity: 0, scale: 0.94 }}
               animate={{ opacity: 1, scale: 1 }}
             >
-              <CheckCircle2 className="h-20 w-20 text-success" />
+              <CheckCircle2 className="h-20 w-20 text-[var(--a-success)]" />
               <div>
-                <h3 className="text-2xl font-bold text-success">{t('payment.success.title')}</h3>
-                <p className="mt-2 text-sm text-default-500">{t('payment.success.desc')}</p>
+                <h3 className="text-2xl font-bold text-[var(--a-success)]">{t('payment.success.title')}</h3>
+                <p className="mt-2 text-sm text-[var(--a-fg-muted)]">{t('payment.success.desc')}</p>
               </div>
-              <Button color="primary" startContent={<MessageCircle size={16} />} onPress={() => { onClose(); navigate('/jumpns'); }}>{t('payment.success.backToChat')}</Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  onClose();
+                  navigate('/jumpns');
+                }}
+              >
+                <MessageCircle size={16} />
+                {t('payment.success.backToChat')}
+              </Button>
             </motion.div>
           ) : paymentState === 'review' ? (
             <div className="flex min-h-[280px] flex-col items-center justify-center gap-4 text-center">
-              <TriangleAlert className="h-14 w-14 text-warning" />
+              <TriangleAlert className="h-14 w-14 text-[var(--a-warning)]" />
               <div>
-                <h3 className="text-xl font-semibold">{t('payment.review.title')}</h3>
-                <p className="mt-2 text-sm text-default-500">{t('payment.review.desc')}</p>
-                <p className="mt-2 text-sm">{t('payment.review.orderId', { id: checkout?.order_id || '' })}</p>
+                <h3 className="text-xl font-semibold text-[var(--a-fg)]">{t('payment.review.title')}</h3>
+                <p className="mt-2 text-sm text-[var(--a-fg-muted)]">{t('payment.review.desc')}</p>
+                <p className="mt-2 text-sm text-[var(--a-fg)]">{t('payment.review.orderId', { id: checkout?.order_id || '' })}</p>
               </div>
             </div>
           ) : paymentState === 'expired' ? (
             <div className="flex min-h-[280px] flex-col items-center justify-center gap-4 text-center">
-              <TriangleAlert className="h-14 w-14 text-warning" />
+              <TriangleAlert className="h-14 w-14 text-[var(--a-warning)]" />
               <div>
-                <h3 className="text-xl font-semibold">{t('payment.expired.title')}</h3>
-                <p className="mt-2 text-sm text-default-500">{t('payment.expired.desc')}</p>
+                <h3 className="text-xl font-semibold text-[var(--a-fg)]">{t('payment.expired.title')}</h3>
+                <p className="mt-2 text-sm text-[var(--a-fg-muted)]">{t('payment.expired.desc')}</p>
               </div>
             </div>
           ) : (
             <div className="space-y-4">
-              <PaymentMethodSelector methods={methods} value={checkout?.pay_type || paymentMethod} onChange={(method) => void handlePaymentMethodChange(method)} isDisabled={paymentBusy || !checkout?.checkout_id} isLoading={switchingMethod} />
-              {!activeMethodEnabled && <p className="rounded-lg bg-warning-50 px-4 py-3 text-center text-sm text-warning-700">{t('payment.methodClosed')}</p>}
-              {switchingMethod && <div className="flex items-center justify-center gap-2 py-8 text-sm text-default-500"><Spinner size="sm" />{t('payment.switchingMethod')}</div>}
-              <Card shadow="none" className="border border-default-200 bg-default-50">
-                <CardBody className="grid gap-3 p-4 sm:grid-cols-3">
+              <PaymentMethodSelector
+                methods={methods}
+                value={checkout?.pay_type || paymentMethod}
+                onChange={(method) => void handlePaymentMethodChange(method)}
+                isDisabled={paymentBusy || !checkout?.checkout_id}
+                isLoading={switchingMethod}
+              />
+              {!activeMethodEnabled && (
+                <p className="rounded-lg border border-[var(--a-warning-border)] bg-[var(--a-warning-soft)] px-4 py-3 text-center text-sm text-[var(--a-warning)]">
+                  {t('payment.methodClosed')}
+                </p>
+              )}
+              {switchingMethod && (
+                <div className="flex items-center justify-center gap-2 py-8 text-sm text-[var(--a-fg-muted)]">
+                  <VeynodeSpinner className="size-4 text-[var(--a-primary)]" />
+                  {t('payment.switchingMethod')}
+                </div>
+              )}
+              <Card className="border-[var(--a-border)] bg-[var(--a-surface-subtle)]">
+                <CardContent className="grid gap-3 p-4 sm:grid-cols-3">
                   <div>
-                    <p className="text-xs text-default-500">{t('payment.summary.plan')}</p>
-                    <p className="mt-1 font-semibold">{checkout?.package_name || t('teamTab.planFallback', { id: checkout?.package_id })}</p>
+                    <p className="text-xs text-[var(--a-fg-muted)]">{t('payment.summary.plan')}</p>
+                    <p className="mt-1 font-semibold text-[var(--a-fg)]">
+                      {checkout?.package_name || t('teamTab.planFallback', { id: checkout?.package_id })}
+                    </p>
                   </div>
                   <div>
-                    <p className="text-xs text-default-500">{checkout?.action === 'expand' ? t('payment.summary.seatChange') : t('payment.summary.seatCount')}</p>
-                    <p className="mt-1 font-semibold">{checkout?.action === 'expand' && checkout.old_seat_count && checkout.added_seats ? t('payment.seatBreakdown', { old: checkout.old_seat_count, added: checkout.added_seats, seats: t('seats.count', { count: checkout.seat_count }) }) : t('seats.count', { count: checkout?.seat_count || 0 })}</p>
+                    <p className="text-xs text-[var(--a-fg-muted)]">
+                      {checkout?.action === 'expand' ? t('payment.summary.seatChange') : t('payment.summary.seatCount')}
+                    </p>
+                    <p className="mt-1 font-semibold text-[var(--a-fg)]">
+                      {checkout?.action === 'expand' && checkout.old_seat_count && checkout.added_seats
+                        ? t('payment.seatBreakdown', {
+                            old: checkout.old_seat_count,
+                            added: checkout.added_seats,
+                            seats: t('seats.count', { count: checkout.seat_count }),
+                          })
+                        : t('seats.count', { count: checkout?.seat_count || 0 })}
+                    </p>
                   </div>
                   <div>
-                    <p className="text-xs text-default-500">{checkout?.invoice_requested ? t('payment.summary.invoicePrice', { points: formatNumber(Number(invoicePoints.toFixed(4))) }) : t('payment.summary.payable')}</p>
-                    <p className="mt-1 font-semibold text-danger">{checkout?.payable_amount ? formatMoney(checkout.payable_amount) : '--'}</p>
+                    <p className="text-xs text-[var(--a-fg-muted)]">
+                      {checkout?.invoice_requested
+                        ? t('payment.summary.invoicePrice', { points: formatNumber(Number(invoicePoints.toFixed(4))) })
+                        : t('payment.summary.payable')}
+                    </p>
+                    <p className="mt-1 font-semibold text-[var(--a-danger)]">
+                      {checkout?.payable_amount ? formatMoney(checkout.payable_amount) : '--'}
+                    </p>
                   </div>
-                  {checkout?.action === 'expand' && <div className="sm:col-span-3"><p className="text-xs text-default-500">{t('payment.summary.expandProrated')}</p><p className="mt-1 font-semibold">{t('payment.summary.expandExpiry', { date: checkout.cycle_expires_at ? formatDateTime(checkout.cycle_expires_at) : '--' })}</p></div>}
-                  {checkout?.action === 'renewal' && <div className="sm:col-span-3"><p className="text-xs text-default-500">{t('payment.summary.renewalValidity')}</p><p className="mt-1 font-semibold">{t('payment.summary.renewalNote')}</p></div>}
-                </CardBody>
+                  {checkout?.action === 'expand' && (
+                    <div className="sm:col-span-3">
+                      <p className="text-xs text-[var(--a-fg-muted)]">{t('payment.summary.expandProrated')}</p>
+                      <p className="mt-1 font-semibold text-[var(--a-fg)]">
+                        {t('payment.summary.expandExpiry', {
+                          date: checkout.cycle_expires_at ? formatDateTime(checkout.cycle_expires_at) : '--',
+                        })}
+                      </p>
+                    </div>
+                  )}
+                  {checkout?.action === 'renewal' && (
+                    <div className="sm:col-span-3">
+                      <p className="text-xs text-[var(--a-fg-muted)]">{t('payment.summary.renewalValidity')}</p>
+                      <p className="mt-1 font-semibold text-[var(--a-fg)]">{t('payment.summary.renewalNote')}</p>
+                    </div>
+                  )}
+                </CardContent>
               </Card>
               {checkout?.invoice_requested && checkout.invoice_snapshot && (
-                <Card shadow="none" className="border border-primary-200 bg-primary-50/30">
-                  <CardBody className="gap-2 p-4 text-sm">
-                    <div className="flex items-center gap-2 font-medium text-primary"><ReceiptText className="h-4 w-4" />{t('payment.invoice.title')}</div>
+                <Card className="border-[var(--a-primary-soft-border)] bg-[var(--a-primary-soft)]">
+                  <CardContent className="space-y-2 p-4 text-sm text-[var(--a-fg)]">
+                    <div className="flex items-center gap-2 font-medium text-[var(--a-primary-text)]">
+                      <ReceiptText className="h-4 w-4" />
+                      {t('payment.invoice.title')}
+                    </div>
                     <div className="grid gap-2 sm:grid-cols-2">
                       <p>{t('payment.invoice.baseAmount', { amount: formatMoney(checkout.invoice_snapshot.base_amount) })}</p>
-                      <p>{checkout?.action === 'expand' ? t('payment.invoice.expandSurcharge', { amount: formatMoney(checkout.invoice_snapshot.surcharge_amount) }) : t('payment.invoice.invoiceSurcharge', { amount: formatMoney(checkout.invoice_snapshot.surcharge_amount) })}</p>
+                      <p>
+                        {checkout?.action === 'expand'
+                          ? t('payment.invoice.expandSurcharge', { amount: formatMoney(checkout.invoice_snapshot.surcharge_amount) })
+                          : t('payment.invoice.invoiceSurcharge', { amount: formatMoney(checkout.invoice_snapshot.surcharge_amount) })}
+                      </p>
                       <p>{t('payment.invoice.titleLabel', { title: checkout.invoice_snapshot.title })}</p>
                       <p>{t('payment.invoice.taxNumber', { tax: checkout.invoice_snapshot.tax_number })}</p>
-                      <p className="sm:col-span-2">{t('payment.invoice.emailLine', { email: checkout.invoice_snapshot.email, count: checkout.invoice_snapshot.delivery_workdays })}</p>
+                      <p className="sm:col-span-2">
+                        {t('payment.invoice.emailLine', {
+                          email: checkout.invoice_snapshot.email,
+                          count: checkout.invoice_snapshot.delivery_workdays,
+                        })}
+                      </p>
                     </div>
-                  </CardBody>
+                  </CardContent>
                 </Card>
               )}
               {invoiceSelected && !checkout?.invoice_requested && (
-                <div className="space-y-3 rounded-lg border border-primary-200 bg-primary-50/30 p-4 text-sm">
+                <div className="space-y-3 rounded-xl border border-[var(--a-primary-soft-border)] bg-[var(--a-primary-soft)] p-4 text-sm">
                   {invoiceEligibilityLoading ? (
-                    <div className="flex items-center gap-2 text-default-500"><Spinner size="sm" />{t('payment.invoice.checking')}</div>
+                    <div className="flex items-center gap-2 text-[var(--a-fg-muted)]">
+                      <VeynodeSpinner className="size-4 text-[var(--a-primary)]" />
+                      {t('payment.invoice.checking')}
+                    </div>
                   ) : invoiceEligibility?.eligible ? (
-                    <div className="flex items-start gap-2 text-primary-700"><ReceiptText className="mt-0.5 h-4 w-4 shrink-0" /><span>{t('payment.invoice.confirmed', { title: invoiceEligibility.billing_profile?.title, tax: invoiceEligibility.billing_profile?.tax_number, count: invoiceEligibility.delivery_workdays })}</span></div>
+                    <div className="flex items-start gap-2 text-[var(--a-primary-text)]">
+                      <ReceiptText className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>
+                        {t('payment.invoice.confirmed', {
+                          title: invoiceEligibility.billing_profile?.title,
+                          tax: invoiceEligibility.billing_profile?.tax_number,
+                          count: invoiceEligibility.delivery_workdays,
+                        })}
+                      </span>
+                    </div>
                   ) : invoiceEligibility ? (
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="flex items-start gap-2 text-warning-700"><UserRoundCog className="mt-0.5 h-4 w-4 shrink-0" /><span>{t(INVOICE_REASON[invoiceEligibility.reason || ''] || 'payment.invoiceReason.default')}</span></div>
-                      {invoiceEligibility.reason === 'email_unbound' && <Button size="sm" color="warning" variant="flat" onPress={() => goToInvoiceProfile('email')}>{t('payment.invoice.bindEmail')}</Button>}
-                      {invoiceEligibility.reason === 'billing_profile_missing' && <Button size="sm" color="warning" variant="flat" onPress={() => goToInvoiceProfile('billing_profile')}>{t('payment.invoice.completeBilling')}</Button>}
+                      <div className="flex items-start gap-2 text-[var(--a-warning)]">
+                        <UserRoundCog className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>{t(INVOICE_REASON[invoiceEligibility.reason || ''] || 'payment.invoiceReason.default')}</span>
+                      </div>
+                      {invoiceEligibility.reason === 'email_unbound' && (
+                        <Button size="xs" variant="warningSoft" onClick={() => goToInvoiceProfile('email')}>
+                          {t('payment.invoice.bindEmail')}
+                        </Button>
+                      )}
+                      {invoiceEligibility.reason === 'billing_profile_missing' && (
+                        <Button size="xs" variant="warningSoft" onClick={() => goToInvoiceProfile('billing_profile')}>
+                          {t('payment.invoice.completeBilling')}
+                        </Button>
+                      )}
                     </div>
-                  ) : invoiceCreationFailed ? <p className="text-danger">{t('payment.invoice.createFailed')}</p> : <p className="text-danger">{t('payment.invoice.eligibilityFailed')}</p>}
+                  ) : invoiceCreationFailed ? (
+                    <p className="text-[var(--a-danger)]">{t('payment.invoice.createFailed')}</p>
+                  ) : (
+                    <p className="text-[var(--a-danger)]">{t('payment.invoice.eligibilityFailed')}</p>
+                  )}
                 </div>
               )}
-
 
               {!switchingMethod && paymentReady && activeMethodEnabled && (
                 <div className="flex flex-col items-center gap-3 py-1">
                   {qrCodeValue ? (
-                    <Card className="p-4 shadow-sm">
-                      <motion.img key={checkout?.order_id} src={generateQRCodeDataUrl(qrCodeValue)} alt={t('payment.qr.alt', { method: methodLabel })} className="h-48 w-48 sm:h-52 sm:w-52" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} />
+                    <Card className="border-[var(--a-border)] bg-white p-4 shadow-xs">
+                      <motion.img
+                        key={checkout?.order_id}
+                        src={generateQRCodeDataUrl(qrCodeValue)}
+                        alt={t('payment.qr.alt', { method: methodLabel })}
+                        className="h-48 w-48 sm:h-52 sm:w-52"
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                      />
                     </Card>
-                  ) : <div className="flex h-52 w-52 items-center justify-center rounded-lg border border-dashed border-default-300 text-center text-sm text-default-500">{t('payment.qr.unavailable')}<br />{t('payment.qr.regenerateHint')}</div>}
-                  <div className="flex items-center gap-2"><Clock3 className="h-4 w-4 text-warning-600" /><span className="text-sm text-default-600">{t('payment.qr.countdown', { time: formatCountdown(remainingMs) })}</span>{paymentState === 'failed' && <Chip size="sm" color="warning" variant="flat">{t('payment.qr.checkFailed')}</Chip>}</div>
-                  <Progress aria-label={t('payment.qr.progressAria')} value={progressValue} color={progressValue < 20 ? 'warning' : 'primary'} size="sm" className="max-w-sm" />
-                  {checkout?.payment_url && <Button as="a" href={checkout.payment_url} target="_blank" rel="noopener noreferrer" variant="flat" color="primary" endContent={<ExternalLink className="h-4 w-4" />}>{jumpText}</Button>}
+                  ) : (
+                    <div className="flex h-52 w-52 items-center justify-center rounded-xl border border-dashed border-[var(--a-border-strong)] bg-[var(--a-surface-subtle)] p-4 text-center text-sm text-[var(--a-fg-muted)]">
+                      {t('payment.qr.unavailable')}
+                      <br />
+                      {t('payment.qr.regenerateHint')}
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <Clock3 className="h-4 w-4 text-[var(--a-warning)]" />
+                    <span className="text-sm text-[var(--a-fg-muted)]">
+                      {t('payment.qr.countdown', { time: formatCountdown(remainingMs) })}
+                    </span>
+                    {paymentState === 'failed' && <Badge tone="warning">{t('payment.qr.checkFailed')}</Badge>}
+                  </div>
+                  <div
+                    className="h-1.5 w-full max-w-sm overflow-hidden rounded-full bg-[var(--a-surface-active)]"
+                    role="progressbar"
+                    aria-label={t('payment.qr.progressAria')}
+                    aria-valuenow={Math.round(progressValue)}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
+                    <div
+                      className={`h-full rounded-full transition-all ${progressValue < 20 ? 'bg-[var(--a-warning)]' : 'bg-[var(--a-primary)]'}`}
+                      style={{ width: `${progressValue}%` }}
+                    />
+                  </div>
+                  {checkout?.payment_url && (
+                    <Button
+                      asChild
+                      variant="secondary"
+                      className="border-[var(--a-primary-soft-border)] bg-[var(--a-primary-soft)] text-[var(--a-primary-text)]"
+                    >
+                      <a href={checkout.payment_url} target="_blank" rel="noopener noreferrer">
+                        {jumpText}
+                        <ExternalLink className="h-4 w-4" />
+                      </a>
+                    </Button>
+                  )}
                 </div>
               )}
             </div>
           )}
-        </ModalBody>
-        <ModalFooter>
-          {paymentState === 'pending' && (
-            <Tooltip content={t('payment.invoice.tooltip')} placement="top-start">
-              <span className="inline-flex">
-                <Switch
-                  size="sm"
-                  isSelected={invoiceSelected}
-                  isDisabled={invoiceEligibilityLoading || paymentBusy || Boolean(checkout?.invoice_requested)}
-                  onValueChange={(selected) => void handleInvoiceSwitch(selected)}
-                  aria-label={t('payment.invoice.switch')}
-                >
-                  {t('payment.invoice.switch')}
-                </Switch>
-              </span>
-            </Tooltip>
-          )}
-          <div className="ml-auto flex items-center gap-2">
-            <Button variant="light" onPress={onClose} isDisabled={switchingMethod}>{paymentState === 'pending' || paymentState === 'failed' ? t('payment.footer.payLater') : t('payment.footer.done')}</Button>
-            {(paymentState === 'pending' || paymentState === 'failed' || paymentState === 'expired') && (
-              <Button color="success" onPress={handleManualCheck} isLoading={manualChecking} isDisabled={!paymentReady || switchingMethod} startContent={!manualChecking && <RefreshCw className="h-4 w-4" />}>{t('payment.footer.completed')}</Button>
+        </DialogBody>
+        <DialogFooter>
+          <div className="flex w-full flex-wrap items-center justify-between gap-2">
+            {paymentState === 'pending' && (
+              <SimpleTooltip
+                content={<span className="block max-w-xs whitespace-normal leading-snug">{t('payment.invoice.tooltip')}</span>}
+                side="top"
+              >
+                <label className="inline-flex cursor-pointer select-none items-center gap-2">
+                  <Switch
+                    checked={invoiceSelected}
+                    disabled={invoiceEligibilityLoading || paymentBusy || Boolean(checkout?.invoice_requested)}
+                    onCheckedChange={(selected) => void handleInvoiceSwitch(selected)}
+                    aria-label={t('payment.invoice.switch')}
+                  />
+                  <span className="text-xs text-[var(--a-fg-muted)]">{t('payment.invoice.switch')}</span>
+                </label>
+              </SimpleTooltip>
             )}
+            <div className="ml-auto flex items-center gap-2">
+              <Button variant="ghost" onClick={onClose} disabled={switchingMethod}>
+                {paymentState === 'pending' || paymentState === 'failed'
+                  ? t('payment.footer.payLater')
+                  : t('payment.footer.done')}
+              </Button>
+              {(paymentState === 'pending' || paymentState === 'failed' || paymentState === 'expired') && (
+                <Button
+                  variant="primary"
+                  onClick={() => void handleManualCheck()}
+                  loading={manualChecking}
+                  disabled={!paymentReady || switchingMethod}
+                >
+                  {!manualChecking && <RefreshCw className="h-4 w-4" />}
+                  {t('payment.footer.completed')}
+                </Button>
+              )}
+            </div>
           </div>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 };

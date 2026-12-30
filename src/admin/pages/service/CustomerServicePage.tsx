@@ -51,6 +51,7 @@ import { useCustomerService } from '../../../contexts/CustomerServiceContext';
 import { useWhiteLabel } from '../../../contexts/WhiteLabelContext';
 import { useAdminAuth } from '../../../contexts/AdminAuthContext';
 import { csReasonText } from '../../../utils/csReasonText';
+import { copyToClipboard } from '../../../utils/weChatUtils';
 import { paymentMethodLabel } from '../../../components/PaymentMethodSelector';
 import { BrandLogo, ChatListSkeleton, ChatMessagesSkeleton, EmptyState } from '../../components';
 import { openAdminImageViewer } from '../../lib/imageViewer';
@@ -1070,10 +1071,10 @@ const CustomerServicePage: React.FC = () => {
     setAssistModalOpen(true);
   };
   const handleCopyMessageText = useCallback((text: string) => {
-    void navigator.clipboard
-      ?.writeText(text)
-      .then(() => showToast('已复制消息内容', 'success'))
-      .catch(() => showToast('复制失败，请手动选择内容', 'warning'));
+    void copyToClipboard(text).then((ok) => {
+      if (ok) showToast('已复制消息内容', 'success');
+      else showToast('复制失败，请手动选择内容', 'warning');
+    });
   }, []);
   const handleQuoteMessageText = useCallback((text: string) => {
     const clean = text.replace(/\s+/g, ' ').trim();
@@ -2316,10 +2317,10 @@ const CustomerServicePage: React.FC = () => {
                                     size="xs"
                                     variant="ghost"
                                     onClick={() => {
-                                      void navigator.clipboard
-                                        ?.writeText(aiDraft.content)
-                                        .then(() => showToast('已复制 AI 建议', 'success'))
-                                        .catch(() => showToast('复制失败，请手动选择内容', 'warning'));
+                                      void copyToClipboard(aiDraft.content).then((ok) => {
+                                        if (ok) showToast('已复制 AI 建议', 'success');
+                                        else showToast('复制失败，请手动选择内容', 'warning');
+                                      });
                                     }}
                                   >
                                     <Copy className="h-3.5 w-3.5" />

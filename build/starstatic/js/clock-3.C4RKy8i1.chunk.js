@@ -1,1 +1,0 @@
-import{t}from"./createLucideIcon.BIUA-s0b.chunk.js";var e={name:`clock-3`,size:24,node:[[`circle`,{cx:`12`,cy:`12`,r:`10`,key:`1mglay`}],[`path`,{d:`M12 6v6h4`,key:`135r8i`}]]};e.node;var n=t(e);export{n as t};

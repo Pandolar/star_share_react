@@ -1,7 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Skeleton } from '@heroui/react';
 import { Copy, Headphones } from 'lucide-react';
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Skeleton,
+} from '../../../admin/ui';
 import i18n from '../../../i18n';
 import { formatMoney } from '../../../i18n/format';
 import { customerServiceApi } from '../../../services/userApi';
@@ -11,10 +20,14 @@ import ChatMessageList from '../../../components/chat/ChatMessageList';
 import type { ChatAttachment, ChatCard, ChatCardPayment, ChatConversation, ChatMessage, ChatMessagesPage } from '../../../components/chat/types';
 import { newClientMessageId } from '../../../components/chat/types';
 import { toast } from '../../../utils/toast';
+import { copyToClipboard } from '../../../utils/weChatUtils';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { generateQRCodeDataUrl } from './subscription/qrCode';
 import { paymentMethodLabel } from '../../../components/PaymentMethodSelector';
 import { getCheckoutRemainingMs } from './subscription/checkoutExpiry';
+import { ChatThreadSkeleton } from '../components/UserLoadingSkeleton';
+import { UserTabShell } from '../components/UserTabHeader';
+import { readUserCache, writeUserCache } from '../stores/useUserCenterCache';
 import './communityMobile.css';
 
 
@@ -27,14 +40,17 @@ const fileData = (file: File) =>
   });
 
 export default function CustomerServiceTab(): React.ReactElement {
-  const { t } = useTranslation('user-misc');
+  const { t } = useTranslation('user-misc', { keyPrefix: 'customerService' });
   const { config, loading, unreadByConversation, applyConversationRead, refreshUnread } = useCustomerService();
-  const [selected, setSelected] = useState<ChatConversation | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [hasMore, setHasMore] = useState(false);
+  const cachedSupport = readUserCache('support');
+  const [selected, setSelected] = useState<ChatConversation | null>(() => cachedSupport?.conversation ?? null);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => cachedSupport?.messages ?? []);
+  const [hasMore, setHasMore] = useState(() => cachedSupport?.hasMore ?? false);
   const [loadingMessages, setLoadingMessages] = useState(false);
+  const hasMessagesRef = useRef(Boolean(cachedSupport?.messages?.length));
   const [loadingMore, setLoadingMore] = useState(false);
   const [composerValue, setComposerValue] = useState('');
+  const [quotedReply, setQuotedReply] = useState<{ sender: string; text: string } | null>(null);
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [sending, setSending] = useState(false);
   const [payingCardId, setPayingCardId] = useState<number | null>(null);
@@ -42,6 +58,7 @@ export default function CustomerServiceTab(): React.ReactElement {
   const isMobileDevice = useIsMobile();
   const lastMessageId = useRef<number | null>(null);
   const chatSection = useRef<HTMLElement>(null);
+  const composerInputRef = useRef<HTMLTextAreaElement>(null);
   const builtinChatReady = !loading && config?.provider === 'builtin';
   const selectedId = selected?.id;
   useEffect(() => {
@@ -73,7 +90,7 @@ export default function CustomerServiceTab(): React.ReactElement {
   }, [unreadByConversation]);
 
   const loadMessages = useCallback(async (conversationId: number, params: { after_id?: number; before_id?: number; silent?: boolean } = {}): Promise<ChatMessagesPage> => {
-    const initialLoad = !params.after_id && !params.before_id && !params.silent;
+    const initialLoad = !params.after_id && !params.before_id && !params.silent && !hasMessagesRef.current;
     setLoadingMessages(initialLoad);
     if (params.before_id) setLoadingMore(true);
     try {
@@ -84,13 +101,20 @@ export default function CustomerServiceTab(): React.ReactElement {
       }
       const readConversation = { ...response.conversation, unread: 0, user_unread: 0 };
       setSelected((current) => (current?.id === conversationId ? readConversation : current));
-      setMessages((previous) =>
-        params.after_id
+      setMessages((previous) => {
+        const nextMessages = params.after_id
           ? [...previous, ...response.messages.filter((item) => !previous.some((known) => known.id === item.id))]
           : params.before_id
             ? [...response.messages, ...previous]
-            : response.messages
-      );
+            : response.messages;
+        hasMessagesRef.current = nextMessages.length > 0;
+        writeUserCache('support', {
+          conversation: readConversation,
+          messages: nextMessages,
+          hasMore: response.has_more,
+        });
+        return nextMessages;
+      });
       setHasMore(response.has_more);
       if (!params.before_id) applyConversationRead(conversationId, response.unread);
       return { ...response, conversation: readConversation };
@@ -175,14 +199,30 @@ export default function CustomerServiceTab(): React.ReactElement {
   };
 
 
+  const handleCopyMessage = useCallback((text: string) => {
+    void copyToClipboard(text).then((ok) => {
+      if (ok) toast.success(i18n.t('user-misc:chat.messageList.copied'));
+      else toast.error(i18n.t('user-misc:chat.messageList.copyFailed'));
+    });
+  }, []);
+
+  const handleQuoteMessage = useCallback((quote: { sender: string; text: string }) => {
+    setQuotedReply(quote);
+    window.requestAnimationFrame(() => composerInputRef.current?.focus());
+  }, []);
+
   const send = async () => {
     if (!composerValue.trim() && !attachments.length) return;
+    const quotePrefix = quotedReply
+      ? `> ${quotedReply.text.replace(/\s+/g, ' ').trim().slice(0, 140)}\n\n`
+      : '';
+    const finalContent = `${quotePrefix}${composerValue}`;
     setSending(true);
     try {
       if (selected) {
         const message = await customerServiceApi.sendMessage({
           conversation_id: selected.id,
-          content: composerValue,
+          content: finalContent,
           attachment_ids: attachments.map((item) => item.id),
           client_msg_id: newClientMessageId(),
         });
@@ -190,7 +230,7 @@ export default function CustomerServiceTab(): React.ReactElement {
         updateConversationAfterSend(selected, message);
       } else {
         const conversation = await customerServiceApi.createConversation({
-          content: composerValue,
+          content: finalContent,
           attachment_ids: attachments.map((attachment) => attachment.id),
           client_msg_id: newClientMessageId(),
           client_context: { page: window.location.pathname, user_agent: navigator.userAgent },
@@ -199,6 +239,7 @@ export default function CustomerServiceTab(): React.ReactElement {
         setMessages(conversation.messages || []);
       }
       setComposerValue('');
+      setQuotedReply(null);
       setAttachments([]);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('error.sendFailed'));
@@ -253,17 +294,51 @@ export default function CustomerServiceTab(): React.ReactElement {
     };
   }, [builtinChatReady, isMobileDevice]);
 
-  if (loading) return <Skeleton className="support-loading h-96 rounded-xl" />;
-  if (!config || config.provider !== 'builtin') return <div className="py-12 text-center text-default-500">{t('disabled')}</div>;
+  if (loading) {
+    return (
+      <UserTabShell
+        icon={<Headphones />}
+        title={t('title')}
+        subtitle={t('subtitle')}
+        bodyFlush
+      >
+        <div className="support-loading flex h-full min-h-[380px] flex-1 flex-col overflow-hidden bg-[var(--a-surface)]">
+          <div className="min-h-0 flex-1 bg-[var(--a-surface-subtle)] px-4">
+            <ChatThreadSkeleton label={t('title')} />
+          </div>
+          <div className="border-t border-[var(--a-border)] p-4">
+            <Skeleton className="h-24 w-full rounded-xl" />
+          </div>
+        </div>
+      </UserTabShell>
+    );
+  }
+  if (!config || config.provider !== 'builtin') {
+    return (
+      <UserTabShell icon={<Headphones />} title={t('title')} subtitle={t('subtitle')}>
+        <div className="py-16 text-center text-[14px] text-[var(--a-fg-muted)]">{t('disabled')}</div>
+      </UserTabShell>
+    );
+  }
 
   return (
-    <section ref={chatSection} className="support-chat flex h-[calc(100dvh-12rem)] min-h-[360px] max-h-[720px] flex-col overflow-hidden rounded-xl border border-default-200 bg-content1 sm:h-[min(70vh,720px)] sm:min-h-[520px]">
-      <div className="community-desktop-heading border-b border-default-200 p-3">
-        <p className="font-semibold">{t('title')}</p>
-      </div>
-      {typeof config.announcement === 'string' && config.announcement.trim() && <div className="support-announcement border-b border-warning-200 bg-warning-50 px-3 py-2 text-sm text-warning-800">{config.announcement}</div>}
+    <UserTabShell
+      icon={<Headphones />}
+      title={t('title')}
+      subtitle={t('subtitle')}
+      bodyFlush
+    >
+      <section
+        ref={chatSection}
+        className="support-chat flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--a-surface)]"
+      >
+      {typeof config.announcement === 'string' && config.announcement.trim() && (
+        <div className="support-announcement border-b border-[var(--a-warning-border)] bg-[var(--a-warning-soft)] px-5 py-2.5 text-[13px] text-[var(--a-warning)]">
+          {config.announcement}
+        </div>
+      )}
       {selected ? (
-        <div className="support-messages min-h-0 flex-1 p-3">
+        <div className="support-messages min-h-0 flex-1 bg-[var(--a-surface-subtle)] px-4 py-3">
           <ChatMessageList
             messages={messages}
             conversationKey={selected.id}
@@ -277,16 +352,22 @@ export default function CustomerServiceTab(): React.ReactElement {
             scope="user"
             onPayCard={(message, card) => void payCard(message, card)}
             payingCardId={payingCardId}
+            onCopyText={handleCopyMessage}
+            onQuoteText={handleQuoteMessage}
           />
         </div>
       ) : (
-        <div className="support-welcome flex flex-1 flex-col items-center justify-center px-6 text-center">
-          <Headphones size={36} className="mb-3 text-primary" />
-          <p className="font-semibold">{config.welcome.title}</p>
-          <p className="mt-2 max-w-sm text-sm text-default-500">{config.welcome.message}</p>
+        <div className="support-welcome flex flex-1 flex-col items-center justify-center bg-[var(--a-surface-subtle)] px-6 text-center">
+          <span className="mb-3 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--a-primary-soft)] text-[var(--a-primary-text)]">
+            <Headphones size={24} />
+          </span>
+          <p className="text-[15px] font-semibold text-[var(--a-fg)]">{config.welcome.title}</p>
+          <p className="mt-1.5 max-w-sm text-[13.5px] leading-relaxed text-[var(--a-fg-muted)]">
+            {config.welcome.message}
+          </p>
         </div>
       )}
-      <div className="support-composer border-t border-default-200 p-3">
+      <div className="support-composer border-t border-[var(--a-border)] bg-[var(--a-surface)] p-3.5">
         <ChatComposer
           value={composerValue}
           onValueChange={setComposerValue}
@@ -298,40 +379,72 @@ export default function CustomerServiceTab(): React.ReactElement {
           attachments={attachments}
           onAttachmentsChange={setAttachments}
           uploadAttachment={uploadAttachment}
+          quotedReply={quotedReply}
+          onClearQuote={() => setQuotedReply(null)}
+          inputRef={composerInputRef}
         />
       </div>
-      <Modal isOpen={Boolean(cardPayment)} onOpenChange={(open) => { if (!open) setCardPayment(null); }} size="sm" placement="center">
-        <ModalContent>
-          <ModalHeader>{t('payModal.title')}</ModalHeader>
-          <ModalBody className="items-center gap-3">
-            <p className="text-sm text-default-500">
-              {t('payModal.prompt', { method: paymentMethodLabel(cardPayment?.pay_type || 'alipay'), amount: cardPayment?.payable_amount ? formatMoney(cardPayment.payable_amount) : '¥--' })}
+      <Dialog
+        open={Boolean(cardPayment)}
+        onOpenChange={(open) => {
+          if (!open) setCardPayment(null);
+        }}
+      >
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>{t('payModal.title')}</DialogTitle>
+          </DialogHeader>
+          <DialogBody className="flex flex-col items-center gap-3 text-center">
+            <p className="text-[13.5px] text-[var(--a-fg-muted)]">
+              {t('payModal.prompt', {
+                method: paymentMethodLabel(cardPayment?.pay_type || 'alipay'),
+                amount: cardPayment?.payable_amount ? formatMoney(cardPayment.payable_amount) : '¥--',
+              })}
             </p>
-            {isMobileDevice && <p className="text-center text-xs text-default-400">{t('payModal.mobileHint')}</p>}
+            {isMobileDevice && (
+              <p className="text-xs text-[var(--a-fg-subtle)]">{t('payModal.mobileHint')}</p>
+            )}
             {cardPayment && (
               <img
                 src={generateQRCodeDataUrl(cardPayment.qr_code || cardPayment.payment_url || '')}
                 alt={t('payModal.qrAlt')}
-                className="h-52 w-52 rounded-lg border border-default-200"
+                className="h-52 w-52 rounded-xl border border-[var(--a-border)] bg-white p-2"
               />
             )}
-            <p className="text-xs text-default-400">{t('payModal.afterPayHint')}</p>
-          </ModalBody>
-          <ModalFooter className="flex-wrap gap-2">
+            <p className="text-xs text-[var(--a-fg-subtle)]">{t('payModal.afterPayHint')}</p>
+          </DialogBody>
+          <DialogFooter className="flex-wrap gap-2">
             {cardPayment?.payment_url && (
               <>
-                <Button variant="flat" color="primary" onPress={() => window.open(cardPayment.payment_url || '', '_blank')}>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => window.open(cardPayment.payment_url || '', '_blank')}
+                >
                   {t('payModal.openPayment')}
                 </Button>
-                <Button variant="flat" startContent={<Copy size={14} />} onPress={() => {
-                  void navigator.clipboard.writeText(cardPayment.payment_url || '').then(() => toast.success(t('toast.linkCopied'))).catch(() => toast.error(t('toast.copyFailed')));
-                }}>{t('payModal.copyLink')}</Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    void copyToClipboard(cardPayment.payment_url || '').then((ok) => {
+                      if (ok) toast.success(t('toast.linkCopied'));
+                      else toast.error(t('toast.copyFailed'));
+                    });
+                  }}
+                >
+                  <Copy size={14} />
+                  {t('payModal.copyLink')}
+                </Button>
               </>
             )}
-            <Button variant="light" onPress={() => setCardPayment(null)}>{t('payModal.close')}</Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
-    </section>
+            <Button variant="ghost" size="sm" onClick={() => setCardPayment(null)}>
+              {t('payModal.close')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      </section>
+    </UserTabShell>
   );
 }

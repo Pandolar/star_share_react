@@ -1,6 +1,6 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { AlertTriangle, Check, CircleX, Info, X } from 'lucide-react';
 import { VeynodeSpinner } from './spinner';
 import './veynode-toast.css';
 
@@ -168,137 +168,25 @@ function promiseToast<T>(
 }
 
 /**
- * Veynode-style die-cut SVG sticker with crisp white border, soft shadow,
- * and diagonal glossy highlight strip.
+ * Crisp minimal semantic icon badge for toasts (adapts cleanly to light & dark surfaces).
  */
-const VeynodeToastSticker: React.FC<{ tone: AdminToastTone }> = ({ tone }) => {
-  const uid = useId().replace(/:/g, '');
-
-  const palette: Record<
-    AdminToastTone,
-    { fill: string; fill2: string; icon: React.ReactNode }
-  > = {
-    success: {
-      fill: '#10b981',
-      fill2: '#059669',
-      icon: (
-        <path
-          d="M21.5 33.2 L28.4 40 L43 24.5"
-          fill="none"
-          stroke="#ffffff"
-          strokeWidth="5.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      ),
-    },
-    error: {
-      fill: '#ef4444',
-      fill2: '#dc2626',
-      icon: (
-        <>
-          <path
-            d="M32 19.5 V35.2"
-            fill="none"
-            stroke="#ffffff"
-            strokeWidth="5.4"
-            strokeLinecap="round"
-          />
-          <circle cx="32" cy="43.5" r="3.1" fill="#ffffff" />
-        </>
-      ),
-    },
-    warning: {
-      fill: '#f59e0b',
-      fill2: '#d97706',
-      icon: (
-        <>
-          <path
-            d="M32 20 V34.8"
-            fill="none"
-            stroke="#ffffff"
-            strokeWidth="5.2"
-            strokeLinecap="round"
-          />
-          <circle cx="32" cy="43.2" r="3" fill="#ffffff" />
-        </>
-      ),
-    },
-    info: {
-      fill: '#2563eb',
-      fill2: '#1d4ed8',
-      icon: (
-        <>
-          <circle cx="32" cy="21" r="3.1" fill="#ffffff" />
-          <path
-            d="M32 29.5 V44"
-            fill="none"
-            stroke="#ffffff"
-            strokeWidth="5.2"
-            strokeLinecap="round"
-          />
-        </>
-      ),
-    },
-    loading: {
-      fill: '#3b82f6',
-      fill2: '#2563eb',
-      icon: (
-        <>
-          <circle cx="22.5" cy="32" r="3.2" fill="#ffffff" opacity="0.95" />
-          <circle cx="32" cy="32" r="3.2" fill="#ffffff" opacity="0.72" />
-          <circle cx="41.5" cy="32" r="3.2" fill="#ffffff" opacity="0.48" />
-        </>
-      ),
-    },
-  };
-
-  const { fill, fill2, icon } = palette[tone];
+const ToastToneIcon: React.FC<{ tone: AdminToastTone }> = ({ tone }) => {
+  const icon =
+    tone === 'success' ? (
+      <Check className="h-[15px] w-[15px]" strokeWidth={2.5} />
+    ) : tone === 'error' ? (
+      <CircleX className="h-[15px] w-[15px]" strokeWidth={2.2} />
+    ) : tone === 'warning' ? (
+      <AlertTriangle className="h-[15px] w-[15px]" strokeWidth={2.2} />
+    ) : tone === 'loading' ? (
+      <VeynodeSpinner className="h-[15px] w-[15px]" />
+    ) : (
+      <Info className="h-[15px] w-[15px]" strokeWidth={2.2} />
+    );
 
   return (
-    <span className="a-vtoast-picture" aria-hidden="true">
-      <svg
-        viewBox="0 0 64 64"
-        width={38}
-        height={38}
-        overflow="visible"
-        focusable="false"
-        className="shrink-0"
-      >
-        <defs>
-          <filter id={`${uid}f`} x="-25%" y="-20%" width="150%" height="150%">
-            <feDropShadow dx="0" dy="2" stdDeviation="2.2" floodColor="#0b0d12" floodOpacity="0.18" />
-          </filter>
-          <linearGradient id={`${uid}g`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor={fill} />
-            <stop offset="100%" stopColor={fill2} />
-          </linearGradient>
-          <clipPath id={`${uid}c`}>
-            <rect x="6" y="6" width="52" height="52" rx="16" />
-          </clipPath>
-        </defs>
-        <g transform="translate(4.5 4.5) scale(.86)">
-          {/* White die-cut sticker rim */}
-          <rect
-            x="6"
-            y="6"
-            width="52"
-            height="52"
-            rx="16"
-            fill="#ffffff"
-            stroke="#ffffff"
-            strokeWidth="7.5"
-            strokeLinejoin="round"
-            filter={`url(#${uid}f)`}
-          />
-          <g clipPath={`url(#${uid}c)`}>
-            <rect x="6" y="6" width="52" height="52" rx="16" fill={`url(#${uid}g)`} />
-            {icon}
-            {/* Subtle Veynode diagonal gloss sheen */}
-            <path d="M-6 34 L42 -4 h9 L-6 44 Z" fill="#ffffff" opacity="0.16" />
-          </g>
-        </g>
-      </svg>
+    <span className="a-vtoast-picture" data-tone={tone} aria-hidden="true">
+      {icon}
     </span>
   );
 };
@@ -398,7 +286,7 @@ const VeynodeToastCard: React.FC<{ item: ToastRecord }> = ({ item }) => {
       onPointerCancel={(event) => finishDrag(event, true)}
     >
       <div className="a-vtoast-content" data-slot="toast-content">
-        <VeynodeToastSticker tone={item.tone} />
+        <ToastToneIcon tone={item.tone} />
         <div className="a-vtoast-words" data-slot="toast-words">
           <p className="a-vtoast-title" data-slot="toast-title">
             {item.title}
@@ -409,9 +297,6 @@ const VeynodeToastCard: React.FC<{ item: ToastRecord }> = ({ item }) => {
             </p>
           )}
         </div>
-        {item.tone === 'loading' && (
-          <VeynodeSpinner className="mr-1 h-4 w-4 shrink-0 text-[var(--vt-fg-muted)]" />
-        )}
         {item.action && (
           <button
             type="button"

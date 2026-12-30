@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, Chip } from '@heroui/react';
 import { ChevronRight, Folder, Trash2, Zap } from 'lucide-react';
+import { Badge, Button, Skeleton } from '../../admin/ui';
 import type { ChatAttachment } from './types';
 import { buildAttachmentUrl, fetchAttachmentBlob } from './attachmentCache';
 
@@ -113,7 +113,7 @@ export default function QuickReplyMenu({ items, scope, disabled, onPick, onDelet
     <div
       key={item.id}
       data-reply-id={item.id}
-      className="group flex cursor-pointer items-center gap-1 rounded-md px-2 py-1.5 text-sm hover:bg-default-100"
+      className="group flex cursor-pointer items-center gap-1 rounded-md px-2 py-1.5 text-sm text-[var(--a-fg)] hover:bg-[var(--a-surface-hover)]"
       onMouseEnter={(event) => {
         setPreviewId(item.id);
         setPreviewAnchor(sideAnchor(event.currentTarget.getBoundingClientRect(), PREVIEW_WIDTH, 8));
@@ -125,12 +125,12 @@ export default function QuickReplyMenu({ items, scope, disabled, onPick, onDelet
       onKeyDown={(event) => { if (event.key === 'Enter') pick(item); }}
     >
       <span className="min-w-0 flex-1 truncate">{item.title}</span>
-      {item.attachments?.length ? <Chip size="sm" variant="flat" className="h-4 px-1 text-[10px]">图{item.attachments.length}</Chip> : null}
+      {item.attachments?.length ? <Badge tone="neutral" className="h-4 px-1 text-[10px]">图{item.attachments.length}</Badge> : null}
       {onDelete && (
         <button
           type="button"
           aria-label={`删除快捷短语 ${item.title}`}
-          className="hidden rounded p-0.5 text-default-400 hover:text-danger group-hover:block"
+          className="hidden rounded p-0.5 text-[var(--a-fg-subtle)] hover:text-[var(--a-danger)] group-hover:block"
           onClick={(event) => { event.stopPropagation(); onDelete(item.id); }}
         >
           <Trash2 className="h-3.5 w-3.5" />
@@ -143,17 +143,17 @@ export default function QuickReplyMenu({ items, scope, disabled, onPick, onDelet
     <div className="relative" ref={rootRef}>
       <Button
         size="sm"
-        variant="flat"
-        isDisabled={disabled}
-        startContent={<Zap className="h-3.5 w-3.5" />}
+        variant="secondary"
+        disabled={disabled}
         onMouseEnter={() => setOpen(true)}
-        onPress={() => setOpen((value) => !value)}
+        onClick={() => setOpen((value) => !value)}
       >
+        <Zap className="h-3.5 w-3.5" />
         快捷回复
       </Button>
       {open && (
         <div
-          className="absolute bottom-full left-0 z-50 mb-2 w-64 rounded-xl border border-default-200 bg-white p-1 shadow-lg dark:bg-default-50"
+          className="absolute bottom-full left-0 z-50 mb-2 w-64 rounded-xl border border-[var(--a-border)] bg-[var(--a-surface-elevated)] p-1 text-[var(--a-fg)] shadow-[var(--a-shadow-float)]"
           role="menu"
           aria-label="快捷回复"
         >
@@ -167,27 +167,28 @@ export default function QuickReplyMenu({ items, scope, disabled, onPick, onDelet
                   setGroupAnchor(sideAnchor(event.currentTarget.getBoundingClientRect(), GROUP_WIDTH, 6));
                 }}
               >
-                <div className="flex items-center gap-1 rounded-md px-2 py-1.5 text-sm hover:bg-default-100">
-                  <Folder className="h-3.5 w-3.5 text-default-400" />
+                <div className="flex items-center gap-1 rounded-md px-2 py-1.5 text-sm text-[var(--a-fg)] hover:bg-[var(--a-surface-hover)]">
+                  <Folder className="h-3.5 w-3.5 text-[var(--a-fg-subtle)]" />
                   <span className="min-w-0 flex-1 truncate">{group}</span>
-                  <span className="text-xs text-default-400">{groupItems.length}</span>
-                  <ChevronRight className="h-3.5 w-3.5 text-default-300" />
+                  <span className="text-xs text-[var(--a-fg-subtle)]">{groupItems.length}</span>
+                  <ChevronRight className="h-3.5 w-3.5 text-[var(--a-fg-subtle)]" />
                 </div>
               </div>
             ))}
-            {!items.length && <p className="px-2 py-2 text-xs text-default-400">暂无快捷短语</p>}
+            {!items.length && <p className="px-2 py-2 text-xs text-[var(--a-fg-subtle)]">暂无快捷短语</p>}
           </div>
         </div>
       )}
       {open && activeGroup && groupAnchor && groupItems.length > 0 && createPortal(
         <div
+          data-admin-v2-portal=""
           role="menu"
           aria-label={`分组 ${activeGroup}`}
-          className="fixed z-[70]"
+          className="fixed z-[1060]"
           style={{ left: groupAnchor.left, top: groupAnchor.top }}
           onMouseEnter={() => setActiveGroup(activeGroup)}
         >
-          <div className="w-56 rounded-xl border border-default-200 bg-white p-1 shadow-lg dark:bg-default-50">
+          <div className="w-56 rounded-xl border border-[var(--a-border)] bg-[var(--a-surface-elevated)] p-1 text-[var(--a-fg)] shadow-[var(--a-shadow-float)]">
             {groupItems.map(row)}
           </div>
         </div>,
@@ -195,19 +196,20 @@ export default function QuickReplyMenu({ items, scope, disabled, onPick, onDelet
       )}
       {open && preview && previewAnchor && createPortal(
         <div
-          className="pointer-events-none fixed z-[80] w-72 rounded-xl border border-default-200 bg-white p-3 shadow-lg dark:bg-default-50"
+          data-admin-v2-portal=""
+          className="pointer-events-none fixed z-[1070] w-72 rounded-xl border border-[var(--a-border)] bg-[var(--a-surface-elevated)] p-3 text-[var(--a-fg)] shadow-[var(--a-shadow-float)]"
           style={{ left: previewAnchor.left, top: previewAnchor.top }}
           role="tooltip"
           aria-label={`快捷短语预览 ${preview.title}`}
         >
-          <p className="mb-1 text-xs font-medium text-default-600">{preview.title}</p>
-          <p className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-xs text-default-500">{preview.content}</p>
+          <p className="mb-1 text-xs font-medium text-[var(--a-fg)]">{preview.title}</p>
+          <p className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-xs text-[var(--a-fg-muted)]">{preview.content}</p>
           {(preview.attachments || []).length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1">
               {(preview.attachments || []).map((attachment) => (
                 thumbs[attachment.id]
                   ? <img key={attachment.id} src={thumbs[attachment.id]} alt={attachment.name} className="h-16 w-16 rounded object-cover" />
-                  : <span key={attachment.id} className="h-16 w-16 animate-pulse rounded bg-default-100" />
+                  : <Skeleton key={attachment.id} className="h-16 w-16 rounded" />
               ))}
             </div>
           )}

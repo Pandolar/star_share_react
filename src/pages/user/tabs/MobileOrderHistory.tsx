@@ -1,10 +1,29 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { useTranslation, Trans } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Button, Chip, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Spinner } from '@heroui/react';
 import { ArrowLeft, ChevronRight, FileText, Filter, RefreshCw } from 'lucide-react';
-import { getInvoiceStatusConfig, getOrderStatusConfig, matchesOrder, type OrderInfo, type OrderStatus, type OrderStatusConfig } from './orderHistory';
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  type BadgeProps,
+} from '../../../admin/ui';
+import { ListSectionSkeleton } from '../components/UserLoadingSkeleton';
+import {
+  getInvoiceStatusConfig,
+  getOrderStatusConfig,
+  matchesOrder,
+  type OrderInfo,
+  type OrderStatus,
+  type OrderStatusConfig,
+} from './orderHistory';
 import { formatMoney } from '../../../i18n/format';
+import { copyToClipboard } from '../../../utils/weChatUtils';
 
 const PAGE_SIZE = 10;
 const STATUSES = [
@@ -14,14 +33,13 @@ const STATUSES = [
   { key: 'failed', labelKey: 'status.cancelled' },
 ] as const;
 const PAYMENT_PRIORITY: Record<OrderStatus, number> = { all: 0, failed: 1, pending: 2, completed: 3 };
-const STATUS_COLORS: Record<OrderStatusConfig['color'], string> = {
-  default: 'bg-default-100 text-default-800',
-  success: 'bg-success/15 text-success-700',
-  warning: 'bg-warning/15 text-warning-800',
-  danger: 'bg-danger/10 text-danger-700',
-};
 const EMPTY_FILTERS = { query: '', startDate: '', endDate: '' };
-const FIELD_CLASS = 'h-11 min-w-0 w-full rounded-lg border border-default-300 bg-content1 px-2.5 text-base';
+const FIELD_CLASS =
+  'h-11 min-w-0 w-full rounded-lg border border-[var(--a-input-border)] bg-[var(--a-input-bg)] px-2.5 text-base text-[var(--a-fg)] placeholder:text-[var(--a-fg-subtle)] focus:border-[var(--a-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--a-primary-ring)]';
+
+type HeroColor = 'default' | 'primary' | 'success' | 'warning' | 'danger';
+const toBadgeTone = (color: HeroColor): BadgeProps['tone'] =>
+  color === 'default' ? 'neutral' : color;
 
 type Filters = typeof EMPTY_FILTERS;
 type OrderRow = { order: OrderInfo; status: OrderStatusConfig; alternateOrderIds?: string[] };
@@ -80,7 +98,7 @@ function OrderStatusChip({ order, status }: OrderRow) {
   const { t } = useTranslation('user-orders');
   const current = getOrderStatusConfig(order.status);
   const label = order.is_cdk && status.filterValue === 'completed' ? t('status.redeemed') : current.text || t('status.unknown');
-  return <span className={`inline-block rounded-full px-2 py-1 text-xs leading-4 ${STATUS_COLORS[status.color]}`}>{label}</span>;
+  return <Badge tone={toBadgeTone(status.color)} className="rounded-full px-2 py-1 text-xs leading-4">{label}</Badge>;
 }
 
 function OrderDetail({ row, onClose }: { row: OrderRow; onClose: () => void }) {
@@ -91,87 +109,111 @@ function OrderDetail({ row, onClose }: { row: OrderRow; onClose: () => void }) {
   const [copyMessage, setCopyMessage] = useState<'success' | 'failed' | null>(null);
 
   const copyOrderId = async () => {
-    try {
-      await navigator.clipboard.writeText(order.order_id);
-      setCopyMessage('success');
-    } catch {
-      setCopyMessage('failed');
-    }
+    const ok = await copyToClipboard(order.order_id);
+    setCopyMessage(ok ? 'success' : 'failed');
   };
 
   return (
-    <Modal
-      isOpen
-      onClose={onClose}
-      size="full"
-      hideCloseButton
-      scrollBehavior="inside"
-      classNames={{
-        base: 'bg-default-50',
-        header: 'bg-content1 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]',
-        body: 'px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]',
-      }}
-    >
-      <ModalContent>
-        <ModalHeader className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-default-200">
-          <Button variant="light" isIconOnly aria-label={t('order.backToList')} className="h-11 w-11 min-w-11" onPress={onClose}>
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent size="full" hideClose className="bg-[var(--a-canvas)]">
+        <DialogHeader className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-[var(--a-border)] bg-[var(--a-surface)] px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t('order.backToList')}
+            className="h-11 w-11 min-w-11"
+            onClick={onClose}
+          >
             <ArrowLeft size={20} aria-hidden="true" />
           </Button>
-          <h2 className="text-lg font-semibold text-default-900">{t('order.detailTitle')}</h2>
-        </ModalHeader>
-        <ModalBody>
+          <DialogTitle className="text-center text-lg font-semibold text-[var(--a-fg)]">
+            {t('order.detailTitle')}
+          </DialogTitle>
+        </DialogHeader>
+        <DialogBody className="px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <div className="mx-auto w-full max-w-lg space-y-3">
-            <section className="space-y-3 rounded-2xl border border-default-200 bg-content1 p-4">
+            <section className="space-y-3 rounded-2xl border border-[var(--a-border)] bg-[var(--a-surface)] p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <h3 className="min-w-0 break-words text-lg font-semibold text-default-900">{order.package_name}</h3>
+                <h3 className="min-w-0 break-words text-lg font-semibold text-[var(--a-fg)]">{order.package_name}</h3>
                 <OrderStatusChip {...row} />
               </div>
-              {amount && <p className="break-words text-2xl font-bold tabular-nums text-default-900"><span className="mr-2 text-sm font-normal text-default-600">{t(amount.labelKey)}</span>{formatMoney(amount.value)}</p>}
-              <dl className="space-y-3 border-t border-default-200 pt-3 text-sm">
+              {amount && (
+                <p className="break-words text-2xl font-bold tabular-nums text-[var(--a-fg)]">
+                  <span className="mr-2 text-sm font-normal text-[var(--a-fg-muted)]">{t(amount.labelKey)}</span>
+                  {formatMoney(amount.value)}
+                </p>
+              )}
+              <dl className="space-y-3 border-t border-[var(--a-border)] pt-3 text-sm">
                 <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-                  <dt className="text-default-600">{order.is_cdk ? t('order.redeemTime') : t('order.orderTime')}</dt>
-                  <dd className="min-w-0 break-words tabular-nums text-default-900">{order.created_at || t('order.unknownTime')}</dd>
+                  <dt className="text-[var(--a-fg-muted)]">{order.is_cdk ? t('order.redeemTime') : t('order.orderTime')}</dt>
+                  <dd className="min-w-0 break-words tabular-nums text-[var(--a-fg)]">{order.created_at || t('order.unknownTime')}</dd>
                 </div>
                 {order.is_cdk ? (
                   <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-                    <dt className="text-default-600">{t('order.type')}</dt>
-                    <dd>{t('order.cdkRedeem')}</dd>
+                    <dt className="text-[var(--a-fg-muted)]">{t('order.type')}</dt>
+                    <dd className="text-[var(--a-fg)]">{t('order.cdkRedeem')}</dd>
                   </div>
                 ) : (
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 space-y-1">
-                      <dt className="text-default-600">{t('order.orderId')}</dt>
-                      <dd className="select-text break-all tabular-nums text-default-900">{order.order_id}</dd>
+                      <dt className="text-[var(--a-fg-muted)]">{t('order.orderId')}</dt>
+                      <dd className="select-text break-all tabular-nums text-[var(--a-fg)]">{order.order_id}</dd>
                     </div>
-                    <Button size="sm" variant="light" color="primary" className="h-11 shrink-0" aria-label={t('order.copyOrderIdAria')} onPress={copyOrderId}>{t('actions.copy')}</Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-11 shrink-0 text-[var(--a-primary-text)]"
+                      aria-label={t('order.copyOrderIdAria')}
+                      onClick={copyOrderId}
+                    >
+                      {t('actions.copy')}
+                    </Button>
                   </div>
                 )}
               </dl>
-              {copyMessage && <p role="status" className="text-sm text-default-600">{copyMessage === 'success' ? t('order.copySuccess') : t('order.copyFailed')}</p>}
+              {copyMessage && (
+                <p role="status" className="text-sm text-[var(--a-fg-muted)]">
+                  {copyMessage === 'success' ? t('order.copySuccess') : t('order.copyFailed')}
+                </p>
+              )}
             </section>
             {invoice && (
-              <section className="space-y-2 rounded-2xl border border-default-200 bg-content1 p-4">
+              <section className="space-y-2 rounded-2xl border border-[var(--a-border)] bg-[var(--a-surface)] p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-base font-semibold text-default-900">{t('invoice.title')}</h3>
-                  <Chip size="sm" color={invoice.color} variant="flat">{invoice.label}</Chip>
+                  <h3 className="text-base font-semibold text-[var(--a-fg)]">{t('invoice.title')}</h3>
+                  <Badge tone={toBadgeTone(invoice.color)}>{invoice.label}</Badge>
                 </div>
-                {order.invoice_requested && order.invoice_status === 'issued' && <p className="text-sm text-default-600">{t('invoiceNote.issued')}</p>}
+                {order.invoice_requested && order.invoice_status === 'issued' && (
+                  <p className="text-sm text-[var(--a-fg-muted)]">{t('invoiceNote.issued')}</p>
+                )}
                 {order.invoice_requested && order.invoice_status === 'on_hold' && (
-                  <p className="text-sm text-default-600">{t('invoiceNote.onHold')}</p>
+                  <p className="text-sm text-[var(--a-fg-muted)]">{t('invoiceNote.onHold')}</p>
                 )}
                 {order.invoice_requested && (order.invoice_status === 'pending_issue' || order.invoice_status === 'processing') && (
-                  <p className="text-sm text-default-600">{t('invoiceNote.deliveryEstimateShort', { days: order.invoice_delivery_workdays || 7 })}</p>
+                  <p className="text-sm text-[var(--a-fg-muted)]">
+                    {t('invoiceNote.deliveryEstimateShort', { days: order.invoice_delivery_workdays || 7 })}
+                  </p>
                 )}
               </section>
             )}
           </div>
-        </ModalBody>
-      </ModalContent>
-    </Modal>
+        </DialogBody>
+      </DialogContent>
+    </Dialog>
   );
 }
 
-function OrderFilters({ filters, rows, onApply, onClose }: { filters: Filters; rows: OrderRow[]; onApply: (filters: Filters) => void; onClose: () => void }) {
+function OrderFilters({
+  filters,
+  rows,
+  onApply,
+  onClose,
+}: {
+  filters: Filters;
+  rows: OrderRow[];
+  onApply: (filters: Filters) => void;
+  onClose: () => void;
+}) {
   const { t } = useTranslation('user-orders');
   const [draft, setDraft] = useState(filters);
   const stats = useMemo(() => {
@@ -194,55 +236,91 @@ function OrderFilters({ filters, rows, onApply, onClose }: { filters: Filters; r
   };
 
   return (
-    <Modal
-      isOpen
-      onClose={onClose}
-      placement="bottom"
-      hideCloseButton
-      scrollBehavior="inside"
-      classNames={{ base: 'mx-0 my-0 max-h-[85dvh] rounded-b-none rounded-t-2xl', footer: 'pb-[max(1rem,env(safe-area-inset-bottom))]' }}
-    >
-      <ModalContent>
-        <form onSubmit={applyFilters} className="flex min-h-0 flex-col">
-          <ModalHeader className="items-center justify-between gap-2 px-4 py-2">
-            <h2 className="text-lg font-semibold">{t('filters.title')}</h2>
-            <Button type="button" variant="light" className="h-11" onPress={onClose}>{t('actions.close')}</Button>
-          </ModalHeader>
-          <ModalBody className="space-y-2 px-4 pb-4">
-            <label className="grid gap-1 text-sm font-medium">
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent
+        hideClose
+        className="left-0 right-0 bottom-0 top-auto max-h-[85dvh] w-full max-w-none translate-x-0 translate-y-0 rounded-b-none rounded-t-2xl border-x-0 border-b-0 sm:max-h-[85dvh] sm:w-full"
+      >
+        <form onSubmit={applyFilters} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <DialogHeader className="flex-row items-center justify-between gap-2 px-4 py-2 sm:px-4 sm:py-2">
+            <DialogTitle className="text-lg font-semibold">{t('filters.title')}</DialogTitle>
+            <Button type="button" variant="ghost" className="h-11" onClick={onClose}>
+              {t('actions.close')}
+            </Button>
+          </DialogHeader>
+          <DialogBody className="space-y-3 px-4 pb-4">
+            <label className="grid gap-1 text-sm font-medium text-[var(--a-fg)]">
               {t('filters.queryLabel')}
-              <input type="search" value={draft.query} autoComplete="off" onChange={(event) => setDraft({ ...draft, query: event.target.value })} className={FIELD_CLASS} />
+              <input
+                type="search"
+                value={draft.query}
+                autoComplete="off"
+                onChange={(event) => setDraft({ ...draft, query: event.target.value })}
+                className={FIELD_CLASS}
+              />
             </label>
             <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
-              <label className="grid min-w-0 gap-1 text-sm font-medium">
+              <label className="grid min-w-0 gap-1 text-sm font-medium text-[var(--a-fg)]">
                 {t('filters.startDate')}
-                <input type="date" value={draft.startDate} max={draft.endDate || undefined} onChange={(event) => setDraft({ ...draft, startDate: event.target.value })} className={FIELD_CLASS} />
+                <input
+                  type="date"
+                  value={draft.startDate}
+                  max={draft.endDate || undefined}
+                  onChange={(event) => setDraft({ ...draft, startDate: event.target.value })}
+                  className={FIELD_CLASS}
+                />
               </label>
-              <label className="grid min-w-0 gap-1 text-sm font-medium">
+              <label className="grid min-w-0 gap-1 text-sm font-medium text-[var(--a-fg)]">
                 {t('filters.endDate')}
-                <input type="date" value={draft.endDate} min={draft.startDate || undefined} onChange={(event) => setDraft({ ...draft, endDate: event.target.value })} className={FIELD_CLASS} />
+                <input
+                  type="date"
+                  value={draft.endDate}
+                  min={draft.startDate || undefined}
+                  onChange={(event) => setDraft({ ...draft, endDate: event.target.value })}
+                  className={FIELD_CLASS}
+                />
               </label>
             </div>
-            <section className="space-y-2 rounded-xl bg-default-100 p-3">
-              <h3 className="text-sm font-semibold text-default-800">{t('filters.allStatsTitle')}</h3>
+            <section className="space-y-2 rounded-xl border border-[var(--a-border)] bg-[var(--a-surface-subtle)] p-3">
+              <h3 className="text-sm font-semibold text-[var(--a-fg)]">{t('filters.allStatsTitle')}</h3>
               <dl className="grid grid-cols-4 gap-x-1 text-center text-sm">
                 {STATUSES.map(({ key, labelKey }) => (
                   <div key={key}>
-                    <dt className="text-default-600">{t(labelKey)}</dt>
-                    <dd className="font-semibold tabular-nums text-default-900">{key === 'all' ? rows.length : stats.counts[key]}</dd>
+                    <dt className="text-[var(--a-fg-muted)]">{t(labelKey)}</dt>
+                    <dd className="font-semibold tabular-nums text-[var(--a-fg)]">
+                      {key === 'all' ? rows.length : stats.counts[key]}
+                    </dd>
                   </div>
                 ))}
               </dl>
-              {stats.hasPaidAmount && <p className="border-t border-default-200 pt-2 text-sm text-default-700"><Trans i18nKey="filters.paidTotal" ns="user-orders" values={{ amount: formatMoney(stats.paidCents / 100) }} components={{ strong: <strong /> }} /></p>}
+              {stats.hasPaidAmount && (
+                <p className="border-t border-[var(--a-border)] pt-2 text-sm text-[var(--a-fg-muted)]">
+                  <Trans
+                    i18nKey="filters.paidTotal"
+                    ns="user-orders"
+                    values={{ amount: formatMoney(stats.paidCents / 100) }}
+                    components={{ strong: <strong className="text-[var(--a-fg)]" /> }}
+                  />
+                </p>
+              )}
             </section>
-          </ModalBody>
-          <ModalFooter className="border-t border-default-200 px-4 pt-3">
-            <Button type="button" variant="bordered" className="h-12" onPress={() => setDraft(EMPTY_FILTERS)}>{t('actions.reset')}</Button>
-            <Button type="submit" color="primary" className="h-12 flex-1">{t('actions.applyFilters')}</Button>
-          </ModalFooter>
+          </DialogBody>
+          <DialogFooter className="border-t border-[var(--a-border)] bg-[var(--a-surface)] px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-12"
+              onClick={() => setDraft(EMPTY_FILTERS)}
+            >
+              {t('actions.reset')}
+            </Button>
+            <Button type="submit" variant="primary" className="h-12 flex-1">
+              {t('actions.applyFilters')}
+            </Button>
+          </DialogFooter>
         </form>
-      </ModalContent>
-    </Modal>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -281,21 +359,42 @@ export function MobileOrderHistory({ orders, loading, error, onRefresh }: Props)
     <div className="mx-auto w-full min-w-0 max-w-lg space-y-3">
       <header className="flex flex-wrap items-center justify-end gap-x-2">
         <div className="flex items-center">
-          <Button variant="light" isIconOnly aria-label={t('mobile.refreshAria')} isLoading={loading} className="h-11 w-11 min-w-11" onPress={onRefresh}>
-            <RefreshCw size={18} aria-hidden="true" />
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t('mobile.refreshAria')}
+            loading={loading}
+            className="h-11 w-11 min-w-11"
+            onClick={onRefresh}
+          >
+            {!loading && <RefreshCw size={18} aria-hidden="true" />}
           </Button>
-          <Button variant="light" color="primary" className="h-11 gap-1 px-2" onPress={() => navigate(location.search, { state: { orderPanel: 'filters' } })} isDisabled={loading || Boolean(error)}>
-            <Filter size={16} aria-hidden="true" />{hasExtraFilters ? t('mobile.filtered') : t('mobile.filter')}
+          <Button
+            variant="ghost"
+            className="h-11 gap-1 px-2 text-[var(--a-primary-text)]"
+            onClick={() => navigate(location.search, { state: { orderPanel: 'filters' } })}
+            disabled={loading || Boolean(error)}
+          >
+            <Filter size={16} aria-hidden="true" />
+            {hasExtraFilters ? t('mobile.filtered') : t('mobile.filter')}
           </Button>
         </div>
       </header>
-      <div role="group" aria-label={t('mobile.statusFilterAria')} className="grid grid-cols-4 rounded-xl border border-default-200 bg-content1 p-1">
+      <div
+        role="group"
+        aria-label={t('mobile.statusFilterAria')}
+        className="grid grid-cols-4 rounded-xl border border-[var(--a-border)] bg-[var(--a-surface)] p-1"
+      >
         {STATUSES.map(({ key, labelKey }) => (
           <button
             key={key}
             type="button"
             aria-pressed={status === key}
-            className={`min-h-11 rounded-lg text-sm font-medium ${status === key ? 'bg-primary/10 text-primary' : 'text-default-700'}`}
+            className={`min-h-11 rounded-lg text-sm font-medium transition-colors ${
+              status === key
+                ? 'bg-[var(--a-primary-soft)] text-[var(--a-primary-text)]'
+                : 'text-[var(--a-fg-muted)] hover:text-[var(--a-fg)]'
+            }`}
             onClick={() => {
               if (key === status) return;
               setStatus(key);
@@ -307,37 +406,45 @@ export function MobileOrderHistory({ orders, loading, error, onRefresh }: Props)
         ))}
       </div>
       {loading ? (
-        <div role="status" className="flex items-center justify-center gap-2 rounded-2xl bg-content1 p-6 text-sm text-default-600">
-          <Spinner size="sm" /> {t('mobile.loading')}
-        </div>
+        <ListSectionSkeleton rows={4} compact label={t('mobile.loading')} />
       ) : error ? (
-        <div className="space-y-2 rounded-2xl border border-default-200 bg-content1 p-4 text-sm">
-          <p role="alert" className="break-words text-danger">{error}</p>
-          <Button color="primary" variant="flat" className="h-11" onPress={onRefresh}>{t('actions.retry')}</Button>
+        <div className="space-y-2 rounded-2xl border border-[var(--a-danger-border)] bg-[var(--a-surface)] p-4 text-sm">
+          <p role="alert" className="break-words text-[var(--a-danger)]">{error}</p>
+          <Button variant="secondary" className="h-11 text-[var(--a-primary-text)]" onClick={onRefresh}>
+            {t('actions.retry')}
+          </Button>
         </div>
       ) : filtered.length ? (
         <>
-          <h2 className="text-sm font-semibold text-default-700">{hasFilters ? t('mobile.filterResults') : t('mobile.recentOrders')}</h2>
+          <h2 className="text-sm font-semibold text-[var(--a-fg-muted)]">{hasFilters ? t('mobile.filterResults') : t('mobile.recentOrders')}</h2>
           <ul className="space-y-2.5">
             {filtered.slice(0, visibleCount).map((row) => {
               const { order } = row;
               const amount = getAmount(row);
               return (
                 <li key={order.order_id}>
-                  <button type="button" onClick={() => { setSelected(row); navigate(location.search, { state: { orderPanel: 'detail' } }); }} className="w-full space-y-2 rounded-2xl border border-default-200 bg-content1 p-3.5 text-left active:bg-default-100">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelected(row);
+                      navigate(location.search, { state: { orderPanel: 'detail' } });
+                    }}
+                    className="w-full space-y-2 rounded-2xl border border-[var(--a-border)] bg-[var(--a-surface)] p-3.5 text-left transition-colors active:bg-[var(--a-surface-subtle)]"
+                  >
                     <span className="flex items-start justify-between gap-2">
-                      <span className="min-w-0 break-words text-base font-semibold text-default-900">{order.package_name}</span>
+                      <span className="min-w-0 break-words text-base font-semibold text-[var(--a-fg)]">{order.package_name}</span>
                       <span className="shrink-0"><OrderStatusChip {...row} /></span>
                     </span>
                     <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                      <span className="text-sm tabular-nums text-default-600">{order.created_at || t('order.unknownTime')}</span>
+                      <span className="text-sm tabular-nums text-[var(--a-fg-muted)]">{order.created_at || t('order.unknownTime')}</span>
                       <span className="ml-auto flex min-w-0 items-center gap-1 text-right">
                         {amount ? (
-                          <span className="min-w-0 break-all text-base font-semibold tabular-nums text-default-900">
-                            <span className="mr-1 text-xs font-normal text-default-600">{t(amount.labelKey)}</span>{formatMoney(amount.value)}
+                          <span className="min-w-0 break-all text-base font-semibold tabular-nums text-[var(--a-fg)]">
+                            <span className="mr-1 text-xs font-normal text-[var(--a-fg-muted)]">{t(amount.labelKey)}</span>
+                            {formatMoney(amount.value)}
                           </span>
-                        ) : order.is_cdk && <span className="text-sm text-default-600">{t('order.cdkRedeem')}</span>}
-                        <ChevronRight size={16} className="shrink-0 text-default-500" aria-hidden="true" />
+                        ) : order.is_cdk && <span className="text-sm text-[var(--a-fg-muted)]">{t('order.cdkRedeem')}</span>}
+                        <ChevronRight size={16} className="shrink-0 text-[var(--a-fg-subtle)]" aria-hidden="true" />
                       </span>
                     </span>
                   </button>
@@ -345,20 +452,43 @@ export function MobileOrderHistory({ orders, loading, error, onRefresh }: Props)
               );
             })}
           </ul>
-          {visibleCount < filtered.length && <Button variant="bordered" className="h-11 w-full bg-content1" onPress={() => setVisibleCount((count) => count + PAGE_SIZE)}>{t('mobile.loadMore')}</Button>}
+          {visibleCount < filtered.length && (
+            <Button
+              variant="outline"
+              className="h-11 w-full bg-[var(--a-surface)]"
+              onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
+            >
+              {t('mobile.loadMore')}
+            </Button>
+          )}
         </>
       ) : (
-        <div className="space-y-2 rounded-2xl border border-default-200 bg-content1 p-6 text-center text-sm text-default-600">
-          <FileText size={24} className="mx-auto text-default-500" aria-hidden="true" />
+        <div className="space-y-2 rounded-2xl border border-[var(--a-border)] bg-[var(--a-surface)] p-6 text-center text-sm text-[var(--a-fg-muted)]">
+          <FileText size={24} className="mx-auto text-[var(--a-fg-subtle)]" aria-hidden="true" />
           <p>{hasFilters ? t('history.noMatch') : t('history.empty')}</p>
-          {hasFilters && <Button variant="light" color="primary" className="h-11" onPress={clearFilters}>{t('mobile.clearFilters')}</Button>}
+          {hasFilters && (
+            <Button
+              variant="ghost"
+              className="h-11 text-[var(--a-primary-text)]"
+              onClick={clearFilters}
+            >
+              {t('mobile.clearFilters')}
+            </Button>
+          )}
         </div>
       )}
-      {panel === 'filters' && <OrderFilters filters={filters} rows={rows} onApply={(nextFilters) => {
-        setFilters(nextFilters);
-        setVisibleCount(PAGE_SIZE);
-        closePanel();
-      }} onClose={closePanel} />}
+      {panel === 'filters' && (
+        <OrderFilters
+          filters={filters}
+          rows={rows}
+          onApply={(nextFilters) => {
+            setFilters(nextFilters);
+            setVisibleCount(PAGE_SIZE);
+            closePanel();
+          }}
+          onClose={closePanel}
+        />
+      )}
       {panel === 'detail' && selected && <OrderDetail row={selected} onClose={closePanel} />}
     </div>
   );

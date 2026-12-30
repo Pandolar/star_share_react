@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, Card, CardBody, Chip, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Spinner } from '@heroui/react';
-import { motion } from 'framer-motion';
 import {
+  ChevronRight,
   Copy,
   Gift,
   Link as LinkIcon,
@@ -14,11 +13,30 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation, Trans } from 'react-i18next';
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  FieldLabel,
+  Input,
+  RollingNumber,
+} from '../../../admin/ui';
+import { ListSectionSkeleton } from '../components/UserLoadingSkeleton';
+import { UserTabShell } from '../components/UserTabHeader';
+import { readUserCache, writeUserCache } from '../stores/useUserCenterCache';
 import { inviteCashbackApi, inviteUserApi, type InviteCashbackOverview } from '../../../services/userApi';
 import { formatDate, formatDuration, formatMoney } from '../../../i18n/format';
 import i18n from '../../../i18n';
 import { useWhiteLabel } from '../../../contexts/WhiteLabelContext';
 import { toast } from '../../../utils/toast';
+import { copyToClipboard } from '../../../utils/weChatUtils';
 import { FeedbackPanel } from './FeedbackPanel';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import MobileInvite from './MobileInvite';
@@ -82,37 +100,26 @@ const copyText = async (text: string, successMessage: string) => {
     toast.warning(i18n.t('user-invite:copy.empty'));
     return;
   }
-  try {
-    await navigator.clipboard.writeText(text);
+  const ok = await copyToClipboard(text);
+  if (ok) {
     toast.success(successMessage);
-  } catch (error) {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.style.position = 'fixed';
-    textarea.style.opacity = '0';
-    document.body.appendChild(textarea);
-    textarea.focus();
-    textarea.select();
-    const copied = document.execCommand('copy');
-    document.body.removeChild(textarea);
-    if (copied) {
-      toast.success(successMessage);
-      return;
-    }
-    toast.error(i18n.t('user-invite:copy.failed'));
+    return;
   }
+  toast.error(i18n.t('user-invite:copy.failed'));
 };
 
 export const InviteTab: React.FC = () => {
   const { t } = useTranslation('user-invite');
   const isMobile = useIsMobile();
-  const [overview, setOverview] = useState<InviteOverviewData | null>(null);
+  const cachedInvite = readUserCache('invite');
+  const [overview, setOverview] = useState<InviteOverviewData | null>(() => cachedInvite?.overview ?? null);
   const [optOutConfirmOpen, setOptOutConfirmOpen] = useState(false);
   const [optingOutCashback, setOptingOutCashback] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
-  const [cashbackOverview, setCashbackOverview] = useState<InviteCashbackOverview | null>(null);
-  const [invitees, setInvitees] = useState<InviteeRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [cashbackOverview, setCashbackOverview] = useState<InviteCashbackOverview | null>(() => cachedInvite?.cashbackOverview ?? null);
+  const [invitees, setInvitees] = useState<InviteeRecord[]>(() => cachedInvite?.invitees ?? []);
+  const [loading, setLoading] = useState(() => !cachedInvite);
+  const hasInviteRef = React.useRef(Boolean(cachedInvite));
   const [activatingCashback, setActivatingCashback] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -120,11 +127,12 @@ export const InviteTab: React.FC = () => {
   const [historyPage, setHistoryPage] = useState(0);
   const { features, loading: whiteLabelLoading } = useWhiteLabel();
   const navigate = useNavigate();
+
   const fetchInviteData = async (isRefresh = false) => {
     try {
       if (isRefresh) {
         setRefreshing(true);
-      } else {
+      } else if (!hasInviteRef.current) {
         setLoading(true);
       }
       setError('');
@@ -143,15 +151,27 @@ export const InviteTab: React.FC = () => {
       }
       if (cashbackResponse && cashbackResponse.code !== 20000) throw new Error(cashbackResponse.msg || t('errors.cashback'));
 
-      setOverview(overviewResponse.data || null);
-      setInvitees(Array.isArray(recordsResponse.data?.invitees) ? recordsResponse.data.invitees : []);
-      if (!features.invite_rewards || whiteLabelLoading) {
-        setCashbackOverview(null);
-      } else if (cashbackResponse?.code === 20000) {
-        setCashbackOverview(cashbackResponse.data || null);
-      }
+      const nextOverview = overviewResponse.data || null;
+      const nextInvitees = Array.isArray(recordsResponse.data?.invitees) ? recordsResponse.data.invitees : [];
+      const nextCashback = !features.invite_rewards || whiteLabelLoading
+        ? null
+        : cashbackResponse?.code === 20000
+          ? cashbackResponse.data || null
+          : cashbackOverview;
+
+      hasInviteRef.current = true;
+      setOverview(nextOverview);
+      setInvitees(nextInvitees);
+      setCashbackOverview(nextCashback);
+      writeUserCache('invite', {
+        overview: nextOverview,
+        invitees: nextInvitees,
+        cashbackOverview: nextCashback,
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('errors.invite'));
+      if (!hasInviteRef.current) {
+        setError(err instanceof Error ? err.message : t('errors.invite'));
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -182,7 +202,6 @@ export const InviteTab: React.FC = () => {
       setCashbackOverview(response.data || null);
     }
   };
-
 
   const activateCashback = async () => {
     try {
@@ -243,25 +262,27 @@ export const InviteTab: React.FC = () => {
   const visibleHistoricalCampaigns = historicalCampaigns.slice(historyPage * historicalCampaignPageSize, (historyPage + 1) * historicalCampaignPageSize);
 
   if (loading) {
-
     return (
-      <div className="flex min-h-[320px] items-center justify-center">
-        <Spinner size="lg" label={t('loading')} />
-      </div>
+      <UserTabShell icon={<Gift />} title={t('header.title')} subtitle={t('header.subtitle')}>
+        <ListSectionSkeleton rows={4} showKpis label={t('loading')} />
+      </UserTabShell>
     );
   }
 
   if (error) {
     return (
-      <Card>
-        <CardBody className="flex flex-col items-center gap-4 py-12 text-center">
-          <div className="text-danger text-lg font-semibold">{t('loadFailed')}</div>
-          <div className="text-default-500 text-sm">{error}</div>
-          <Button color="primary" onPress={() => fetchInviteData()} startContent={<RefreshCw className="w-4 h-4" />}>
-            {t('retry')}
-          </Button>
-        </CardBody>
-      </Card>
+      <UserTabShell icon={<Gift />} title={t('header.title')} subtitle={t('header.subtitle')}>
+        <Card>
+          <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
+            <div className="text-lg font-semibold text-[var(--a-danger)]">{t('loadFailed')}</div>
+            <div className="text-sm text-[var(--a-fg-muted)]">{error}</div>
+            <Button variant="primary" onClick={() => fetchInviteData()}>
+              <RefreshCw className="h-4 w-4" />
+              {t('retry')}
+            </Button>
+          </CardContent>
+        </Card>
+      </UserTabShell>
     );
   }
 
@@ -283,233 +304,480 @@ export const InviteTab: React.FC = () => {
   const rewardsEnabled = features.invite_rewards && overview?.rewards_enabled !== false;
 
   const optOutDialog = (
-      <Modal isOpen={optOutConfirmOpen} onClose={() => setOptOutConfirmOpen(false)} placement="center">
-        <ModalContent>
-          <ModalHeader>{t('optOut.title')}</ModalHeader>
-          <ModalBody className="gap-3 text-sm text-default-700"><p>{t('optOut.desc1')}</p><p>{t('optOut.desc2')}</p></ModalBody>
-          <ModalFooter><Button variant="light" onPress={() => setOptOutConfirmOpen(false)} isDisabled={optingOutCashback}>{t('optOut.cancel')}</Button><Button color="warning" isLoading={optingOutCashback} onPress={() => void optOutCashback()}>{t('optOut.confirm')}</Button></ModalFooter>
-        </ModalContent>
-      </Modal>
+    <Dialog open={optOutConfirmOpen} onOpenChange={(next) => { if (!optingOutCashback) setOptOutConfirmOpen(next); }}>
+      <DialogContent size="sm" aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle>{t('optOut.title')}</DialogTitle>
+        </DialogHeader>
+        <DialogBody className="flex flex-col gap-3 text-sm text-[var(--a-fg-muted)]">
+          <p>{t('optOut.desc1')}</p>
+          <p>{t('optOut.desc2')}</p>
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => setOptOutConfirmOpen(false)} disabled={optingOutCashback}>
+            {t('optOut.cancel')}
+          </Button>
+          <Button variant="warningSoft" loading={optingOutCashback} onClick={() => void optOutCashback()}>
+            {t('optOut.confirm')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 
-  if (isMobile && overview) return (
-    <>
-      <MobileInvite overview={overview} invitees={invitees} cashback={rewardsEnabled ? cashbackOverview : null}
-        rewardsEnabled={rewardsEnabled} copyText={copyText} refreshing={refreshing} refresh={() => fetchInviteData(true)}
-        activating={activatingCashback} activate={activateCashback} optOut={() => setOptOutConfirmOpen(true)}
-        withdrawing={withdrawing} withdraw={withdrawCashback} />
-      {optOutDialog}
-    </>
-  );
+  if (isMobile && overview) {
+    return (
+      <>
+        <MobileInvite
+          overview={overview}
+          invitees={invitees}
+          cashback={rewardsEnabled ? cashbackOverview : null}
+          rewardsEnabled={rewardsEnabled}
+          copyText={copyText}
+          refreshing={refreshing}
+          refresh={() => fetchInviteData(true)}
+          activating={activatingCashback}
+          activate={activateCashback}
+          optOut={() => setOptOutConfirmOpen(true)}
+          withdrawing={withdrawing}
+          withdraw={withdrawCashback}
+        />
+        {optOutDialog}
+      </>
+    );
+  }
 
   const cashbackHistory = historicalCampaigns.length > 0 && (
     <>
       <div className="mt-4 space-y-3">
-        {visibleHistoricalCampaigns.map(campaign => (
-          <div key={campaign.id} className="rounded-lg bg-default-50 p-3 text-sm text-default-600">
-            <div className="font-medium text-default-900">{campaign.name}</div>
-            <div className="mt-1">{t('history.period', { start: formatDate(campaign.starts_at), end: formatDate(campaign.ends_at) })}</div>
-            <div className="mt-1">{t('history.defaultRule', {
-              rate: campaign.rule_summary.cashback_rate_percent,
-              minOrder: campaign.rule_summary.min_order_basis_amount > 0 ? t('history.minOrder', { amount: formatMoney(campaign.rule_summary.min_order_basis_amount) }) : '',
-              maxOrders: campaign.rule_summary.max_reward_orders_per_invitee > 0
-                ? t('history.maxOrders', { value: campaign.rule_summary.max_reward_orders_per_invitee })
-                : t('history.unlimitedOrders'),
-            })}</div>
-            <div className="mt-1">{campaign.rule_summary.invitee_reward_enabled ? t('history.inviteeBonus', { percent: campaign.rule_summary.invitee_duration_ratio_percent }) : t('history.noInviteeBonus')}{campaign.ended_message}</div>
+        {visibleHistoricalCampaigns.map(historyCampaign => (
+          <div
+            key={historyCampaign.id}
+            className="rounded-lg border border-[var(--a-border)] bg-[var(--a-surface-subtle)] p-3 text-sm text-[var(--a-fg-muted)]"
+          >
+            <div className="font-medium text-[var(--a-fg)]">{historyCampaign.name}</div>
+            <div className="mt-1">
+              {t('history.period', { start: formatDate(historyCampaign.starts_at), end: formatDate(historyCampaign.ends_at) })}
+            </div>
+            <div className="mt-1">
+              {t('history.defaultRule', {
+                rate: historyCampaign.rule_summary.cashback_rate_percent,
+                minOrder: historyCampaign.rule_summary.min_order_basis_amount > 0
+                  ? t('history.minOrder', { amount: formatMoney(historyCampaign.rule_summary.min_order_basis_amount) })
+                  : '',
+                maxOrders: historyCampaign.rule_summary.max_reward_orders_per_invitee > 0
+                  ? t('history.maxOrders', { value: historyCampaign.rule_summary.max_reward_orders_per_invitee })
+                  : t('history.unlimitedOrders'),
+              })}
+            </div>
+            <div className="mt-1">
+              {historyCampaign.rule_summary.invitee_reward_enabled
+                ? t('history.inviteeBonus', { percent: historyCampaign.rule_summary.invitee_duration_ratio_percent })
+                : t('history.noInviteeBonus')}
+              {historyCampaign.ended_message}
+            </div>
           </div>
         ))}
       </div>
       {historicalCampaignPageCount > 1 && (
         <div className="invite-pager mt-3 flex items-center justify-end gap-2">
-          <Button size="sm" variant="flat" isDisabled={historyPage === 0} onPress={() => setHistoryPage(current => current - 1)}>{t('pager.prev')}</Button>
-          <span className="text-xs text-default-500">{historyPage + 1} / {historicalCampaignPageCount}</span>
-          <Button size="sm" variant="flat" isDisabled={historyPage >= historicalCampaignPageCount - 1} onPress={() => setHistoryPage(current => current + 1)}>{t('pager.next')}</Button>
+          <Button
+            size="xs"
+            variant="secondary"
+            disabled={historyPage === 0}
+            onClick={() => setHistoryPage(current => current - 1)}
+          >
+            {t('pager.prev')}
+          </Button>
+          <span className="text-xs tabular-nums text-[var(--a-fg-muted)]">
+            {historyPage + 1} / {historicalCampaignPageCount}
+          </span>
+          <Button
+            size="xs"
+            variant="secondary"
+            disabled={historyPage >= historicalCampaignPageCount - 1}
+            onClick={() => setHistoryPage(current => current + 1)}
+          >
+            {t('pager.next')}
+          </Button>
         </div>
       )}
     </>
   );
 
   const cashbackCard = rewardsEnabled && cashbackOverview?.config_enabled ? (
-    <Card className="rounded-none shadow-none">
-      <CardBody className="invite-cashback-body space-y-4 p-4 sm:p-6">
-        {activeCashbackCampaign ? <>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <div className="flex items-center gap-2 text-success font-semibold"><Wallet className="w-4 h-4" />{t('cashback.title')}</div>
-              <h2 className="invite-campaign-title mt-2 text-xl font-bold text-default-900">{activeCashbackCampaign.copywriting.headline || t('cashback.defaultHeadline')}</h2>
+    <Card className="rounded-none border-0 border-t border-[var(--a-border)] shadow-none">
+      <CardContent className="invite-cashback-body space-y-4 p-4 sm:p-6">
+        {activeCashbackCampaign ? (
+          <>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <div className="flex items-center gap-2 font-semibold text-[var(--a-success)]">
+                  <Wallet className="h-4 w-4" />
+                  {t('cashback.title')}
+                </div>
+                <h2 className="invite-campaign-title mt-2 text-xl font-bold text-[var(--a-fg)]">
+                  {activeCashbackCampaign.copywriting.headline || t('cashback.defaultHeadline')}
+                </h2>
+              </div>
+            </div>
+            {cashbackActiveForUser ? (
+              <div className="rounded-xl border border-[var(--a-success-border)] bg-[var(--a-success-soft)] p-4 text-sm text-[var(--a-success)]">
+                {activeCashbackCampaign.auto_enroll_eligible ? t('cashback.joinedAuto') : t('cashback.joinedManual')}
+              </div>
+            ) : cashbackOptedOut ? (
+              <div className="rounded-xl border border-[var(--a-primary-soft-border)] bg-[var(--a-primary-soft)] p-4 text-sm text-[var(--a-fg)]">
+                {t('cashback.optedOut')}
+              </div>
+            ) : (
+              <div className="space-y-3 rounded-xl border border-[var(--a-warning-border)] bg-[var(--a-warning-soft)] p-4 text-sm text-[var(--a-fg-muted)]">
+                <div className="font-medium text-[var(--a-fg)]">
+                  {activeCashbackCampaign.auto_enroll_eligible ? t('cashback.autoOpenTitle') : t('cashback.manualOpenTitle')}
+                </div>
+                <div>
+                  {t('cashback.accountAge', {
+                    current: cashbackEligibility?.account_age_days ?? 0,
+                    required: formatDuration('days', cashbackEligibility?.account_age_required ?? 0),
+                  })}
+                </div>
+                <div>
+                  {t('cashback.paymentAndPackage', {
+                    paid: formatMoney(cashbackEligibility?.cash_paid_amount ?? 0),
+                    paidRequired: formatMoney(cashbackEligibility?.cash_paid_required ?? 0),
+                    current: cashbackEligibility?.package_duration_days ?? 0,
+                    requiredDays: formatDuration('days', cashbackEligibility?.package_duration_required ?? 0),
+                  })}
+                </div>
+                {cashbackEligibility?.eligible && !activeCashbackCampaign.auto_enroll_eligible && (
+                  <Button variant="primary" loading={activatingCashback} onClick={activateCashback}>
+                    {t('cashback.activate')}
+                  </Button>
+                )}
+              </div>
+            )}
+            {!cashbackActiveForUser && !cashbackOptedOut && cashbackReward && (
+              <div className="flex flex-col gap-2 rounded-xl border border-[var(--a-border)] p-4 text-sm text-[var(--a-fg-muted)] sm:flex-row sm:items-center sm:gap-8">
+                <div>
+                  {t('cashback.inviterRate')}
+                  <span className="font-semibold text-[var(--a-fg)]">{cashbackReward.cashback_rate_percent}%</span>
+                </div>
+                <div>
+                  {t('cashback.inviteeBonusLabel')}
+                  {cashbackReward.invitee_reward_enabled ? (
+                    <Trans
+                      i18nKey="cashback.inviteeBonusRatio"
+                      ns="user-invite"
+                      values={{ percent: cashbackReward.invitee_duration_ratio_percent }}
+                      components={{ b: <span className="font-semibold text-[var(--a-fg)]" /> }}
+                    />
+                  ) : (
+                    t('cashback.notEnabled')
+                  )}
+                </div>
+                {cashbackReward.has_package_specific_rules && (
+                  <div className="text-xs text-[var(--a-fg-subtle)]">{t('cashback.packageRulesNote')}</div>
+                )}
+              </div>
+            )}
+            {cashbackActiveForUser && (
+              <div className="invite-cashback-actions flex flex-wrap gap-2">
+                <Button
+                  variant="secondary"
+                  onClick={() => copyText(cashbackOverview.share_copy, t('cashback.shareCopied'))}
+                >
+                  <Copy className="h-4 w-4" />
+                  {t('cashback.copyShare')}
+                </Button>
+                <Button variant="warningSoft" onClick={() => setOptOutConfirmOpen(true)}>
+                  {t('cashback.optOutButton')}
+                </Button>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="rounded-xl bg-[var(--a-surface-subtle)] p-4 text-sm text-[var(--a-fg-muted)]">
+            {t('cashback.noActive')}
+          </div>
+        )}
+
+        <div className="invite-balances grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-[var(--a-border)] bg-[var(--a-surface-subtle)] p-4">
+            <div className="text-sm text-[var(--a-fg-muted)]">{t('cashback.available')}</div>
+            <div className="mt-1 text-xl font-bold tabular-nums text-[var(--a-fg)]">{formatMoney(cashbackAvailable)}</div>
+            <div className="mt-1 text-xs text-[var(--a-fg-subtle)]">
+              {cashbackOverview.purchase_credit?.enabled
+                ? t('cashback.availableForCredit')
+                : cashbackWithdrawal?.enabled
+                  ? t('cashback.availableForWithdraw')
+                  : t('cashback.availableRetained')}
             </div>
           </div>
-          {cashbackActiveForUser ? (
-            <div className="rounded-xl bg-success/10 border border-success/20 p-4 text-sm text-success-700">{activeCashbackCampaign.auto_enroll_eligible ? t('cashback.joinedAuto') : t('cashback.joinedManual')}</div>
-          ) : cashbackOptedOut ? (
-            <div className="rounded-xl bg-primary/10 border border-primary/20 p-4 text-sm text-default-700">{t('cashback.optedOut')}</div>
-          ) : (
-            <div className="rounded-xl bg-warning/10 border border-warning/20 p-4 text-sm text-default-700 space-y-3"><div className="font-medium text-default-900">{activeCashbackCampaign.auto_enroll_eligible ? t('cashback.autoOpenTitle') : t('cashback.manualOpenTitle')}</div><div>{t('cashback.accountAge', { current: cashbackEligibility?.account_age_days ?? 0, required: formatDuration('days', cashbackEligibility?.account_age_required ?? 0) })}</div><div>{t('cashback.paymentAndPackage', { paid: formatMoney(cashbackEligibility?.cash_paid_amount ?? 0), paidRequired: formatMoney(cashbackEligibility?.cash_paid_required ?? 0), current: cashbackEligibility?.package_duration_days ?? 0, requiredDays: formatDuration('days', cashbackEligibility?.package_duration_required ?? 0) })}</div>{cashbackEligibility?.eligible && !activeCashbackCampaign.auto_enroll_eligible && <Button color="success" isLoading={activatingCashback} onPress={activateCashback}>{t('cashback.activate')}</Button>}</div>
-          )}
-          {!cashbackActiveForUser && !cashbackOptedOut && cashbackReward && (
-            <div className="flex flex-col gap-2 rounded-xl border border-default-200 p-4 text-sm text-default-600 sm:flex-row sm:items-center sm:gap-8">
-              <div>{t('cashback.inviterRate')}<span className="font-semibold text-default-900">{cashbackReward.cashback_rate_percent}%</span></div>
-              <div>{t('cashback.inviteeBonusLabel')}{cashbackReward.invitee_reward_enabled ? <Trans i18nKey="cashback.inviteeBonusRatio" ns="user-invite" values={{ percent: cashbackReward.invitee_duration_ratio_percent }} components={{ b: <span className="font-semibold text-default-900" /> }} /> : t('cashback.notEnabled')}</div>
-              {cashbackReward.has_package_specific_rules && <div className="text-xs text-default-400">{t('cashback.packageRulesNote')}</div>}
+          <div className="rounded-xl border border-[var(--a-border)] bg-[var(--a-surface-subtle)] p-4">
+            <div className="text-sm text-[var(--a-fg-muted)]">{t('cashback.reservedLabel')}</div>
+            <div className="mt-1 text-xl font-bold tabular-nums text-[var(--a-fg)]">
+              {formatMoney(cashbackSummary?.reserved_amount ?? 0)}
             </div>
-          )}
-          {cashbackActiveForUser && <div className="invite-cashback-actions flex flex-wrap gap-2"><Button variant="flat" color="primary" startContent={<Copy className="w-4 h-4" />} onPress={() => copyText(cashbackOverview.share_copy, t('cashback.shareCopied'))}>{t('cashback.copyShare')}</Button><Button variant="light" color="warning" onPress={() => setOptOutConfirmOpen(true)}>{t('cashback.optOutButton')}</Button></div>}
-        </> : <div className="rounded-xl bg-default-100 p-4 text-sm text-default-600">{t('cashback.noActive')}</div>}
-        <div className="invite-balances grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-xl bg-default-50 p-4"><div className="text-sm text-default-500">{t('cashback.available')}</div><div className="mt-1 text-xl font-bold">{formatMoney(cashbackAvailable)}</div><div className="mt-1 text-xs text-default-400">{cashbackOverview.purchase_credit?.enabled ? t('cashback.availableForCredit') : cashbackWithdrawal?.enabled ? t('cashback.availableForWithdraw') : t('cashback.availableRetained')}</div></div>
-          <div className="rounded-xl bg-default-50 p-4"><div className="text-sm text-default-500">{t('cashback.reservedLabel')}</div><div className="mt-1 text-xl font-bold">{formatMoney(cashbackSummary?.reserved_amount ?? 0)}</div><div className="mt-1 text-xs text-default-400">{t('cashback.withdrawPendingAmount', { amount: formatMoney(cashbackSummary?.withdraw_pending_amount ?? 0) })}</div></div>
-          <div className="rounded-xl bg-default-50 p-4"><div className="text-sm text-default-500">{t('cashback.usedLabel')}</div><div className="mt-1 text-xl font-bold">{formatMoney(cashbackUsed)}</div></div>
+            <div className="mt-1 text-xs text-[var(--a-fg-subtle)]">
+              {t('cashback.withdrawPendingAmount', { amount: formatMoney(cashbackSummary?.withdraw_pending_amount ?? 0) })}
+            </div>
+          </div>
+          <div className="rounded-xl border border-[var(--a-border)] bg-[var(--a-surface-subtle)] p-4">
+            <div className="text-sm text-[var(--a-fg-muted)]">{t('cashback.usedLabel')}</div>
+            <div className="mt-1 text-xl font-bold tabular-nums text-[var(--a-fg)]">{formatMoney(cashbackUsed)}</div>
+          </div>
         </div>
-        <div className="flex flex-col gap-3 rounded-xl border border-default-200 p-4 sm:flex-row sm:items-center sm:justify-between"><div className="text-sm text-default-600"><div className="font-medium text-default-900">{t('cashback.withdrawalTitle')}</div><div className="mt-1">{cashbackWithdrawal?.notice || t('cashback.alipayFallback')} {t('cashback.minWithdrawal', { amount: formatMoney(cashbackWithdrawal?.min_amount ?? 0) })}</div></div><div className="invite-withdraw-actions flex gap-2 shrink-0"><Button variant="flat" onPress={() => navigate('/user-center?tab=profile', { state: { openEdit: 'payment_info' } })}>{t('cashback.setPaymentInfo')}</Button><Button color="success" isDisabled={!canWithdraw} onPress={withdrawCashback}>{t('cashback.withdraw')}</Button></div></div>
+
+        <div className="flex flex-col gap-3 rounded-xl border border-[var(--a-border)] p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="text-sm text-[var(--a-fg-muted)]">
+            <div className="font-medium text-[var(--a-fg)]">{t('cashback.withdrawalTitle')}</div>
+            <div className="mt-1">
+              {cashbackWithdrawal?.notice || t('cashback.alipayFallback')}{' '}
+              {t('cashback.minWithdrawal', { amount: formatMoney(cashbackWithdrawal?.min_amount ?? 0) })}
+            </div>
+          </div>
+          <div className="invite-withdraw-actions flex shrink-0 gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => navigate('/user-center?tab=profile', { state: { openEdit: 'payment_info' } })}
+            >
+              {t('cashback.setPaymentInfo')}
+            </Button>
+            <Button variant="primary" loading={withdrawing} disabled={!canWithdraw} onClick={withdrawCashback}>
+              {t('cashback.withdraw')}
+            </Button>
+          </div>
+        </div>
+
         {cashbackHistory && (activeCashbackCampaign ? (
-          <details className="rounded-xl border border-default-200 p-4">
-            <summary className="invite-details-summary cursor-pointer font-medium text-default-900">{t('cashback.historyTitle', { total: historicalCampaigns.length })}</summary>
+          <details className="group rounded-xl border border-[var(--a-border)] p-4">
+            <summary className="invite-details-summary flex cursor-pointer list-none items-center gap-1.5 font-medium text-[var(--a-fg)] [&::-webkit-details-marker]:hidden">
+              <ChevronRight className="h-4 w-4 shrink-0 text-[var(--a-fg-subtle)] transition-transform duration-150 group-open:rotate-90" />
+              <span>{t('cashback.historyTitle', { total: historicalCampaigns.length })}</span>
+            </summary>
             {cashbackHistory}
           </details>
         ) : (
-          <section className="rounded-xl border border-default-200 p-4">
-            <h2 className="font-medium text-default-900">{t('cashback.historyTitle', { total: historicalCampaigns.length })}</h2>
+          <section className="rounded-xl border border-[var(--a-border)] p-4">
+            <h2 className="font-medium text-[var(--a-fg)]">
+              {t('cashback.historyTitle', { total: historicalCampaigns.length })}
+            </h2>
             {cashbackHistory}
           </section>
         ))}
-      </CardBody>
+      </CardContent>
     </Card>
   ) : null;
 
   const refreshButton = (
-      <Button
-        className="community-touch"
-        color="primary"
-        variant="flat"
-        isLoading={refreshing}
-        startContent={!refreshing ? <RefreshCw className="w-4 h-4" /> : undefined}
-        onPress={() => fetchInviteData(true)}
-      >
-        {t('refresh')}
-      </Button>
+    <Button
+      className="community-touch"
+      variant="secondary"
+      loading={refreshing}
+      onClick={() => fetchInviteData(true)}
+    >
+      {!refreshing && <RefreshCw className="h-4 w-4" />}
+      {t('refresh')}
+    </Button>
   );
+
   const shareCard = (
     <Card className="community-card">
-      <CardBody className="community-card-body gap-4 p-4 sm:p-6">
+      <CardContent className="community-card-body flex flex-col gap-4 p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 font-semibold text-default-800">
-            <LinkIcon className="h-4 w-4 text-primary" />{t('shareCard.title')}
+          <h2 className="flex items-center gap-2 font-semibold text-[var(--a-fg)]">
+            <LinkIcon className="h-4 w-4 text-[var(--a-primary-text)]" />
+            {t('shareCard.title')}
           </h2>
         </div>
 
         {!inviteEligible ? (
-          <div className="rounded-xl bg-warning/10 border border-warning/20 p-4 text-sm text-default-700 leading-7">
-            <div className="font-semibold text-default-900 mb-1">{t('shareCard.notEligibleTitle')}</div>
+          <div className="rounded-xl border border-[var(--a-warning-border)] bg-[var(--a-warning-soft)] p-4 text-sm leading-7 text-[var(--a-fg-muted)]">
+            <div className="mb-1 font-semibold text-[var(--a-fg)]">{t('shareCard.notEligibleTitle')}</div>
             <div>{overview?.invite_ineligible_reason || t('shareCard.ineligibleReason', { amount: minHistoryPackageValue })}</div>
-            <div><Trans i18nKey="shareCard.historyValue" ns="user-invite" values={{ current: historyPackageValue, required: minHistoryPackageValue }} components={{ b: <span className="font-medium text-default-900" /> }} /></div>
+            <div>
+              <Trans
+                i18nKey="shareCard.historyValue"
+                ns="user-invite"
+                values={{ current: historyPackageValue, required: minHistoryPackageValue }}
+                components={{ b: <span className="font-medium text-[var(--a-fg)]" /> }}
+              />
+            </div>
           </div>
         ) : (
           <div className="grid gap-3">
             {[
-              { label: t('shareCard.linkLabel'), value: inviteLink, action: t('shareCard.copyLink') },
-              { label: t('shareCard.codeLabel'), value: inviterCode, action: t('shareCard.copyCode') },
-            ].map(({ label, value, action }) => (
-              <div key={label} className="flex items-center gap-2 sm:gap-4">
-                <Input className="min-w-0 flex-1" label={label} value={value} isReadOnly />
-                <Button color="primary" variant={value === inviteLink ? 'solid' : 'flat'} className="community-touch invite-copy w-28 shrink-0" onPress={() => copyText(value, t('shareCard.copied', { label }))} startContent={<Copy className="h-4 w-4" />}>
-                  {action}
-                </Button>
+              { id: 'invite-link-field', label: t('shareCard.linkLabel'), value: inviteLink, action: t('shareCard.copyLink') },
+              { id: 'invite-code-field', label: t('shareCard.codeLabel'), value: inviterCode, action: t('shareCard.copyCode') },
+            ].map(({ id, label, value, action }) => (
+              <div key={id}>
+                <FieldLabel htmlFor={id}>{label}</FieldLabel>
+                <div className="flex items-center gap-2 sm:gap-4">
+                  <Input id={id} className="min-w-0 flex-1" value={value} readOnly />
+                  <Button
+                    variant={value === inviteLink ? 'primary' : 'secondary'}
+                    className="community-touch invite-copy w-28 shrink-0"
+                    onClick={() => copyText(value, t('shareCard.copied', { label }))}
+                  >
+                    <Copy className="h-4 w-4" />
+                    {action}
+                  </Button>
+                </div>
               </div>
             ))}
           </div>
         )}
-      </CardBody>
+      </CardContent>
     </Card>
   );
+
   const rewardTotals = (
     <div className={`invite-totals grid grid-cols-2 gap-3 ${cashbackSummary ? 'lg:grid-cols-4' : 'sm:grid-cols-3'}`}>
       {[
-        { label: t('stats.invitees'), value: overview?.invitees_count ?? 0, icon: Users, color: 'text-primary' },
-        { label: t('stats.rewardedOrders'), value: overview?.granted_orders_count ?? 0, icon: Sparkles, color: 'text-success' },
-        { label: t('stats.totalDuration'), value: formatDuration('days', overview?.total_duration_days ?? 0), icon: Calendar, color: 'text-warning' },
-        ...(cashbackSummary ? [{ label: t('stats.totalCashback'), value: formatMoney(cashbackTotal), icon: Wallet, color: 'text-success' }] : []),
+        { label: t('stats.invitees'), value: overview?.invitees_count ?? 0, icon: Users, color: 'text-[var(--a-primary-text)]' },
+        { label: t('stats.rewardedOrders'), value: overview?.granted_orders_count ?? 0, icon: Sparkles, color: 'text-[var(--a-success)]' },
+        { label: t('stats.totalDuration'), value: formatDuration('days', overview?.total_duration_days ?? 0), icon: Calendar, color: 'text-[var(--a-warning)]' },
+        ...(cashbackSummary ? [{ label: t('stats.totalCashback'), value: formatMoney(cashbackTotal), icon: Wallet, color: 'text-[var(--a-success)]' }] : []),
       ].map(({ label, value, icon: Icon, color }) => (
         <Card key={label} className="community-card">
-          <CardBody className="community-card-body gap-2 p-4 sm:p-5">
-            <div className="flex items-center gap-2 text-sm text-default-500"><Icon className={`h-4 w-4 ${color}`} />{label}</div>
-            <div className="text-xl font-bold tabular-nums text-default-900 sm:text-2xl">{value}</div>
-          </CardBody>
+          <CardContent className="community-card-body flex flex-col gap-2 p-4 sm:p-5">
+            <div className="flex items-center gap-2 text-sm text-[var(--a-fg-muted)]">
+              <Icon className={`h-4 w-4 ${color}`} />
+              {label}
+            </div>
+            <div className="text-xl font-bold tabular-nums text-[var(--a-fg)] sm:text-2xl">
+              <RollingNumber value={value} />
+            </div>
+          </CardContent>
         </Card>
       ))}
     </div>
   );
+
   const invitationExplanation = (
     <Card className="community-card invite-explanation">
-      <CardBody className="community-card-body gap-4 p-4 sm:p-6">
+      <CardContent className="community-card-body flex flex-col gap-4 p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 font-semibold text-default-900"><Info className="h-4 w-4 text-primary" />{t('explanation.title')}</h2>
-          {rewardsEnabled && <Chip size="sm" variant="flat" color={cashbackActiveForUser ? 'success' : 'primary'}>
-            {cashbackActiveForUser ? t('explanation.cashbackActive') : t('explanation.standardReward')}
-          </Chip>}
+          <h2 className="flex items-center gap-2 font-semibold text-[var(--a-fg)]">
+            <Info className="h-4 w-4 text-[var(--a-primary-text)]" />
+            {t('explanation.title')}
+          </h2>
+          {rewardsEnabled && (
+            <Badge tone={cashbackActiveForUser ? 'success' : 'primary'}>
+              {cashbackActiveForUser ? t('explanation.cashbackActive') : t('explanation.standardReward')}
+            </Badge>
+          )}
         </div>
-        <div className="space-y-1 text-sm leading-6 text-default-600">
+        <div className="space-y-1 text-sm leading-6 text-[var(--a-fg-muted)]">
           <p>{rewardsEnabled ? t('explanation.descWithRewards') : t('explanation.descNoRewards')}</p>
-          <p className="font-medium text-warning-700">{t('explanation.codeHint')}</p>
+          <p className="font-medium text-[var(--a-warning)]">{t('explanation.codeHint')}</p>
         </div>
-        {rewardsEnabled && <>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:p-5">
-              <h3 className="flex items-center gap-2 text-sm font-medium text-default-800"><Gift className="h-4 w-4 text-primary" />{t('explanation.youGet')}</h3>
-              <p className="my-2 text-xl font-semibold text-primary">
-                {inviterPercent ? <><strong className="text-3xl tabular-nums">{inviterPercent}%</strong> {cashReward ? t('explanation.cashback') : t('explanation.duration')}</> : packageOverrides ? t('explanation.perPackage') : t('explanation.noReward')}
-              </p>
-              <p className="text-sm leading-6 text-default-600">{!inviterPercent && !packageOverrides ? t('explanation.noInviterRewardDesc') : cashReward ? t('explanation.cashbackDesc') : t('explanation.durationDesc')}</p>
+        {rewardsEnabled && (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl border border-[var(--a-primary-soft-border)] bg-[var(--a-primary-soft)] p-4 sm:p-5">
+                <h3 className="flex items-center gap-2 text-sm font-medium text-[var(--a-fg)]">
+                  <Gift className="h-4 w-4 text-[var(--a-primary-text)]" />
+                  {t('explanation.youGet')}
+                </h3>
+                <p className="my-2 text-xl font-semibold text-[var(--a-primary-text)]">
+                  {inviterPercent ? (
+                    <>
+                      <strong className="text-3xl tabular-nums">
+                        <RollingNumber value={`${inviterPercent}%`} />
+                      </strong>{' '}
+                      {cashReward ? t('explanation.cashback') : t('explanation.duration')}
+                    </>
+                  ) : packageOverrides ? (
+                    t('explanation.perPackage')
+                  ) : (
+                    t('explanation.noReward')
+                  )}
+                </p>
+                <p className="text-sm leading-6 text-[var(--a-fg-muted)]">
+                  {!inviterPercent && !packageOverrides
+                    ? t('explanation.noInviterRewardDesc')
+                    : cashReward
+                      ? t('explanation.cashbackDesc')
+                      : t('explanation.durationDesc')}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[var(--a-success-border)] bg-[var(--a-success-soft)] p-4 sm:p-5">
+                <h3 className="flex items-center gap-2 text-sm font-medium text-[var(--a-fg)]">
+                  <Sparkles className="h-4 w-4 text-[var(--a-success)]" />
+                  {t('explanation.friendGets')}
+                </h3>
+                <p className="my-2 text-xl font-semibold text-[var(--a-success)]">
+                  {friendPercent ? (
+                    <>
+                      <strong className="text-3xl tabular-nums">
+                        <RollingNumber value={`${friendPercent}%`} />
+                      </strong> {t('explanation.extraDuration')}
+                    </>
+                  ) : (
+                    t('explanation.noExtraDuration')
+                  )}
+                </p>
+                <p className="text-sm leading-6 text-[var(--a-fg-muted)]">
+                  {friendPercent ? t('explanation.friendDurationDesc') : t('explanation.friendNoExtraDesc')}
+                </p>
+              </div>
             </div>
-            <div className="rounded-2xl border border-success/20 bg-success/5 p-4 sm:p-5">
-              <h3 className="flex items-center gap-2 text-sm font-medium text-default-800"><Sparkles className="h-4 w-4 text-success" />{t('explanation.friendGets')}</h3>
-              <p className="my-2 text-xl font-semibold text-success-700">
-                {friendPercent ? <><strong className="text-3xl tabular-nums">{friendPercent}%</strong> {t('explanation.extraDuration')}</> : t('explanation.noExtraDuration')}
-              </p>
-              <p className="text-sm leading-6 text-default-600">{friendPercent ? t('explanation.friendDurationDesc') : t('explanation.friendNoExtraDesc')}</p>
-            </div>
-          </div>
-          {packageOverrides && <p className="text-xs leading-5 text-default-500">{t('explanation.packageOverrides')}</p>}
-        </>}
-      </CardBody>
+            {packageOverrides && (
+              <p className="text-xs leading-5 text-[var(--a-fg-muted)]">{t('explanation.packageOverrides')}</p>
+            )}
+          </>
+        )}
+      </CardContent>
     </Card>
   );
 
   return (
-    <motion.div initial={false} animate={{ opacity: 1 }} className="space-y-6">
-      <div className="community-desktop-heading flex items-center justify-between gap-4 flex-wrap">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-            <Gift className="w-5 h-5 text-primary" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-default-900">{t('header.title')}</h1>
-            <p className="mt-1 text-sm text-default-500">{t('header.subtitle')}</p>
-          </div>
-        </div>
-        {refreshButton}
-      </div>
+    <UserTabShell
+      icon={<Gift />}
+      title={t('header.title')}
+      subtitle={t('header.subtitle')}
+      actions={refreshButton}
+    >
 
       {invitationExplanation}
       {shareCard}
 
       {rewardsEnabled && cashbackOverview && (
-        <details key={activeCashbackCampaign?.id || 'history'} open={Boolean(activeCashbackCampaign) && !cashbackOptedOut} className="invite-cashback overflow-hidden rounded-xl border border-default-200 bg-content1">
-          <summary className="invite-details-summary cursor-pointer px-5 py-4 text-sm font-medium text-default-700">
-            {t('cashbackStatus.title')} · {activeCashbackCampaign ? cashbackOptedOut ? t('cashbackStatus.optedOut') : cashbackActiveForUser ? t('cashbackStatus.joined') : t('cashbackStatus.ongoing') : historicalCampaigns.length ? t('cashbackStatus.ended', { total: historicalCampaigns.length }) : t('cashbackStatus.none')}
-            <span className="ml-3 inline-block text-xs text-default-500">{t('cashbackStatus.available', { amount: formatMoney(cashbackAvailable) })}</span>
+        <details
+          key={activeCashbackCampaign?.id || 'history'}
+          open={Boolean(activeCashbackCampaign) && !cashbackOptedOut}
+          className="invite-cashback group overflow-hidden rounded-xl border border-[var(--a-border)] bg-[var(--a-surface)]"
+        >
+          <summary className="invite-details-summary flex cursor-pointer list-none items-center gap-2 px-5 py-4 text-sm font-medium text-[var(--a-fg)] [&::-webkit-details-marker]:hidden">
+            <ChevronRight className="h-4 w-4 shrink-0 text-[var(--a-fg-subtle)] transition-transform duration-150 group-open:rotate-90" />
+            <span>
+              {t('cashbackStatus.title')} ·{' '}
+              {activeCashbackCampaign
+                ? cashbackOptedOut
+                  ? t('cashbackStatus.optedOut')
+                  : cashbackActiveForUser
+                    ? t('cashbackStatus.joined')
+                    : t('cashbackStatus.ongoing')
+                : historicalCampaigns.length
+                  ? t('cashbackStatus.ended', { total: historicalCampaigns.length })
+                  : t('cashbackStatus.none')}
+            </span>
+            <span className="ml-1 inline-block text-xs text-[var(--a-fg-muted)]">
+              {t('cashbackStatus.available', { amount: formatMoney(cashbackAvailable) })}
+            </span>
           </summary>
-          {cashbackCard || <p className="px-5 pb-4 text-sm text-default-500">{t('cashbackStatus.noActive')}</p>}
+          {cashbackCard || <p className="px-5 pb-4 text-sm text-[var(--a-fg-muted)]">{t('cashbackStatus.noActive')}</p>}
         </details>
       )}
 
       {rewardTotals}
+
       <Card className="community-card">
-        <CardBody className="community-card-body p-6 space-y-4">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
+        <CardContent className="community-card-body space-y-4 p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg font-semibold text-default-900">{t('invitees.title')}</h2>
-              <p className="text-sm text-default-500 mt-1">{t('invitees.subtitle')}</p>
+              <h2 className="text-lg font-semibold text-[var(--a-fg)]">{t('invitees.title')}</h2>
+              <p className="mt-1 text-sm text-[var(--a-fg-muted)]">{t('invitees.subtitle')}</p>
             </div>
             <Input
               className="w-full md:w-72"
@@ -520,63 +788,109 @@ export const InviteTab: React.FC = () => {
           </div>
 
           {filteredInvitees.length === 0 ? (
-            <div className="py-12 text-center text-default-500 text-sm">{searchTerm.trim() ? t('invitees.emptySearch') : inviteEligible ? t('invitees.emptyEligible') : t('invitees.empty')}</div>
+            <div className="py-12 text-center text-sm text-[var(--a-fg-muted)]">
+              {searchTerm.trim() ? t('invitees.emptySearch') : inviteEligible ? t('invitees.emptyEligible') : t('invitees.empty')}
+            </div>
           ) : (
             <div className="space-y-4">
               {filteredInvitees.map((invitee) => {
                 const durationOrders = (invitee.orders || []).filter((order) => Number(order.reward_days || 0) > 0);
                 const cashbackOrders = (invitee.orders || []).filter((order) => order.reward_mode === 'cash' && Number(order.reward_amount || 0) > 0);
-                const cashbackTotal = Number(invitee.total_reward_amount || 0);
+                const inviteeCashbackTotal = Number(invitee.total_reward_amount || 0);
                 const hasCashbackHistory = cashbackOrders.length > 0;
                 return (
-                  <Card key={invitee.user_id} className="border border-default-100 shadow-sm">
-                    <CardBody className="invite-record-body p-5 space-y-4">
-                      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                  <Card key={invitee.user_id} className="shadow-xs">
+                    <CardContent className="invite-record-body space-y-4 p-5">
+                      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                         <div>
-                          <div className="text-base font-semibold text-default-900">{invitee.masked}</div>
-                          <div className="text-sm text-default-500 mt-1">{t('invitees.registeredAt', { time: invitee.created_at || '-' })}</div>
+                          <div className="text-base font-semibold text-[var(--a-fg)]">{invitee.masked}</div>
+                          <div className="mt-1 text-sm text-[var(--a-fg-muted)]">
+                            {t('invitees.registeredAt', { time: invitee.created_at || '-' })}
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Chip color="primary" variant="flat">{t('invitees.packagesPurchased', { count: invitee.orders_by_package?.reduce((sum, item) => sum + item.count, 0) || 0 })}</Chip>
-                          {hasCashbackHistory && <Chip color="warning" variant="flat">{t('invitees.totalCashback', { amount: formatMoney(cashbackTotal) })}</Chip>}
-                          {durationOrders.length > 0 && <Chip color="success" variant="flat">{t('invitees.totalDuration', { duration: formatDuration('days', Number(invitee.total_reward_days || 0)) })}</Chip>}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge tone="primary">
+                            {t('invitees.packagesPurchased', {
+                              count: invitee.orders_by_package?.reduce((sum, item) => sum + item.count, 0) || 0,
+                            })}
+                          </Badge>
+                          {hasCashbackHistory && (
+                            <Badge tone="warning">
+                              {t('invitees.totalCashback', { amount: formatMoney(inviteeCashbackTotal) })}
+                            </Badge>
+                          )}
+                          {durationOrders.length > 0 && (
+                            <Badge tone="success">
+                              {t('invitees.totalDuration', { duration: formatDuration('days', Number(invitee.total_reward_days || 0)) })}
+                            </Badge>
+                          )}
                         </div>
                       </div>
 
                       <div className="flex flex-wrap gap-2">
                         {(invitee.orders_by_package || []).map((item) => (
-                          <Chip key={`${invitee.user_id}-${item.package_name}`} variant="bordered" size="sm">
+                          <Badge key={`${invitee.user_id}-${item.package_name}`} tone="neutral">
                             {item.package_name} × {item.count}
-                          </Chip>
+                          </Badge>
                         ))}
                       </div>
 
                       {(invitee.orders || []).length > 0 ? (
                         <div className="space-y-2">
-                          <div className="text-sm font-medium text-default-700">{t('invitees.orderRewardsTitle')}</div>
+                          <div className="text-sm font-medium text-[var(--a-fg)]">{t('invitees.orderRewardsTitle')}</div>
                           {(invitee.orders || []).map((order) => {
                             const display = order.cashback_display;
                             const isCashback = order.reward_mode === 'cash' && Number(order.reward_amount || 0) > 0;
                             const isDuration = Number(order.reward_days || 0) > 0;
-                            const chipColor = isCashback ? 'warning' : isDuration ? 'success' : display?.kind === 'pending_settlement' ? 'primary' : 'default';
-                            const chipText = isCashback ? t('invitees.chipCashback', { amount: formatMoney(Number(order.reward_amount || 0)) }) : isDuration ? t('invitees.chipDuration', { duration: formatDuration('days', Number(order.reward_days || 0)) }) : display?.label || t('invitees.chipNoReward');
+                            const badgeTone = isCashback
+                              ? 'warning'
+                              : isDuration
+                                ? 'success'
+                                : display?.kind === 'pending_settlement'
+                                  ? 'primary'
+                                  : 'neutral';
+                            const badgeText = isCashback
+                              ? t('invitees.chipCashback', { amount: formatMoney(Number(order.reward_amount || 0)) })
+                              : isDuration
+                                ? t('invitees.chipDuration', { duration: formatDuration('days', Number(order.reward_days || 0)) })
+                                : display?.label || t('invitees.chipNoReward');
                             const detail = display?.detail || (isDuration ? t('invitees.detailDuration') : t('invitees.detailNoReward'));
-                            return <div key={order.order_id} className="invite-order-row rounded-lg bg-default-50 px-4 py-3 text-sm text-default-700 flex flex-col md:flex-row md:items-center md:justify-between gap-2"><div><div className="font-medium text-default-900">{order.package_name}</div><div className="text-default-500">{t('invitees.orderTime', { time: order.created_at || '-', orderIndex: order.reward_order_index ? t('invitees.orderIndex', { order: order.reward_order_index }) : '' })}</div><div className="mt-1 text-xs text-default-500">{detail}</div></div><Chip color={chipColor} variant="flat">{chipText}</Chip></div>;
+                            return (
+                              <div
+                                key={order.order_id}
+                                className="invite-order-row flex flex-col gap-2 rounded-lg border border-[var(--a-border)] bg-[var(--a-surface-subtle)] px-4 py-3 text-sm text-[var(--a-fg-muted)] md:flex-row md:items-center md:justify-between"
+                              >
+                                <div>
+                                  <div className="font-medium text-[var(--a-fg)]">{order.package_name}</div>
+                                  <div className="text-[var(--a-fg-muted)]">
+                                    {t('invitees.orderTime', {
+                                      time: order.created_at || '-',
+                                      orderIndex: order.reward_order_index ? t('invitees.orderIndex', { order: order.reward_order_index }) : '',
+                                    })}
+                                  </div>
+                                  <div className="mt-1 text-xs text-[var(--a-fg-subtle)]">{detail}</div>
+                                </div>
+                                <Badge tone={badgeTone}>{badgeText}</Badge>
+                              </div>
+                            );
                           })}
                         </div>
                       ) : (
-                        <div className="rounded-lg bg-default-50 px-4 py-3 text-sm text-default-500 leading-6">{t('invitees.noSettleableOrders')}</div>
+                        <div className="rounded-lg bg-[var(--a-surface-subtle)] px-4 py-3 text-sm leading-6 text-[var(--a-fg-muted)]">
+                          {t('invitees.noSettleableOrders')}
+                        </div>
                       )}
-                    </CardBody>
+                    </CardContent>
                   </Card>
                 );
               })}
             </div>
           )}
-        </CardBody>
+        </CardContent>
       </Card>
+
       <FeedbackPanel />
       {optOutDialog}
-    </motion.div>
+    </UserTabShell>
   );
 };

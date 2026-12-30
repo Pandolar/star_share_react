@@ -87,6 +87,7 @@
     },
     "disabled": "Online support is not enabled yet",
     "title": "Online Support",
+    "subtitle": "Contact support for account and order assistance",
     "attachmentPreview": "Attachment message",
     "placeholder": {
       "active": "Type a message…",
@@ -105,6 +106,7 @@
   },
   "about": {
     "title": "About Us",
+    "subtitle": "Learn about our platform and service uptime",
     "loading": "Loading...",
     "retry": "Retry",
     "empty": "No About Us content",
@@ -118,10 +120,21 @@
     "uptimeMonths_other": "{{count}} months",
     "uptimeMinutes_one": "{{count}} minute",
     "uptimeMinutes_other": "{{count}} minutes",
-    "uptimeSentence": "Running for {{duration}}"
+    "uptimeSentence": "Running for {{duration}}",
+    "uptimeTitle": "Online & Operating Smoothly",
+    "uptimeSince": "Since 2023-03-21",
+    "unit": {
+      "years": "Years",
+      "months": "Months",
+      "days": "Days",
+      "hours": "Hours",
+      "minutes": "Mins",
+      "seconds": "Secs"
+    }
   },
   "announcement": {
     "title": "Announcements",
+    "subtitle": "View platform announcements and important updates",
     "loading": "Loading...",
     "loadFailed": "Failed to Load",
     "retry": "Retry",
@@ -132,6 +145,7 @@
     }
   },
   "activity": {
+    "subtitle": "View current limited-time promotions and events",
     "loading": "Loading...",
     "loadFailed": "Failed to Load",
     "retry": "Retry",
@@ -139,6 +153,99 @@
     "error": {
       "loadFailed": "Failed to load activity",
       "network": "Network error"
+    }
+  },
+  "chat": {
+    "composer": {
+      "defaultPlaceholder": "Type a message…",
+      "shortcutHint": "{{placeholder}} (Enter to send, Ctrl/⌘/Shift + Enter for new line)",
+      "keyHint": "Enter to send · Shift+Enter for new line",
+      "dropHint": "Drop files here to upload",
+      "uploading": "Uploading attachments…",
+      "imageIndex": "Image {{index}}",
+      "previewImage": "Click to preview image",
+      "removeAttachment": "Remove attachment",
+      "replyingTo": "Replying to {{sender}}",
+      "cancelQuote": "Cancel quote",
+      "addAttachment": "Add attachment",
+      "sendMessage": "Send message",
+      "error": {
+        "attachmentsDisabled": "Attachments are not enabled",
+        "maxCount": "Up to {{count}} attachments per message",
+        "maxTotalSize": "Total attachment size cannot exceed {{size}} MB",
+        "unsupportedType": "Unsupported file type: {{name}}",
+        "fileTooLarge": "{{name}} exceeds the {{size}} MB limit",
+        "uploadFailed": "Failed to upload attachment"
+      }
+    },
+    "messageList": {
+      "justNow": "Just now",
+      "minutesAgo_one": "{{count}} min ago",
+      "minutesAgo_other": "{{count}} mins ago",
+      "hoursAgo_one": "{{count}} hr ago",
+      "hoursAgo_other": "{{count}} hrs ago",
+      "daysAgo_one": "{{count}} day ago",
+      "daysAgo_other": "{{count}} days ago",
+      "defaultUser": "User",
+      "loading": "Loading messages",
+      "loadEarlier": "Load earlier messages",
+      "empty": "No messages yet",
+      "zoomScreenshot": "Zoom screenshot",
+      "screenshotAlt": "Screenshot",
+      "openOriginalScreenshot": "Open original screenshot",
+      "originalScreenshotLink": "Original screenshot link",
+      "screenshotPreview": "Screenshot preview",
+      "imageIndex": "Image {{index}}",
+      "imageLoadFailed": "Image failed to load, retry",
+      "downloadAttachment": "Download attachment",
+      "copyMessage": "Copy message",
+      "quoteReply": "Quote reply",
+      "copied": "Message copied",
+      "copyFailed": "Copy failed",
+      "previewTitle": "Image Preview",
+      "attachmentPreviewAlt": "Attachment preview"
+    },
+    "card": {
+      "defaultTitle": "Price Difference",
+      "paymentMethod": "Payment Method: {{method}}",
+      "payNow": "Pay Now",
+      "paidNotice": "Payment received; no need to pay again",
+      "pendingNotice": "Do not use an expired link; avoid paying twice if already paid",
+      "status": {
+        "unpaid": "Unpaid",
+        "pending": "Pending",
+        "paid": "Paid",
+        "failed": "Expired",
+        "received": "Received",
+        "review": "Pending Review",
+        "refund_pending": "Refunding",
+        "refunded": "Refunded"
+      }
+    },
+    "entry": {
+      "contactSupport": "Contact Support",
+      "openSupport": "Open Support",
+      "closeSupport": "Close Support",
+      "modalTitle": "Online Support",
+      "cancel": "Cancel",
+      "goLogin": "Sign In"
+    },
+    "emoji": {
+      "openLabel": "Choose emoji",
+      "dialogLabel": "Emoji picker",
+      "recent": "Recent",
+      "insertLabel": "Insert emoji {{emoji}}",
+      "hint": "Click to insert multiple emojis",
+      "categories": {
+        "smileys": "Smileys",
+        "gestures": "Gestures",
+        "hearts": "Hearts",
+        "animals": "Animals",
+        "food": "Food",
+        "activities": "Activities",
+        "objects": "Objects",
+        "symbols": "Symbols"
+      }
     }
   }
 }

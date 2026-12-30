@@ -4,9 +4,31 @@
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation, Trans } from 'react-i18next';
-import { Alert, Card, CardBody, Button, Chip, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Spinner, Tab, Tabs, Tooltip } from '@heroui/react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Package, Star, Crown, AlertCircle, Calendar, Timer, ChevronDown, Info } from 'lucide-react';
+import { Package, Star, Crown, AlertCircle, Calendar, Timer, ChevronDown, ChevronRight, Info } from 'lucide-react';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  RollingNumber,
+  Separator,
+  SimpleTooltip,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  getPackageTierTone,
+} from '../../../admin/ui';
+import { PricingSkeleton } from '../components/UserLoadingSkeleton';
+import { UserTabShell } from '../components/UserTabHeader';
+import { readUserCache, writeUserCache } from '../stores/useUserCenterCache';
 import { packageUserApi, orderUserApi, teamUserApi, userInfoApi, type PackageInfoResponse, type PaymentMethod } from '../../../services/userApi';
 import { toast } from '../../../utils/toast';
 import { useIsMobile } from '../../../hooks/useIsMobile';
@@ -33,24 +55,33 @@ import {
   shouldShowMonthlyPrice,
 } from './subscription/types';
 import { formatDuration, formatMoney } from '../../../i18n/format';
+
 const isSupremePackage = (pkg: PackageInfo) => pkg.level.toLowerCase() === 'supreme';
 const getPackageCategory = (pkg: PackageInfo): SubscriptionType =>
   isSupremePackage(pkg) ? 'more' : categorizePackage(pkg.duration);
 
 type SubscriptionTabProps = { onPaymentOpenChange?: (open: boolean) => void };
 
-
 export const SubscriptionTab: React.FC<SubscriptionTabProps> = (props) => {
   const { t } = useTranslation('user-sub');
   const { site_id: siteId, loading } = useWhiteLabel();
-  if (loading) return <div className="flex min-h-64 items-center justify-center"><Spinner label={t('tab.confirmingSite')} /></div>;
+  const isMobileDevice = useIsMobile();
+  if (loading) {
+    return (
+      <UserTabShell icon={<Package />} title={t('tab.title')} subtitle={t('tab.subtitle')}>
+        <PricingSkeleton mobile={isMobileDevice} label={t('tab.confirmingSite')} />
+      </UserTabShell>
+    );
+  }
   return <SubscriptionCheckout key={siteId ?? 'self'} {...props} />;
 };
 
 const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenChange }) => {
   const { t } = useTranslation('user-sub');
-  const [packages, setPackages] = useState<PackageInfoResponse[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cachedPackages = readUserCache('packages');
+  const [packages, setPackages] = useState<PackageInfoResponse[]>(() => cachedPackages ?? []);
+  const [loading, setLoading] = useState(() => !cachedPackages);
+  const hasPackagesRef = React.useRef(Boolean(cachedPackages));
   const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [error, setError] = useState('');
   const [selectedPackage, setSelectedPackage] = useState<PackageInfoResponse | null>(null);
@@ -67,15 +98,28 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
   const [showSubscriptionGuide, setShowSubscriptionGuide] = useState(false);
   const [redeemModalOpen, setRedeemModalOpen] = useState(false);
   const [agreementAccepted, setAgreementAccepted] = useState(true);
-  const [teamMembershipBlocked, setTeamMembershipBlocked] = useState(false);
-  const [teamMembershipLoading, setTeamMembershipLoading] = useState(true);
-  const [teamMembershipName, setTeamMembershipName] = useState('');
-  const [activeSubscription, setActiveSubscription] = useState<{ level: string; priority: number } | null>(null);
-  const [subscriptionLoading, setSubscriptionLoading] = useState(true);
+  const cachedTeam = readUserCache('team');
+  const cachedUserInfo = readUserCache('userInfo');
+  const initialActiveSub = (() => {
+    const active = cachedUserInfo?.user_active_packages;
+    if (active?.package_id && active.status !== 'frozen') {
+      const priority = Number(active.priority);
+      if (Number.isFinite(priority) && active.level) {
+        return { level: active.level, priority };
+      }
+    }
+    return null;
+  })();
+  const [teamMembershipBlocked, setTeamMembershipBlocked] = useState(() => Boolean(cachedTeam?.team));
+  const [teamMembershipLoading, setTeamMembershipLoading] = useState(() => !cachedTeam);
+  const hasTeamCacheRef = React.useRef(Boolean(cachedTeam));
+  const [teamMembershipName, setTeamMembershipName] = useState(() => cachedTeam?.team?.team_name || '');
+  const [activeSubscription, setActiveSubscription] = useState<{ level: string; priority: number } | null>(() => initialActiveSub);
+  const [subscriptionLoading, setSubscriptionLoading] = useState(() => !cachedUserInfo);
+  const hasUserInfoCacheRef = React.useRef(Boolean(cachedUserInfo));
   const [subscriptionError, setSubscriptionError] = useState('');
   activeCheckoutIdRef.current = ordinaryOrder?.checkout_id;
   React.useLayoutEffect(() => () => { firstOrderAttempt.current = null; }, []);
-
 
   const isMobileDevice = useIsMobile();
   const { subscription_notice: subscriptionNotice, features, payment_methods: paymentMethods, isAgentStorefront } = useWhiteLabel();
@@ -112,11 +156,11 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
 
   const subscriptionCategories: SubscriptionCategory[] = useMemo(
     () => [
-      { key: 'yearly', label: t('categories.yearly.label'), icon: <Crown className="w-6 h-6" />, description: t('categories.yearly.description') },
-      { key: 'quarterly', label: t('categories.quarterly.label'), icon: <Star className="w-6 h-6" />, description: t('categories.quarterly.description') },
-      { key: 'monthly', label: t('categories.monthly.label'), icon: <Package className="w-6 h-6" />, description: t('categories.monthly.description') },
-      { key: 'weekly', label: t('categories.weekly.label'), icon: <Calendar className="w-6 h-6" />, description: t('categories.weekly.description') },
-      { key: 'more', label: t('categories.more.label'), icon: <Timer className="w-6 h-6" />, description: t('categories.more.description') },
+      { key: 'yearly', label: t('categories.yearly.label'), icon: <Crown className="h-5 w-5" />, description: t('categories.yearly.description') },
+      { key: 'quarterly', label: t('categories.quarterly.label'), icon: <Star className="h-5 w-5" />, description: t('categories.quarterly.description') },
+      { key: 'monthly', label: t('categories.monthly.label'), icon: <Package className="h-5 w-5" />, description: t('categories.monthly.description') },
+      { key: 'weekly', label: t('categories.weekly.label'), icon: <Calendar className="h-5 w-5" />, description: t('categories.weekly.description') },
+      { key: 'more', label: t('categories.more.label'), icon: <Timer className="h-5 w-5" />, description: t('categories.more.description') },
     ],
     [t]
   );
@@ -148,10 +192,16 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
     let cancelled = false;
     void packageUserApi.getPackages().then((response) => {
       if (cancelled) return;
-      if (response.code === 20000) setPackages(response.data || []);
-      else setError(response.msg || t('tab.catalogError'));
+      if (response.code === 20000) {
+        const list = response.data || [];
+        hasPackagesRef.current = true;
+        setPackages(list);
+        writeUserCache('packages', list);
+      } else if (!hasPackagesRef.current) {
+        setError(response.msg || t('tab.catalogError'));
+      }
     }).catch((err: unknown) => {
-      if (!cancelled) setError(err instanceof Error ? err.message : t('tab.networkError'));
+      if (!cancelled && !hasPackagesRef.current) setError(err instanceof Error ? err.message : t('tab.networkError'));
     }).finally(() => {
       if (!cancelled) setLoading(false);
     });
@@ -178,16 +228,20 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
       return;
     }
     let cancelled = false;
-    setTeamMembershipLoading(true);
+    if (!hasTeamCacheRef.current) setTeamMembershipLoading(true);
     void teamUserApi.getTeam()
       .then((response) => {
         if (cancelled) return;
+        if (response.code === 20000 && response.data) {
+          hasTeamCacheRef.current = true;
+          writeUserCache('team', response.data);
+        }
         const currentTeam = response.code === 20000 ? response.data?.team : null;
         setTeamMembershipBlocked(Boolean(currentTeam));
         setTeamMembershipName(currentTeam?.team_name || t('tab.defaultTeamName'));
       })
       .catch(() => {
-        if (!cancelled) {
+        if (!cancelled && !hasTeamCacheRef.current) {
           setTeamMembershipBlocked(false);
           setTeamMembershipName('');
         }
@@ -205,10 +259,14 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
       setSubscriptionLoading(false);
       return;
     }
-    setSubscriptionLoading(true);
+    if (!hasUserInfoCacheRef.current) setSubscriptionLoading(true);
     try {
       const response = await userInfoApi.getUserInfo();
       if (response.code !== 20000) throw new Error(response.msg || t('tab.currentPackageError'));
+      if (response.data) {
+        hasUserInfoCacheRef.current = true;
+        writeUserCache('userInfo', response.data);
+      }
       const active = response.data?.user_active_packages;
       if (active?.package_id && active.status !== 'frozen') {
         const priority = Number(active.priority);
@@ -219,8 +277,10 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
       }
       setSubscriptionError('');
     } catch (err) {
-      setActiveSubscription(null);
-      setSubscriptionError(err instanceof Error ? err.message : t('tab.currentPackageError'));
+      if (!hasUserInfoCacheRef.current) {
+        setActiveSubscription(null);
+        setSubscriptionError(err instanceof Error ? err.message : t('tab.currentPackageError'));
+      }
     } finally {
       setSubscriptionLoading(false);
     }
@@ -310,6 +370,7 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
       }
     }
   };
+
   const refreshCheckout = async (checkoutId: string) => {
     if (!selectedPackage) return;
     await createOrder(selectedPackage, checkoutId);
@@ -333,8 +394,7 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
         const nextOrder = { ...response.data, qr_code: response.data.qr_code || '', pay_type: response.data.pay_type as PaymentMethod, invoice_snapshot: response.data.invoice_snapshot || null } as OrderInfo;
         setInvoiceOrder(nextOrder);
         return nextOrder;
-      }
-      else {
+      } else {
         toast.error(response.msg || t('tab.createInvoiceOrderFailed'));
         return null;
       }
@@ -471,7 +531,7 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
     };
   };
 
-  const subscriptionButton = (pkg: PackageInfoResponse, className: string, style?: React.CSSProperties) => {
+  const subscriptionButton = (pkg: PackageInfoResponse, emphasis: 'primary' | 'secondary') => {
     const action = purchaseAction(pkg);
     const processing = firstOrderPackageId === pkg.id;
     const purchasable = isPurchasablePackage(pkg);
@@ -484,18 +544,22 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
       : subscriptionLoading ? t('purchase.checkingLevel')
       : subscriptionError ? t('purchase.levelLoadFailed')
       : action.label;
-    const button = <button
-      className={`hero-button ${className}`}
-      disabled={disabled}
-      onClick={() => void createOrder(pkg)}
-      style={style}
-    >
-      {processing ? <><div className="loading-spinner" />{t('purchase.processing')}</> : label}
-    </button>;
+    const button = (
+      <Button
+        variant={emphasis === 'primary' ? 'primary' : 'outline'}
+        size="md"
+        className="h-11 w-full"
+        disabled={disabled}
+        loading={processing}
+        onClick={() => void createOrder(pkg)}
+      >
+        {processing ? t('purchase.processing') : label}
+      </Button>
+    );
     return action.hint && !teamMembershipLoading && !teamMembershipBlocked && !subscriptionLoading && !subscriptionError && purchasable ? (
-      <Tooltip content={action.hint} placement="top" className="max-w-xs">
+      <SimpleTooltip content={<span className="block max-w-xs whitespace-normal leading-snug">{action.hint}</span>} side="top">
         <span className="block w-full" tabIndex={0}>{button}</span>
-      </Tooltip>
+      </SimpleTooltip>
     ) : button;
   };
 
@@ -504,398 +568,401 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
     const selected = mobilePlan === pkg;
     const action = purchaseAction(pkg);
     return (
-      <article key={pkg.id} className={`rounded-2xl border bg-content1 p-4 ${selected ? 'border-primary ring-1 ring-primary' : 'border-default-200'}`}>
-        <button type="button" className="flex w-full items-start justify-between gap-3 text-left" disabled={firstOrderPackageId !== null || !isPurchasablePackage(pkg)} onClick={() => setMobileSelectedPackageId(pkg.id)} aria-pressed={selected}>
-          <span className="min-w-0"><strong className="block">{pkg.package_name}</strong><span className="text-sm text-default-500">{pkg.level} · {getDurationText(pkg.duration)}</span></span>
-          <span className="shrink-0 text-right"><strong className="block text-xl text-primary">{pkg.price === null ? t('pricing.unavailable') : `¥${pkg.price}`}</strong>
-            {pkg.price !== null && !isSupremePackage(pkg) && shouldShowMonthlyPrice(pkg.duration) && <span className="text-xs text-default-500">{t('pricing.monthlyApprox', { price: calculateMonthlyPrice(pkg.price, pkg.duration), duration: formatDuration('days', 30) })}</span>}
+      <article
+        key={pkg.id}
+        className={`rounded-2xl border bg-[var(--a-surface)] p-4 transition-colors ${
+          selected ? 'border-[var(--a-primary)] ring-1 ring-[var(--a-primary)]' : 'border-[var(--a-border)]'
+        }`}
+      >
+        <button
+          type="button"
+          className="flex w-full items-start justify-between gap-3 text-left"
+          disabled={firstOrderPackageId !== null || !isPurchasablePackage(pkg)}
+          onClick={() => setMobileSelectedPackageId(pkg.id)}
+          aria-pressed={selected}
+        >
+          <span className="min-w-0">
+            <strong className="block text-[var(--a-fg)]">{pkg.package_name}</strong>
+            <span className="mt-1 inline-flex flex-wrap items-center gap-1.5 text-sm text-[var(--a-fg-muted)]">
+              <Badge tone={getPackageTierTone(pkg.level)}>{pkg.level}</Badge>
+              <span>{getDurationText(pkg.duration)}</span>
+            </span>
+          </span>
+          <span className="shrink-0 text-right">
+            <strong className="block text-xl text-[var(--a-primary-text)]">
+              {pkg.price === null ? t('pricing.unavailable') : <RollingNumber value={`¥${pkg.price}`} />}
+            </strong>
+            {pkg.price !== null && !isSupremePackage(pkg) && shouldShowMonthlyPrice(pkg.duration) && (
+              <span className="text-xs text-[var(--a-fg-muted)]">
+                {t('pricing.monthlyApprox', { price: calculateMonthlyPrice(pkg.price, pkg.duration), duration: formatDuration('days', 30) })}
+              </span>
+            )}
           </span>
         </button>
-        {selected && action.hint && <p className="mt-2 text-sm text-primary-700">{action.hint}</p>}
-        {pkg.introduce && <details className="mt-2 text-sm text-default-600"><summary className="cursor-pointer py-2">{t('purchase.viewDescription')}</summary><p className="whitespace-pre-line">{pkg.introduce}</p></details>}
+        {selected && action.hint && <p className="mt-2 text-sm text-[var(--a-primary-text)]">{action.hint}</p>}
+        {pkg.introduce && (
+          <details className="group mt-2 text-sm text-[var(--a-fg-muted)]">
+            <summary className="flex cursor-pointer list-none items-center gap-1.5 py-2 font-medium text-[var(--a-fg)] [&::-webkit-details-marker]:hidden">
+              <ChevronRight className="h-4 w-4 shrink-0 text-[var(--a-fg-subtle)] transition-transform duration-150 group-open:rotate-90" />
+              <span>{t('purchase.viewDescription')}</span>
+            </summary>
+            <p className="whitespace-pre-line pl-5">{pkg.introduce}</p>
+          </details>
+        )}
       </article>
     );
   };
 
-
   return (
-    <div
-      className="subscription-tab-wrapper"
-      style={{
-        width: '100%',
-        fontFamily: 'inherit',
-        lineHeight: 'inherit',
-        fontSize: 'inherit',
-        color: 'inherit',
-      }}
-    >
-      {/* 内部样式重置和隔离 */}
-      <style>{`
-        .subscription-tab-wrapper * { box-sizing: border-box; }
-        .subscription-tab-wrapper .subscription-card {
-          all: unset;
-          display: flex;
-          flex-direction: column;
-          position: relative;
-          background: white;
-          border-radius: 12px;
-          border: 1px solid #e5e7eb;
-          transition: all 0.3s ease;
-          overflow: hidden;
-          height: 100%;
-        }
-        .subscription-tab-wrapper .subscription-card:hover {
-          transform: translateY(-2px);
-          box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
-          border-color: #3b82f6;
-        }
-        .subscription-tab-wrapper .subscription-card.supreme {
-          background: #fff;
-          border-color: #e7def4;
-          box-shadow: 0 8px 24px rgba(91, 57, 142, 0.08);
-        }
-        .subscription-tab-wrapper .subscription-card.supreme:hover {
-          border-color: #cbb9e4;
-          box-shadow: 0 12px 28px rgba(91, 57, 142, 0.12);
-        }
-        .subscription-tab-wrapper .supreme-level {
-          display: inline-flex;
-          align-items: center;
-          border-radius: 9999px;
-          padding: 4px 10px;
-          background: #f2ecfa;
-          color: #6f5297;
-          font-size: 12px;
-          font-weight: 600;
-          line-height: 1.25;
-        }
-        .subscription-tab-wrapper .subscription-card.supreme .package-price {
-          background: #faf8fd;
-        }
-        .subscription-tab-wrapper .subscription-card.supreme .price-amount {
-          color: #7655a5;
-        }
-        .subscription-tab-wrapper .subscription-card.popular {
-          border: 1px solid #3b82f6;
-          position: relative;
-        }
-        .subscription-tab-wrapper .subscription-card.popular::before {
-          content: '';
-          position: absolute;
-          top: 0; left: 0; right: 0;
-          height: 4px;
-          background: #3b82f6;
-        }
-        .subscription-tab-wrapper .popular-badge {
-          position: absolute;
-          top: 0;
-          left: 50%;
-          transform: translateX(-50%);
-          background: #3b82f6;
-          color: white;
-          padding: 4px 12px;
-          border-radius: 0 0 8px 8px;
-          font-size: 11px;
-          font-weight: 600;
-          white-space: nowrap;
-          z-index: 10;
-          box-shadow: 0 2px 8px rgba(59, 130, 246, 0.3);
-        }
-        .subscription-tab-wrapper .card-body {
-          padding: 24px;
-          display: flex;
-          flex-direction: column;
-          height: 100%;
-          min-height: 420px;
-        }
-        .subscription-tab-wrapper .package-header { text-align: center; margin-bottom: 20px; }
-        .subscription-tab-wrapper .package-title {
-          font-size: 20px;
-          font-weight: 700;
-          margin: 0 0 12px 0;
-          color: #1f2937;
-          line-height: 1.2;
-        }
-        .subscription-tab-wrapper .package-badges {
-          display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;
-        }
-        .subscription-tab-wrapper .package-price {
-          text-align: center; margin: 20px 0; padding: 16px;
-          background: #f8fafc; border-radius: 8px;
-        }
-        .subscription-tab-wrapper .price-main {
-          display: flex; align-items: baseline; justify-content: center; gap: 4px; margin-bottom: 8px;
-        }
-        .subscription-tab-wrapper .price-amount {
-          font-size: 32px; font-weight: 800; color: #3b82f6; line-height: 1;
-        }
-        .subscription-tab-wrapper .price-unit { font-size: 14px; color: #6b7280; font-weight: 500; }
-        .subscription-tab-wrapper .price-daily { font-size: 13px; color: #9ca3af; margin: 0; font-weight: 400; }
-        .subscription-tab-wrapper .package-description { flex: 1; margin: 16px 0 24px 0; }
-        .subscription-tab-wrapper .description-box {
-          background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px;
-          padding: 16px; min-height: 80px;
-          display: flex; align-items: center; justify-content: center;
-        }
-        .subscription-tab-wrapper .description-text {
-          font-size: 14px; color: #4b5563; line-height: 1.5; text-align: center; margin: 0;
-        }
-        .subscription-tab-wrapper .subscribe-button { margin-top: auto; }
-        .subscription-tab-wrapper .hero-button {
-          width: 100%; height: 44px; border-radius: 8px;
-          font-weight: 600; font-size: 14px;
-          transition: all 0.2s ease;
-          border: none; cursor: pointer;
-          display: flex; align-items: center; justify-content: center; gap: 8px;
-        }
-        .subscription-tab-wrapper .hero-button.primary { background: #3b82f6; color: white; }
-        .subscription-tab-wrapper .hero-button.primary:hover {
-          background: #2563eb; transform: translateY(-1px);
-          box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
-        }
-        .subscription-tab-wrapper .hero-button.secondary {
-          background: white; color: #374151; border: 1px solid #d1d5db;
-        }
-        .subscription-tab-wrapper .hero-button.secondary:hover {
-          background: #f9fafb; border-color: #9ca3af;
-        }
-        .subscription-tab-wrapper .hero-button:disabled,
-        .subscription-tab-wrapper .hero-button:disabled:hover {
-          opacity: 0.7; cursor: not-allowed; transform: none !important;
-          box-shadow: none; background: #e5e7eb; color: #6b7280; border-color: #e5e7eb;
-        }
-        .subscription-tab-wrapper .loading-spinner {
-          width: 16px; height: 16px;
-          border: 2px solid transparent;
-          border-top: 2px solid currentColor;
-          border-radius: 50%;
-          animation: spin 1s linear infinite;
-        }
-        @keyframes spin { to { transform: rotate(360deg); } }
-        .subscription-tab-wrapper .divider {
-          height: 1px; background: #e5e7eb; margin: 16px 0; border: none;
-        }
-        .subscription-tab-wrapper [data-slot="tabList"] {
-          backdrop-filter: blur(8px);
-          background: rgba(255, 255, 255, 0.95);
-        }
-        .subscription-tab-wrapper [data-slot="tab"]:not([data-selected="true"]):hover {
-          background: rgba(59, 130, 246, 0.08);
-          transform: translateY(-1px);
-          box-shadow: 0 2px 8px rgba(30, 104, 224, 0.15);
-        }
-        .subscription-tab-wrapper [data-slot="cursor"] {
-          background: linear-gradient(135deg, rgba(59, 130, 246, 0.08) 0%, rgba(59, 130, 246, 0.12) 100%);
-          border: 1px solid rgba(29, 89, 185, 0.15);
-          backdrop-filter: blur(4px);
-        }
-      `}</style>
-
-      <ExpiredPackageNotice expired={limitUsage?.expired_package} />
-
-      {/* 页面标题 + 操作入口 */}
-      <div className={`flex items-center justify-between gap-2 flex-wrap ${isMobileDevice ? 'mb-4' : 'mb-8'}`}>
-        <div className="text-left">
-          <h1 className={isMobileDevice ? 'text-xl font-bold' : 'text-3xl font-bold text-foreground mb-2'}>{t('tab.title')}</h1>
-          {!isMobileDevice && <p className="text-default-500 max-w-md">{t('tab.subtitle')}</p>}
-        </div>
-        {canExchangeCdk && (
-          <div className="flex items-center gap-3">
-            <Button color="primary" variant="flat" onPress={() => openCdkRedeem()}>
+    <UserTabShell
+      icon={<Package />}
+      title={t('tab.title')}
+      subtitle={t('tab.subtitle')}
+      actions={
+        canExchangeCdk ? (
+          <Button
+            variant="secondary"
+            className="border-[var(--a-primary-soft-border)] bg-[var(--a-primary-soft)] text-[var(--a-primary-text)]"
+            onClick={() => openCdkRedeem()}
+          >
+            {t('tab.redeemButton')}
+          </Button>
+        ) : undefined
+      }
+      mobileHeader={
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-xl font-bold text-[var(--a-fg)]">{t('tab.title')}</h1>
+          {canExchangeCdk && (
+            <Button
+              variant="secondary"
+              className="border-[var(--a-primary-soft-border)] bg-[var(--a-primary-soft)] text-[var(--a-primary-text)]"
+              onClick={() => openCdkRedeem()}
+            >
               {t('tab.redeemButton')}
             </Button>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      }
+    >
+      <ExpiredPackageNotice expired={limitUsage?.expired_package} />
 
       {canExchangeCdk && !canPurchaseOnline && (
-        <Card className="mb-6">
-          <CardBody className="p-5 sm:p-6">
-            <div className="flex items-start gap-4 mb-4">
-              <div className="w-10 h-10 rounded-xl bg-warning/10 flex items-center justify-center flex-shrink-0">
-                <Package className="w-5 h-5 text-warning" />
+        <Card>
+          <CardContent className="p-5 sm:p-6">
+            <div className="mb-4 flex items-start gap-4">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--a-warning-border)] bg-[var(--a-warning-soft)] text-[var(--a-warning)]">
+                <Package className="h-5 w-5" />
               </div>
               <div className="flex-1">
-                <h3 className="font-semibold text-lg text-default-900 mb-1">{t('tab.redeemButton')}</h3>
-                <p className="text-sm text-default-500">{t('cdk.cardDescription')}</p>
+                <h3 className="mb-1 text-lg font-semibold text-[var(--a-fg)]">{t('tab.redeemButton')}</h3>
+                <p className="text-sm text-[var(--a-fg-muted)]">{t('cdk.cardDescription')}</p>
               </div>
             </div>
-            <div className="flex gap-3 items-start">
-              <Input value={cdkCode} onChange={(e) => setCdkCode(e.target.value.toUpperCase())} placeholder={t('cdk.inputPlaceholder')} className="flex-1" />
-              <Button color="primary" isDisabled={!cdkCode.trim()} onPress={() => openCdkRedeem(cdkCode)} className="px-6">{t('cdk.redeem')}</Button>
+            <div className="flex items-start gap-3">
+              <Input
+                value={cdkCode}
+                onChange={(e) => setCdkCode(e.target.value.toUpperCase())}
+                placeholder={t('cdk.inputPlaceholder')}
+                className="flex-1"
+              />
+              <Button
+                variant="primary"
+                disabled={!cdkCode.trim()}
+                onClick={() => openCdkRedeem(cdkCode)}
+                className="px-6"
+              >
+                {t('cdk.redeem')}
+              </Button>
             </div>
-          </CardBody>
+          </CardContent>
         </Card>
       )}
 
       {canPurchaseOnline && (
-      <Card className="mb-6 border border-primary/10 bg-primary/5 shadow-sm">
-        <CardBody className="p-4 sm:p-5">
-          <button type="button" onClick={() => setShowSubscriptionGuide((p) => !p)} className="w-full flex items-center justify-between gap-4 text-left">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center"><Info className="w-4 h-4 text-primary" /></div>
-              <div><div className="font-semibold text-default-900">{t('guide.title')}</div><div className="text-sm text-default-500"><Trans i18nKey="guide.summary" ns="user-sub" components={{ b: <span className="font-bold text-default-700" /> }} /></div></div>
-            </div>
-            <ChevronDown className={`w-4 h-4 text-default-500 transition-transform ${showSubscriptionGuide ? 'rotate-180' : ''}`} />
-          </button>
-          {showSubscriptionGuide && <div className="mt-4 rounded-xl bg-white/80 border border-default-100 px-4 py-3 text-sm leading-7">
-            {subscriptionNotice ? <div className="prose prose-sm max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_strong]:text-default-900 [&_strong]:font-semibold"><ReactMarkdown remarkPlugins={[remarkGfm]}>{subscriptionNotice}</ReactMarkdown></div> : <div className="text-default-700">{t('guide.fallback')}</div>}
-          </div>}
-        </CardBody>
-      </Card>
-      )}
-      {teamMembershipBlocked && canPurchaseOnline && (
-        <Alert
-          className="mb-6"
-          color="warning"
-          variant="flat"
-          title={t('tab.teamAlertTitle')}
-          description={t('tab.teamAlertDescription', { name: teamMembershipName })}
-          endContent={canUseTeam ? <Button size="sm" color="warning" variant="flat" onPress={() => navigate('/user-center?tab=team')}>{t('tab.goToTeam')}</Button> : undefined}
-        />
-      )}
-      {subscriptionError && canPurchaseOnline && !teamMembershipBlocked && (
-        <Alert
-          className="mb-6"
-          color="warning"
-          title={t('tab.levelUnknownTitle')}
-          description={subscriptionError}
-          endContent={<Button size="sm" color="warning" variant="flat" onPress={() => void fetchActiveSubscription()}>{t('tab.retry')}</Button>}
-        />
+        <Card className="border-[var(--a-primary-soft-border)] bg-[var(--a-primary-soft)]">
+          <CardContent className="p-4 sm:p-5">
+            <button
+              type="button"
+              onClick={() => setShowSubscriptionGuide((p) => !p)}
+              className="flex w-full items-center justify-between gap-4 text-left"
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--a-surface)] text-[var(--a-primary-text)] border border-[var(--a-primary-soft-border)]">
+                  <Info className="h-4 w-4" />
+                </div>
+                <div>
+                  <div className="font-semibold text-[var(--a-fg)]">{t('guide.title')}</div>
+                  <div className="text-sm text-[var(--a-fg-muted)]">
+                    <Trans i18nKey="guide.summary" ns="user-sub" components={{ b: <span className="font-bold text-[var(--a-fg)]" /> }} />
+                  </div>
+                </div>
+              </div>
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 text-[var(--a-fg-muted)] transition-transform ${showSubscriptionGuide ? 'rotate-180' : ''}`}
+              />
+            </button>
+            {showSubscriptionGuide && (
+              <div className="mt-4 rounded-xl border border-[var(--a-border)] bg-[var(--a-surface)] px-4 py-3 text-sm leading-7 text-[var(--a-fg)]">
+                {subscriptionNotice ? (
+                  <div className="prose prose-sm max-w-none text-[var(--a-fg)] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_strong]:font-semibold [&_strong]:text-[var(--a-fg)]">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{subscriptionNotice}</ReactMarkdown>
+                  </div>
+                ) : (
+                  <div className="text-[var(--a-fg-muted)]">{t('guide.fallback')}</div>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
       )}
 
-      {loading && (
-        <div className="flex flex-col items-center justify-center py-16">
-          <Spinner size="lg" color="primary" />
-          <p className="text-default-500 mt-4">{t('tab.loadingPackages')}</p>
-        </div>
+      {teamMembershipBlocked && canPurchaseOnline && (
+        <Alert tone="warning" title={t('tab.teamAlertTitle')}>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <span>{t('tab.teamAlertDescription', { name: teamMembershipName })}</span>
+            {canUseTeam && (
+              <Button
+                size="xs"
+                variant="warningSoft"
+                className="self-start sm:self-center"
+                onClick={() => navigate('/user-center?tab=team')}
+              >
+                {t('tab.goToTeam')}
+              </Button>
+            )}
+          </div>
+        </Alert>
       )}
+
+      {subscriptionError && canPurchaseOnline && !teamMembershipBlocked && (
+        <Alert tone="warning" title={t('tab.levelUnknownTitle')}>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <span>{subscriptionError}</span>
+            <Button
+              size="xs"
+              variant="warningSoft"
+              className="self-start sm:self-center"
+              onClick={() => void fetchActiveSubscription()}
+            >
+              {t('tab.retry')}
+            </Button>
+          </div>
+        </Alert>
+      )}
+
+      {loading && <PricingSkeleton mobile={isMobileDevice} label={t('tab.loadingPackages')} />}
 
       {error && (
-        <div className="max-w-md mx-auto">
+        <div className="mx-auto max-w-md">
           <Card>
-            <CardBody className="text-center p-8">
-              <AlertCircle className="w-12 h-12 text-danger mx-auto mb-4" />
-              <h3 className="text-lg font-semibold text-danger mb-2">{t('tab.loadFailed')}</h3>
-              <p className="text-default-600 text-sm mb-4">{error}</p>
-              <Button color="danger" variant="light" onPress={() => { setError(''); setLoading(true); setCatalogAttempt((attempt) => attempt + 1); }}>
+            <CardContent className="p-8 text-center">
+              <AlertCircle className="mx-auto mb-4 h-12 w-12 text-[var(--a-danger)]" />
+              <h3 className="mb-2 text-lg font-semibold text-[var(--a-danger)]">{t('tab.loadFailed')}</h3>
+              <p className="mb-4 text-sm text-[var(--a-fg-muted)]">{error}</p>
+              <Button
+                variant="dangerSoft"
+                onClick={() => {
+                  setError('');
+                  setLoading(true);
+                  setCatalogAttempt((attempt) => attempt + 1);
+                }}
+              >
                 {t('tab.reload')}
               </Button>
-            </CardBody>
+            </CardContent>
           </Card>
         </div>
       )}
 
       {/* 桌面端 Tabs */}
       {!loading && !error && availableCategories.length > 0 && !isMobileDevice && (
-        <div className="mb-8">
+        <div>
           <Tabs
-            selectedKey={selectedCategory}
-            onSelectionChange={(key) => { if (!firstOrderAttempt.current) setSelectedCategory(key as SubscriptionType); }}
-            variant="light"
-            color="primary"
-            size="lg"
-            classNames={{
-              base: 'w-full',
-              tabList: 'gap-4 w-full justify-center bg-content1 rounded-xl p-2 shadow-sm border border-divider/20',
-              cursor: 'w-full bg-primary/10 rounded-lg border border-primary/20 shadow-sm',
-              tab: 'px-4 py-3 h-auto min-h-0 data-[selected=true]:bg-transparent data-[hover-unselected=true]:bg-primary/5 rounded-lg transition-all duration-200',
-              tabContent: 'group-data-[selected=true]:text-primary font-medium',
+            value={selectedCategory}
+            onValueChange={(key) => {
+              if (!firstOrderAttempt.current) setSelectedCategory(key as SubscriptionType);
             }}
+            className="w-full"
           >
-            {availableCategories.map((category) => (
-              <Tab
-                key={category.key}
-                title={
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex-shrink-0 w-5 h-5 transition-colors duration-200 group-data-[selected=true]:text-primary text-default-500">
-                      {category.icon}
-                    </div>
-                    <div className="flex flex-col items-start gap-0.5">
-                      <span className="text-lg font-extrabold leading-none">{category.label}</span>
-                      <div className="flex items-center gap-1.5 opacity-80">
-                        <span className="text-xs text-default-400 leading-none">{category.description}</span>
-                      </div>
-                    </div>
-                  </div>
-                }
-              />
-            ))}
+            <TabsList className="grid w-full auto-cols-fr grid-flow-col gap-2 rounded-xl border border-[var(--a-border)] bg-[var(--a-surface)] p-1.5 shadow-xs">
+              {availableCategories.map((category) => (
+                <TabsTrigger
+                  key={category.key}
+                  value={category.key}
+                  className="group flex items-center justify-center gap-2.5 rounded-lg border border-transparent px-3.5 py-2.5 text-[var(--a-fg-muted)] transition-colors hover:bg-[var(--a-surface-hover)] hover:text-[var(--a-fg)] data-[state=active]:border-[var(--a-primary-soft-border)] data-[state=active]:bg-[var(--a-primary-soft)] data-[state=active]:text-[var(--a-primary-text)] data-[state=active]:after:hidden"
+                >
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center transition-colors">
+                    {category.icon}
+                  </span>
+                  <span className="flex flex-col items-start gap-0.5 text-left">
+                    <span className="text-[15px] font-bold leading-none">{category.label}</span>
+                    <span className="text-[11.5px] font-normal leading-none text-[var(--a-fg-subtle)] group-data-[state=active]:text-[var(--a-primary-text)]">
+                      {category.description}
+                    </span>
+                  </span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
           </Tabs>
         </div>
       )}
 
       {/* 桌面端套餐列表 */}
       {!loading && !error && availableCategories.length > 0 && !isMobileDevice && (
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={selectedCategory}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            transition={{ duration: 0.3 }}
-            className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 max-w-6xl mx-auto"
-          >
-            {groupedPackages[selectedCategory].map((pkg, index) => {
-              const isPopular = mostPopular?.id === pkg.id;
-              const monthlyPrice = calculateMonthlyPrice(Number(pkg.price), pkg.duration);
-              const showMonthlyPrice = !isSupremePackage(pkg) && shouldShowMonthlyPrice(pkg.duration);
+        <div
+          key={selectedCategory}
+          className="mx-auto grid max-w-6xl gap-6 md:grid-cols-2 lg:grid-cols-3"
+        >
+          {groupedPackages[selectedCategory].map((pkg) => {
+            const supreme = isSupremePackage(pkg);
+            const isPopular = mostPopular?.id === pkg.id;
+            const monthlyPrice = calculateMonthlyPrice(Number(pkg.price), pkg.duration);
+            const showMonthlyPrice = !supreme && shouldShowMonthlyPrice(pkg.duration);
+            const isTargeted = String(pkg.id) === targetId;
 
-              return (
-                <motion.div
-                  key={pkg.id}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: index * 0.1, duration: 0.4 }}
-                  className="relative h-full"
-                >
-                  <div className={`subscription-card ${isSupremePackage(pkg) ? 'supreme' : isPopular ? 'popular' : ''} ${String(pkg.id) === targetId ? 'ring-2 ring-primary' : ''}`}>
-                    {isPopular && <div className="popular-badge">{t('pricing.popular')}</div>}
-                    <div className="card-body">
-                      <div className="package-header">
-                        <h3 className="package-title">{pkg.package_name}</h3>
-                        <div className="package-badges">
-                          {isSupremePackage(pkg) ? <span className="supreme-level">{pkg.level}</span> : <Chip size="sm" color="default" variant="flat">{pkg.level}</Chip>}
-                          <Chip size="sm" variant="bordered" startContent={<Timer className="w-3 h-3" />}>
+            return (
+              <div
+                key={pkg.id}
+                className="relative h-full"
+              >
+                  <Card
+                    className={`relative flex h-full flex-col overflow-hidden transition-all duration-200 hover:-translate-y-0.5 ${
+                      supreme
+                        ? 'border-[var(--a-gold-border)] shadow-sm'
+                        : isPopular
+                          ? 'border-[var(--a-primary)] shadow-sm'
+                          : 'border-[var(--a-border)] hover:border-[var(--a-border-strong)]'
+                    } ${isTargeted ? 'ring-2 ring-[var(--a-primary)]' : ''}`}
+                  >
+                    {isPopular && (
+                      <>
+                        <div className="h-1 w-full bg-[var(--a-primary)]" />
+                        <div className="absolute left-1/2 top-0 z-10 -translate-x-1/2 whitespace-nowrap rounded-b-lg bg-[var(--a-primary)] px-3 py-1 text-[11px] font-semibold text-[var(--a-primary-fg)] shadow-xs">
+                          {t('pricing.popular')}
+                        </div>
+                      </>
+                    )}
+                    <CardContent className="flex min-h-[400px] flex-1 flex-col p-6">
+                      <div className={`mb-4 text-center ${isPopular ? 'pt-2' : ''}`}>
+                        <h3 className="mb-3 text-xl font-bold leading-tight text-[var(--a-fg)]">{pkg.package_name}</h3>
+                        <div className="flex flex-wrap justify-center gap-2">
+                          <Badge tone={getPackageTierTone(pkg.level)}>{pkg.level}</Badge>
+                          <Badge tone="neutral">
+                            <Timer className="h-3 w-3" />
                             {getDurationText(pkg.duration)}
-                          </Chip>
+                          </Badge>
                         </div>
                       </div>
-                      <div className="divider" />
+                      <Separator className="my-3" />
                       {canPurchaseOnline && (
-                      <div className="package-price">
-                        {pkg.price === null ? <p className="price-daily">{t('pricing.unavailable')}</p> : showMonthlyPrice ? (
-                          <>
-                            <div className="price-main"><span className="price-amount">{t('pricing.approxPrice', { price: monthlyPrice })}</span><span className="price-unit">{t('pricing.perDuration', { duration: formatDuration('days', 30) })}</span></div>
-                            <p className="price-daily">{t('pricing.totalForDuration', { price: pkg.price, duration: getDurationText(pkg.duration) })}</p>
-                          </>
-                        ) : <div className="price-main"><span className="price-amount">¥{pkg.price}</span><span className="price-unit">{t('pricing.perDuration', { duration: getDurationText(pkg.duration) })}</span></div>}
-                      </div>
+                        <div
+                          className={`my-4 rounded-xl border p-4 text-center ${
+                            supreme
+                              ? 'border-[var(--a-gold-border)] bg-[var(--a-gold-soft)]'
+                              : 'border-[var(--a-border)] bg-[var(--a-surface-subtle)]'
+                          }`}
+                        >
+                          {pkg.price === null ? (
+                            <p className="text-sm text-[var(--a-fg-muted)]">{t('pricing.unavailable')}</p>
+                          ) : showMonthlyPrice ? (
+                            <>
+                              <div className="mb-1.5 flex items-baseline justify-center gap-1">
+                                <span className={`text-3xl font-extrabold leading-none ${supreme ? 'text-[var(--a-gold-fg)]' : 'text-[var(--a-primary-text)]'}`}>
+                                  <RollingNumber value={t('pricing.approxPrice', { price: monthlyPrice })} />
+                                </span>
+                                <span className="text-sm font-medium text-[var(--a-fg-muted)]">
+                                  {t('pricing.perDuration', { duration: formatDuration('days', 30) })}
+                                </span>
+                              </div>
+                              <p className="text-xs text-[var(--a-fg-subtle)]">
+                                {t('pricing.totalForDuration', { price: pkg.price, duration: getDurationText(pkg.duration) })}
+                              </p>
+                            </>
+                          ) : (
+                            <div className="flex items-baseline justify-center gap-1">
+                              <span className={`text-3xl font-extrabold leading-none ${supreme ? 'text-[var(--a-gold-fg)]' : 'text-[var(--a-primary-text)]'}`}>
+                                <RollingNumber value={`¥${pkg.price}`} />
+                              </span>
+                              <span className="text-sm font-medium text-[var(--a-fg-muted)]">
+                                {t('pricing.perDuration', { duration: getDurationText(pkg.duration) })}
+                              </span>
+                            </div>
+                          )}
+                        </div>
                       )}
-                      <div className="package-description"><div className="description-box"><p className="description-text">{pkg.introduce || t('pricing.noDescription')}</p></div></div>
-                      <div className="subscribe-button">
-                        {canPurchaseOnline ? subscriptionButton(pkg, isPopular ? 'primary' : 'secondary') : canExchangeCdk ? <button className={`hero-button ${isPopular ? 'primary' : 'secondary'}`} disabled={pkg.status !== 1} onClick={() => openCdkRedeem()}>{pkg.status === 1 ? t('pricing.activateWithCdk') : t('pricing.unavailableShort')}</button> : null}
+                      <div className="mb-6 mt-2 flex-1">
+                        <div className="flex min-h-[84px] items-center justify-center rounded-xl border border-[var(--a-border)] bg-[var(--a-surface-subtle)] p-4">
+                          <p className="whitespace-pre-line text-center text-sm leading-relaxed text-[var(--a-fg-muted)]">
+                            {pkg.introduce || t('pricing.noDescription')}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  </div>
-                </motion.div>
+                      <div className="mt-auto">
+                        {canPurchaseOnline ? (
+                          subscriptionButton(pkg, isPopular ? 'primary' : 'secondary')
+                        ) : canExchangeCdk ? (
+                          <Button
+                            variant={isPopular ? 'primary' : 'outline'}
+                            size="md"
+                            className="h-11 w-full"
+                            disabled={pkg.status !== 1}
+                            onClick={() => openCdkRedeem()}
+                          >
+                            {pkg.status === 1 ? t('pricing.activateWithCdk') : t('pricing.unavailableShort')}
+                          </Button>
+                        ) : null}
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
               );
             })}
-          </motion.div>
-        </AnimatePresence>
+          </div>
       )}
 
       {/* 移动端套餐列表 */}
       {!loading && !error && packages.length > 0 && isMobileDevice && canPurchaseOnline && (
         <>
           <div className="mb-4 flex flex-wrap gap-2" aria-label={t('pricing.categoryAria')}>
-            {availableCategories.map(category => <button type="button" key={category.key} disabled={firstOrderPackageId !== null} aria-pressed={selectedCategory === category.key} onClick={() => { setSelectedCategory(category.key); setMobileSelectedPackageId(null); }} className={`min-h-11 rounded-xl border px-3 text-sm font-medium ${selectedCategory === category.key ? 'border-primary bg-primary text-white' : 'border-default-200 bg-white text-default-600'}`}>{category.label}</button>)}
+            {availableCategories.map(category => (
+              <button
+                type="button"
+                key={category.key}
+                disabled={firstOrderPackageId !== null}
+                aria-pressed={selectedCategory === category.key}
+                onClick={() => {
+                  setSelectedCategory(category.key);
+                  setMobileSelectedPackageId(null);
+                }}
+                className={`min-h-11 rounded-xl border px-3 text-sm font-medium transition-colors ${
+                  selectedCategory === category.key
+                    ? 'border-[var(--a-primary)] bg-[var(--a-primary)] text-[var(--a-primary-fg)]'
+                    : 'border-[var(--a-border)] bg-[var(--a-surface)] text-[var(--a-fg-muted)]'
+                }`}
+              >
+                {category.label}
+              </button>
+            ))}
           </div>
           <div className="grid grid-cols-1 gap-3 pb-24">{groupedPackages[selectedCategory].map(renderMobilePlan)}</div>
-          <div className="fixed inset-x-0 z-20 border-t border-default-200 bg-content1 px-4 py-3" style={{ bottom: 'var(--center-nav-height, 0px)' }}>
+          <div
+            className="fixed inset-x-0 z-20 border-t border-[var(--a-border)] bg-[var(--a-surface)] px-4 py-3"
+            style={{ bottom: 'var(--center-nav-height, 0px)' }}
+          >
             <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
-              <div className="min-w-0"><p className="truncate text-sm text-default-500">{mobilePlan?.package_name || t('pricing.selectPackage')}</p>{mobilePlan?.price != null && <strong className="text-xl">¥{mobilePlan.price}</strong>}</div>
-              <div className="w-32 shrink-0">{mobilePlan ? subscriptionButton(mobilePlan, 'primary') : <Button fullWidth isDisabled>{t('pricing.confirmPackage')}</Button>}</div>
+              <div className="min-w-0">
+                <p className="truncate text-sm text-[var(--a-fg-muted)]">{mobilePlan?.package_name || t('pricing.selectPackage')}</p>
+                {mobilePlan?.price != null && <strong className="text-xl text-[var(--a-fg)]">¥{mobilePlan.price}</strong>}
+              </div>
+              <div className="w-32 shrink-0">
+                {mobilePlan ? (
+                  subscriptionButton(mobilePlan, 'primary')
+                ) : (
+                  <Button variant="primary" size="md" className="h-11 w-full" disabled>
+                    {t('pricing.confirmPackage')}
+                  </Button>
+                )}
+              </div>
             </div>
           </div>
         </>
@@ -903,30 +970,43 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
 
       {/* 空状态 */}
       {!loading && !error && packages.length === 0 && (
-        <div className="text-center py-16">
-          <Package className="w-16 h-16 mx-auto mb-4 text-default-300" />
-          <h3 className="text-xl font-semibold text-default-600 mb-2">{t('tab.emptyTitle')}</h3>
-          <p className="text-default-400">{t('tab.emptyDescription')}</p>
+        <div className="py-16 text-center">
+          <Package className="mx-auto mb-4 h-16 w-16 text-[var(--a-fg-subtle)]" />
+          <h3 className="mb-2 text-xl font-semibold text-[var(--a-fg)]">{t('tab.emptyTitle')}</h3>
+          <p className="text-sm text-[var(--a-fg-muted)]">{t('tab.emptyDescription')}</p>
         </div>
       )}
 
       {priceChange && canPurchaseOnline && (
-        <Modal isOpen onClose={() => setPriceChange(null)}>
-          <ModalContent>
-            <ModalHeader>{t('priceChange.title')}</ModalHeader>
-            <ModalBody>
-              <p>{t('priceChange.description', { name: priceChange.package.package_name })}</p>
-              <dl className="grid grid-cols-2 gap-2">
-                <dt>{t('priceChange.originalPrice')}</dt><dd>{formatMoney(priceChange.previousPrice)}</dd>
-                <dt>{t('priceChange.currentPrice')}</dt><dd className="font-semibold">{formatMoney(priceChange.package.price)}</dd>
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setPriceChange(null);
+          }}
+        >
+          <DialogContent size="sm">
+            <DialogHeader>
+              <DialogTitle>{t('priceChange.title')}</DialogTitle>
+            </DialogHeader>
+            <DialogBody className="space-y-3 text-sm">
+              <p className="text-[var(--a-fg-muted)]">
+                {t('priceChange.description', { name: priceChange.package.package_name })}
+              </p>
+              <dl className="grid grid-cols-2 gap-2 rounded-lg border border-[var(--a-border)] bg-[var(--a-surface-subtle)] p-3">
+                <dt className="text-[var(--a-fg-muted)]">{t('priceChange.originalPrice')}</dt>
+                <dd className="text-right text-[var(--a-fg)]">{formatMoney(priceChange.previousPrice)}</dd>
+                <dt className="text-[var(--a-fg-muted)]">{t('priceChange.currentPrice')}</dt>
+                <dd className="text-right font-semibold text-[var(--a-primary-text)]">{formatMoney(priceChange.package.price)}</dd>
               </dl>
-            </ModalBody>
-            <ModalFooter>
-              <Button variant="light" onPress={() => setPriceChange(null)}>{t('priceChange.cancel')}</Button>
-              <Button color="primary" onPress={() => void createOrder(priceChange.package)}>{t('priceChange.orderAtNewPrice')}</Button>
-            </ModalFooter>
-          </ModalContent>
-        </Modal>
+            </DialogBody>
+            <DialogFooter>
+              <Button variant="ghost" onClick={() => setPriceChange(null)}>{t('priceChange.cancel')}</Button>
+              <Button variant="primary" onClick={() => void createOrder(priceChange.package)}>
+                {t('priceChange.orderAtNewPrice')}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
 
       <PaymentModal
@@ -965,6 +1045,6 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
         }}
         initialCdk={cdkCode}
       />
-    </div>
+    </UserTabShell>
   );
 };

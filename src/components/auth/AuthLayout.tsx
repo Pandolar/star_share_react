@@ -31,8 +31,8 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title }) => {
           className="text-center"
         >
           {logo && <img className="mx-auto h-12 w-auto" src={logo} alt={brand || t('layout.logoAlt')} />}
-          {identity !== 'self' && brand && <p className="mt-3 text-sm text-default-500">{brand}</p>}
-          <h2 className="mt-6 text-center text-3xl font-extrabold text-default-900">
+          {identity !== 'self' && brand && <p className="mt-2.5 text-[13.5px] font-medium text-neutral-500">{brand}</p>}
+          <h2 className="mt-5 text-center text-[24px] font-bold tracking-[-0.02em] text-neutral-900">
             {title}
           </h2>
         </motion.div>

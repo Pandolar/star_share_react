@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Card, CardBody, Spinner, Button } from '@heroui/react';
-import { Activity, AlertCircle, RefreshCw, Info, Zap } from 'lucide-react';
+import { Activity, RefreshCw, Zap } from 'lucide-react';
+import { Alert, Button, Card, CardContent } from '../../../admin/ui';
+import { QuotaCardSkeleton } from '../components/UserLoadingSkeleton';
 import { resetQuotaApi } from '../../../services/userApi';
 import { QuotaCards, type QuotaProps } from './QuotaCards';
 import { useLimitUsage } from '../../../hooks/useLimitUsage';
@@ -53,60 +54,48 @@ export const UsageSection: React.FC<Partial<QuotaProps>> = ({ usage, user, team 
       {(!mobile || features.online_purchase) && <ExpiredPackageNotice expired={data?.expired_package} />}
       {/* 区块标题 */}
       <div className={`flex flex-wrap items-center gap-3 ${mobile ? 'justify-end' : 'justify-between'}`}>
-        {!mobile && <div className="flex items-center gap-2">
-          <Activity size={18} className="text-primary" />
-          <h2 className="text-lg font-bold text-default-900">{t('usage.title')}</h2>
-        </div>}
+        {!mobile && (
+          <div className="flex items-center gap-2">
+            <Activity size={18} className="text-[var(--a-primary-text)]" />
+            <h2 className="text-lg font-bold text-[var(--a-fg)]">{t('usage.title')}</h2>
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           {showReset && (
             <Button
               size="sm"
-              color="warning"
-              variant="flat"
-              startContent={<Zap size={14} />}
-              onPress={() => setResetModalOpen(true)}
+              variant="warningSoft"
+              onClick={() => setResetModalOpen(true)}
             >
+              <Zap size={14} />
               {t('usage.resetQuota', { price: formatMoney(resetInfo?.price ?? 0) })}
             </Button>
           )}
           <Button
             size="sm"
-            variant="light"
-            color="primary"
-            startContent={<RefreshCw size={14} />}
-            onPress={fetchUsage}
-            isLoading={loading}
+            variant="ghost"
+            className="text-[var(--a-primary-text)] hover:text-[var(--a-primary-text)]"
+            onClick={fetchUsage}
+            loading={loading}
           >
+            {!loading && <RefreshCw size={14} />}
             {t('actions.refresh')}
           </Button>
         </div>
       </div>
 
-      {loading && !data && (
-        <Card>
-          <CardBody className="p-6">
-            <div className="flex items-center justify-center py-10">
-              <Spinner size="lg" color="primary" />
-              <span className="ml-3 text-default-600">{t('state.loading')}</span>
-            </div>
-          </CardBody>
-        </Card>
-      )}
+      {loading && !data && <QuotaCardSkeleton rows={3} label={t('state.loading')} />}
 
       {error && (
         <Card>
-          <CardBody className="p-6">
-            <div className="flex items-start gap-4 p-4 bg-danger/10 rounded-lg">
-              <AlertCircle size={20} className="text-danger flex-shrink-0 mt-1" />
-              <div>
-                <h3 className="font-semibold text-danger mb-2">{t('state.loadFailed')}</h3>
-                <p className="text-default-600 text-sm">{error}</p>
-                <Button size="sm" color="primary" className="mt-3" onPress={fetchUsage}>
-                  {t('actions.retry')}
-                </Button>
-              </div>
-            </div>
-          </CardBody>
+          <CardContent className="p-6">
+            <Alert tone="danger" title={t('state.loadFailed')}>
+              <p className="text-sm text-[var(--a-fg-muted)]">{error}</p>
+              <Button size="sm" variant="primary" className="mt-3" onClick={fetchUsage}>
+                {t('actions.retry')}
+              </Button>
+            </Alert>
+          </CardContent>
         </Card>
       )}
 
@@ -114,9 +103,9 @@ export const UsageSection: React.FC<Partial<QuotaProps>> = ({ usage, user, team 
         <>
           {data.limits.length === 0 ? (
             <Card>
-              <CardBody className="p-8 text-center text-default-500">
+              <CardContent className="p-8 text-center text-sm text-[var(--a-fg-muted)]">
                 {t('usage.empty')}
-              </CardBody>
+              </CardContent>
             </Card>
           ) : (
             <QuotaCards usage={state} user={user} team={team} />
@@ -124,16 +113,11 @@ export const UsageSection: React.FC<Partial<QuotaProps>> = ({ usage, user, team 
 
           {/* 可配置的消耗规则说明 */}
           {data.usage_note && (
-            <Card className="border border-primary/20 bg-primary/5">
-              <CardBody className="p-4">
-                <div className="flex items-start gap-3">
-                  <Info size={18} className="text-primary flex-shrink-0 mt-0.5" />
-                  <div className="text-sm text-default-700 leading-6 whitespace-pre-wrap break-words">
-                    {data.usage_note}
-                  </div>
-                </div>
-              </CardBody>
-            </Card>
+            <Alert tone="info">
+              <div className="whitespace-pre-wrap break-words text-sm leading-6 text-[var(--a-fg)]">
+                {data.usage_note}
+              </div>
+            </Alert>
           )}
         </>
       )}

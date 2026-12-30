@@ -2,8 +2,6 @@
  * Chatwoot 客服组件（SDK 方式）
  * 使用官方 SDK 正确实现用户识别和聊天历史保存
  */
-/// <reference path="../../types/chatwoot.d.ts" />
-
 import { useEffect, useRef } from 'react';
 import { getChatwootBaseUrl, getChatwootWebsiteToken, loadChatwootConfig } from '../../config';
 import { getChatwootGuestSignature, getChatwootUserSignature } from '../../services/chatwootApi';

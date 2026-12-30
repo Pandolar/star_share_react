@@ -12,11 +12,15 @@ const severityMap = {
 
 /**
  * Unified Toast entry:
- * - Inside /star-admin/*: routes through the unified Admin Sonner Toaster (consistent dark/light design)
- * - Outside /star-admin/*: keeps storefront/distributor HeroUI Toast untouched
+ * - Inside /star-admin/* and /user-center*: routes through the unified Veynode Toaster
+ * - Outside those routes: keeps storefront/distributor HeroUI Toast untouched
  */
 export const showToast = (message: string, type: ToastType = 'info') => {
-  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/star-admin')) {
+  if (
+    typeof window !== 'undefined' &&
+    (window.location.pathname.startsWith('/star-admin') ||
+      window.location.pathname.startsWith('/user-center'))
+  ) {
     return adminToast[type](message);
   }
   return addToast({

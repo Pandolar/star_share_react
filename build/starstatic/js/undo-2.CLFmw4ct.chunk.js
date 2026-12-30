@@ -1,1 +1,0 @@
-import{t}from"./createLucideIcon.BIUA-s0b.chunk.js";var e={name:`undo-2`,size:24,node:[[`path`,{d:`M9 14 4 9l5-5`,key:`102s5s`}],[`path`,{d:`M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11`,key:`1hiwst`}]]};e.node;var n=t(e);export{n as t};

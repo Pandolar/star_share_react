@@ -20,6 +20,20 @@ html {
   scrollbar-gutter: stable;
 }
 
+@media (min-width: 768px) {
+  /* 桌面/平板端用户中心固定视口壳层：外层锁死 100dvh，仅主卡片内部滚动且恒留滚动槽，彻底消除切 Tab 抖动 */
+  html:has(.uc-desktop-layout),
+  html:has(.uc-desktop-layout) body {
+    height: 100%;
+    overflow: hidden;
+    scrollbar-gutter: auto;
+  }
+}
+
+.uc-main-scroll {
+  scrollbar-gutter: stable;
+}
+
 body {
   font-family: var(--font-sans);
   background-color: #fafafa;
@@ -33,6 +47,33 @@ kbd,
 samp {
   font-family: var(--font-mono);
   font-variant-ligatures: none;
+}
+
+/* Compatibility shim for @heroui/theme v2.4.x Tailwind v4 utilities on Tailwind 3.4
+   (keeps storefront/auth/distributor HeroUI controls free of native inner focus outlines). */
+@layer utilities {
+  .outline-solid,
+  .\!outline-solid,
+  .focus-visible\:outline-solid:focus-visible {
+    outline-style: solid;
+  }
+  .shadow-xs,
+  .focus\:shadow-xs:focus {
+    box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+[data-slot='input-wrapper'] input,
+[data-slot='input-wrapper'] textarea {
+  outline: none !important;
+  box-shadow: none !important;
 }
 
 a {
@@ -311,7 +352,7 @@ a {
 .admin-table code { color: var(--admin-text); background: color-mix(in srgb, var(--admin-border) 38%, transparent); border-radius: 4px; padding: 1px 5px; word-break: break-all; }
 .admin-method-tag { display: inline-block; font-size: 10px; line-height: 1.55; font-weight: 700; border-radius: 4px; padding: 0 5px; background: var(--admin-accent-soft); color: var(--admin-accent); margin-right: 6px; }
 .admin-subline { display: block; color: var(--admin-muted); font-size: 11px; margin-top: 2px; }
-.text-danger { color: var(--admin-bad) !important; } .text-success { color: var(--admin-good) !important; } .text-warning { color: var(--admin-warn) !important; }
+.admin-shell .text-danger { color: var(--admin-bad) !important; } .admin-shell .text-success { color: var(--admin-good) !important; } .admin-shell .text-warning { color: var(--admin-warn) !important; }
 .admin-empty-hint { color: var(--admin-muted); padding: 16px 12px; text-align: center; font-size: 13px; }
 .admin-chart-empty { display: flex; align-items: center; justify-content: center; color: var(--admin-muted); font-size: 12px; border: 1px dashed var(--admin-border); border-radius: 8px; background: var(--admin-surface-2); margin: 4px 0; }
 .admin-sparkline-wrap { color: var(--admin-accent); } .admin-sparkline { display: block; width: 100%; height: auto; min-height: 120px; max-height: 260px; overflow: visible; }

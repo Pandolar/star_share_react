@@ -390,22 +390,22 @@ const LoginPage: React.FC = () => {
           <div className="flex space-x-1 bg-default-100 p-1 rounded-lg">
             <button
               onClick={() => handleLoginMethodChange('email')}
-              className={`flex-1 flex items-center justify-center space-x-2 py-2 px-4 rounded-md text-sm font-medium transition-colors ${loginMethod === 'email'
-                ? 'bg-white text-primary-600 shadow-sm'
-                : 'text-default-500 hover:text-default-700'
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-md text-[14px] transition-colors ${loginMethod === 'email'
+                ? 'bg-white font-semibold text-primary-600 shadow-sm'
+                : 'font-medium text-neutral-600 hover:text-neutral-900'
                 }`}
             >
               <Mail size={16} />
               <span>{t('login.emailTab')}</span>
-              <span className="ml-1 hidden sm:inline-flex items-center rounded-full bg-primary-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-primary-700">
+              <span className="hidden sm:inline-flex items-center rounded-full bg-primary-100 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-primary-700">
                 {t('login.recommend')}
               </span>
             </button>
             <button
               onClick={() => handleLoginMethodChange('wechat')}
-              className={`flex-1 flex items-center justify-center space-x-2 py-2 px-4 rounded-md text-sm font-medium transition-colors ${loginMethod === 'wechat'
-                ? 'bg-white text-primary-600 shadow-sm'
-                : 'text-default-500 hover:text-default-700'
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-md text-[14px] transition-colors ${loginMethod === 'wechat'
+                ? 'bg-white font-semibold text-primary-600 shadow-sm'
+                : 'font-medium text-neutral-600 hover:text-neutral-900'
                 }`}
             >
               <Smartphone size={16} />
@@ -577,6 +577,10 @@ const LoginPage: React.FC = () => {
                       placeholder={t('login.emailPlaceholder')}
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
+                      classNames={{
+                        label: 'text-[13px] font-medium text-neutral-700',
+                        input: 'text-[14px] text-neutral-900 placeholder:text-neutral-400',
+                      }}
                       fullWidth
                       required
                     />
@@ -588,18 +592,22 @@ const LoginPage: React.FC = () => {
                       placeholder={t('shared.passwordPlaceholder')}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
+                      classNames={{
+                        label: 'text-[13px] font-medium text-neutral-700',
+                        input: 'text-[14px] text-neutral-900 placeholder:text-neutral-400',
+                      }}
                       fullWidth
                       required
                       endContent={
                         <button
                           type="button"
                           onClick={() => setShowPassword(!showPassword)}
-                          className="focus:outline-none"
+                          className="focus:outline-none text-neutral-400 hover:text-neutral-600 transition-colors"
                         >
                           {showPassword ? (
-                            <EyeOff className="h-5 w-5 text-default-400" />
+                            <EyeOff className="h-[18px] w-[18px]" />
                           ) : (
-                            <Eye className="h-5 w-5 text-default-400" />
+                            <Eye className="h-[18px] w-[18px]" />
                           )}
                         </button>
                       }
@@ -611,31 +619,31 @@ const LoginPage: React.FC = () => {
                     color="primary"
                     fullWidth
                     disabled={isLoggingIn || (isAgreementRequired && !hasAgreedUserAgreement)}
-                    className="!mt-6"
+                    className="!mt-5 h-11 text-[15px] font-medium tracking-wide"
                   >
                     {isLoggingIn ? <Spinner size="sm" color="white" /> : t('login.submit')}
                   </Button>
                 </form>
 
                 {/* 邮箱登录底部链接 */}
-                <div className="text-center mt-4 space-y-2">
-                  <div className="flex flex-col items-center space-y-2">
+                <div className="mt-5 text-center">
+                  <div className="flex flex-col items-center gap-2.5">
                     <Link
                       to={`/forgot-password${location.search}`}
-                      className="text-xs text-default-400 hover:text-primary-500 transition-colors"
+                      className="text-[13px] font-medium text-neutral-500 transition-colors hover:text-primary-600"
                     >
                       {t('login.forgotPassword')}
                     </Link>
                     {enableRegister && (
-                      <Link
-                        to={`/register${location.search}`}
-                        className="text-sm text-primary-700 hover:text-primary-600 font-medium"
-                      >
+                      <p className="text-[13.5px] text-neutral-500">
                         {t('login.noAccount')}
-                        <span className="ml-1 text-sm text-primary-600 hover:text-primary-700 underline underline-offset-2">
+                        <Link
+                          to={`/register${location.search}`}
+                          className="ml-1 font-semibold text-primary-600 transition-colors hover:text-primary-700 hover:underline underline-offset-4"
+                        >
                           {t('login.registerNow')}
-                        </span>
-                      </Link>
+                        </Link>
+                      </p>
                     )}
                   </div>
                 </div>

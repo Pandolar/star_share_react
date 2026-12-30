@@ -1,9 +1,16 @@
 import { useState } from 'react';
-import { Button, Modal, ModalBody, ModalContent, ModalHeader } from '@heroui/react';
 import { ArrowLeft, Clipboard, Copy, Download, Link as LinkIcon, QrCode, Share2 } from 'lucide-react';
 import QRCodeGenerator from 'qrcode-generator';
-import { useWhiteLabel } from '../../../contexts/WhiteLabelContext';
 import { useTranslation } from 'react-i18next';
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '../../../admin/ui';
+import { useWhiteLabel } from '../../../contexts/WhiteLabelContext';
 import i18n from '../../../i18n';
 import { siteBrand } from '../../../utils/siteBrand';
 import { toast } from '../../../utils/toast';
@@ -111,65 +118,81 @@ function ShareSheet({ link, code, copyText, brand, onClose }: InviteShareProps &
 
   const actionClass = 'h-11 w-full justify-start';
   return (
-    <Modal
-      isOpen
-      onClose={onClose}
-      placement="bottom"
-      hideCloseButton
-      scrollBehavior="inside"
-      classNames={{ base: 'mx-0 my-0 max-h-[85dvh] rounded-b-none rounded-t-2xl' }}
-    >
-      <ModalContent>
-        <ModalHeader className="items-center justify-between gap-2 px-4 py-2">
+    <Dialog open onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogContent
+        hideClose
+        aria-describedby={undefined}
+        className="bottom-0 left-1/2 top-auto max-h-[85dvh] w-full max-w-lg -translate-x-1/2 translate-y-0 rounded-b-none rounded-t-2xl sm:max-h-[85dvh] sm:w-full"
+      >
+        <DialogHeader className="flex-row items-center justify-between gap-2 px-4 py-2 sm:px-4 sm:py-2">
           <div className="flex min-w-0 items-center gap-2">
             {preview && (
-              <Button isIconOnly variant="light" className="h-11 w-11" aria-label={t('share.backToOptions')} onPress={() => setPreview(null)}>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-11 w-11"
+                aria-label={t('share.backToOptions')}
+                onClick={() => setPreview(null)}
+              >
                 <ArrowLeft size={18} />
               </Button>
             )}
-            <h2 className="text-lg font-semibold">{preview?.kind === 'qr' ? t('share.qrTitle') : preview ? t('share.imageTitle') : t('share.moreTitle')}</h2>
+            <DialogTitle className="text-lg font-semibold">
+              {preview?.kind === 'qr' ? t('share.qrTitle') : preview ? t('share.imageTitle') : t('share.moreTitle')}
+            </DialogTitle>
           </div>
-          <Button variant="light" className="h-11 shrink-0" onPress={onClose}>{t('share.close')}</Button>
-        </ModalHeader>
-        <ModalBody className="gap-2 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <Button variant="ghost" className="h-11 shrink-0" onClick={onClose}>
+            {t('share.close')}
+          </Button>
+        </DialogHeader>
+        <DialogBody className="flex flex-col gap-2 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {preview ? (
             <>
               <img
                 src={preview.src}
                 alt={preview.kind === 'qr' ? t('share.posterScan') : code ? t('share.imageAltWithCode', { code }) : t('share.imageAlt')}
-                className={`mx-auto block h-auto max-w-full rounded-xl ${preview.kind === 'qr' ? 'w-56' : 'w-64 border border-default-200'}`}
+                className={`mx-auto block h-auto max-w-full rounded-xl ${preview.kind === 'qr' ? 'w-56' : 'w-64 border border-[var(--a-border)]'}`}
               />
               {preview.kind === 'image' && (
                 <>
-                  <Button color="primary" className="h-11" startContent={<Download size={16} />} onPress={() => downloadInviteImage(preview.src)}>
+                  <Button variant="primary" className="h-11 w-full" onClick={() => downloadInviteImage(preview.src)}>
+                    <Download size={16} />
                     {t('share.downloadImage')}
                   </Button>
-                  <p className="text-center text-sm text-default-600">{t('share.longPressHint')}</p>
+                  <p className="text-center text-sm text-[var(--a-fg-muted)]">{t('share.longPressHint')}</p>
                 </>
               )}
             </>
           ) : (
             <>
               {canShare && (
-                <Button variant="flat" className={actionClass} startContent={<Share2 size={18} />} isLoading={sharing} onPress={share}>
+                <Button variant="secondary" className={actionClass} loading={sharing} onClick={share}>
+                  {!sharing && <Share2 size={18} />}
                   {t('share.systemShare')}
                 </Button>
               )}
-              {shareError && <p role="status" className="text-sm text-danger">{shareError}</p>}
-              <Button variant="flat" className={actionClass} startContent={<Clipboard size={18} />} onPress={() => copyText(`${invitationDetails}\n${link}`, t('share.shareTextCopied'))}>
+              {shareError && <p role="status" className="text-sm text-[var(--a-danger)]">{shareError}</p>}
+              <Button
+                variant="secondary"
+                className={actionClass}
+                onClick={() => copyText(`${invitationDetails}\n${link}`, t('share.shareTextCopied'))}
+              >
+                <Clipboard size={18} />
                 {t('share.copyShareText')}
               </Button>
-              <Button variant="flat" className={actionClass} startContent={<QrCode size={18} />} onPress={() => showPreview('qr')}>
+              <Button variant="secondary" className={actionClass} onClick={() => showPreview('qr')}>
+                <QrCode size={18} />
                 {t('share.showQr')}
               </Button>
-              <Button variant="flat" className={actionClass} startContent={<Download size={18} />} onPress={() => showPreview('image')}>
+              <Button variant="secondary" className={actionClass} onClick={() => showPreview('image')}>
+                <Download size={18} />
                 {t('share.saveImage')}
               </Button>
             </>
           )}
-        </ModalBody>
-      </ModalContent>
-    </Modal>
+        </DialogBody>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -188,25 +211,26 @@ export default function InviteShare({ link, code, copyText }: InviteShareProps) 
   return (
     <div className="grid min-w-0 gap-3">
       {code && (
-        <div className="flex min-w-0 items-center gap-2 rounded-xl border border-default-200 bg-content1 py-1 pl-3 pr-1">
-          <span className="shrink-0 text-sm text-default-600">{t('share.codeLabel')}</span>
-          <span className="min-w-0 flex-1 select-all break-all font-semibold text-foreground">{code}</span>
+        <div className="flex min-w-0 items-center gap-2 rounded-xl border border-[var(--a-border)] bg-[var(--a-surface)] py-1 pl-3 pr-1">
+          <span className="shrink-0 text-sm text-[var(--a-fg-muted)]">{t('share.codeLabel')}</span>
+          <span className="min-w-0 flex-1 select-all break-all font-semibold text-[var(--a-fg)]">{code}</span>
           <Button
-            variant="light"
-            color="primary"
-            className="h-11 shrink-0"
+            variant="ghost"
+            className="h-11 shrink-0 text-[var(--a-primary-text)] hover:text-[var(--a-primary-text)]"
             aria-label={t('share.copyCode')}
-            startContent={<Copy size={16} />}
-            onPress={() => copy(code, t('share.codeCopied'))}
+            onClick={() => copy(code, t('share.codeCopied'))}
           >
+            <Copy size={16} />
             {t('share.copy')}
           </Button>
         </div>
       )}
-      <Button color="primary" className="h-12 w-full" startContent={<LinkIcon size={18} />} onPress={() => copy(link, t('share.linkCopied'))}>
+      <Button variant="primary" className="h-12 w-full" onClick={() => copy(link, t('share.linkCopied'))}>
+        <LinkIcon size={18} />
         {t('share.copyLink')}
       </Button>
-      <Button variant="flat" className="h-11 w-full" startContent={<Share2 size={18} />} onPress={() => setOpen(true)}>
+      <Button variant="secondary" className="h-11 w-full" onClick={() => setOpen(true)}>
+        <Share2 size={18} />
         {t('share.moreTitle')}
       </Button>
       {open && <ShareSheet key={link} link={link} code={code} copyText={copy} brand={brand} onClose={() => setOpen(false)} />}

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@heroui/react';
 import { ChevronDown } from 'lucide-react';
+import { Button } from '../../../../admin/ui';
 
 export default function TeamQuestions({ owner = false }: { owner?: boolean }) {
   const { t } = useTranslation('user-team');
@@ -30,19 +30,43 @@ export default function TeamQuestions({ owner = false }: { owner?: boolean }) {
   ];
 
   const questions = owner ? managing : beforeBuying;
-  return <details className="group/guide rounded-xl border border-default-200 bg-content1 px-4">
-    <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-      {owner ? t('faq.managingTitle') : t('faq.beforeBuyingTitle')}
-      <ChevronDown size={17} className="group-open/guide:rotate-180" />
-    </summary>
-    {questions.slice(0, more ? questions.length : 5).map(([question, answer]) => (
-      <div key={question} className="border-t border-default-100 text-sm">
-        <button type="button" className="flex min-h-12 w-full items-center justify-between gap-2 py-2 text-left" aria-expanded={selected === question} onClick={() => setSelected(selected === question ? '' : question)}>
-          {question}<ChevronDown size={15} className={`shrink-0 ${selected === question ? 'rotate-180' : ''}`} />
-        </button>
-        {selected === question && <p className="pb-4 leading-6 text-default-600">{answer}</p>}
-      </div>
-    ))}
-    {!owner && <Button variant="light" color="primary" className="mb-2 min-h-11 w-full" onPress={() => { setSelected(''); setMore(!more); }}>{more ? t('faq.less') : t('faq.more')}</Button>}
-  </details>;
+  return (
+    <details className="group/guide rounded-xl border border-[var(--a-border)] bg-[var(--a-surface)] px-4">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-[var(--a-fg)] [&::-webkit-details-marker]:hidden">
+        {owner ? t('faq.managingTitle') : t('faq.beforeBuyingTitle')}
+        <ChevronDown size={17} className="text-[var(--a-fg-muted)] transition-transform group-open/guide:rotate-180" />
+      </summary>
+      {questions.slice(0, more ? questions.length : 5).map(([question, answer]) => (
+        <div key={question} className="border-t border-[var(--a-border)] text-sm">
+          <button
+            type="button"
+            className="flex min-h-12 w-full items-center justify-between gap-2 py-2 text-left font-medium text-[var(--a-fg)] transition-colors hover:text-[var(--a-primary-text)]"
+            aria-expanded={selected === question}
+            onClick={() => setSelected(selected === question ? '' : question)}
+          >
+            <span>{question}</span>
+            <ChevronDown
+              size={15}
+              className={`shrink-0 text-[var(--a-fg-muted)] transition-transform ${selected === question ? 'rotate-180' : ''}`}
+            />
+          </button>
+          {selected === question && (
+            <p className="pb-4 leading-6 text-[var(--a-fg-muted)]">{answer}</p>
+          )}
+        </div>
+      ))}
+      {!owner && (
+        <Button
+          variant="ghost"
+          className="mb-2 min-h-11 w-full text-[var(--a-primary-text)]"
+          onClick={() => {
+            setSelected('');
+            setMore(!more);
+          }}
+        >
+          {more ? t('faq.less') : t('faq.more')}
+        </Button>
+      )}
+    </details>
+  );
 }

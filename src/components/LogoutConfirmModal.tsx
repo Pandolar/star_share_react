@@ -1,17 +1,18 @@
 /**
- * 退出登录确认弹窗组件
+ * 退出登录确认弹窗组件（Radix Dialog + Veynode UI，零 HeroUI）
  */
 import React from 'react';
-import {
-  Modal,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalFooter,
-  Button
-} from '@heroui/react';
+import { useTranslation } from 'react-i18next';
 import { LogOut, AlertTriangle } from 'lucide-react';
-import { motion } from 'framer-motion';
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../admin/ui';
 
 interface LogoutConfirmModalProps {
   isOpen: boolean;
@@ -22,82 +23,50 @@ interface LogoutConfirmModalProps {
 export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = ({
   isOpen,
   onOpenChange,
-  onConfirm
+  onConfirm,
 }) => {
+  const { t } = useTranslation('common', { keyPrefix: 'logoutModal' });
+
   return (
-    <Modal
-      isOpen={isOpen}
-      onOpenChange={onOpenChange}
-      size="md"
-      placement="center"
-      classNames={{
-        backdrop: "bg-black/50 backdrop-blur-sm",
-        base: "border-none shadow-2xl",
-        header: "border-b border-default-200",
-        footer: "border-t border-default-200",
-      }}
-    >
-      <ModalContent>
-        {(onClose) => (
-          <>
-            <ModalHeader className="flex flex-col gap-1 text-center">
-              <motion.div
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                transition={{ type: "spring", duration: 0.3 }}
-                className="flex justify-center mb-2"
-              >
-                <div className="w-12 h-12 bg-orange-100 rounded-full flex items-center justify-center">
-                  <AlertTriangle className="w-6 h-6 text-orange-600" />
-                </div>
-              </motion.div>
-              <h3 className="text-xl font-semibold text-default-900">确认退出登录</h3>
-            </ModalHeader>
-            
-            <ModalBody className="text-center">
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.3, delay: 0.1 }}
-              >
-                <p className="text-default-600 mb-3">
-                  您确定要退出登录吗？
-                </p>
-                <p className="text-sm text-default-500">
-                  这将清除登录状态和本次会话缓存；下次登录会重新获取最新套餐信息
-                </p>
-              </motion.div>
-            </ModalBody>
-            
-            <ModalFooter className="justify-center gap-3">
-              <Button
-                variant="light"
-                onPress={onClose}
-                className="min-w-[100px] font-medium"
-              >
-                取消
-              </Button>
-              <motion.div
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-              >
-                <Button
-                  color="danger"
-                  variant="solid"
-                  onPress={() => {
-                    onConfirm();
-                    onClose();
-                  }}
-                  className="min-w-[100px] font-medium"
-                  startContent={<LogOut size={16} />}
-                >
-                  退出登录
-                </Button>
-              </motion.div>
-            </ModalFooter>
-          </>
-        )}
-      </ModalContent>
-    </Modal>
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+      <DialogContent size="sm" hideClose={false}>
+        <DialogHeader className="flex-col items-center border-b border-[var(--a-border)] px-11 pb-4 text-center sm:px-12">
+          <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--a-warning-soft)] text-[var(--a-warning)]">
+            <AlertTriangle className="h-5 w-5" />
+          </div>
+          <DialogTitle className="text-[16px] font-semibold text-[var(--a-fg)]">
+            {t('title')}
+          </DialogTitle>
+        </DialogHeader>
+
+        <DialogBody className="space-y-2 text-center">
+          <p className="text-[14px] font-medium text-[var(--a-fg)]">{t('confirm')}</p>
+          <p className="text-[13px] leading-relaxed text-[var(--a-fg-muted)]">{t('description')}</p>
+        </DialogBody>
+
+        <DialogFooter className="justify-center gap-2.5">
+          <Button
+            variant="secondary"
+            size="md"
+            className="min-w-[100px]"
+            onClick={() => onOpenChange(false)}
+          >
+            {t('cancel')}
+          </Button>
+          <Button
+            variant="danger"
+            size="md"
+            className="min-w-[104px]"
+            onClick={() => {
+              onConfirm();
+              onOpenChange(false);
+            }}
+          >
+            <LogOut className="h-4 w-4" />
+            {t('logout')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }; 

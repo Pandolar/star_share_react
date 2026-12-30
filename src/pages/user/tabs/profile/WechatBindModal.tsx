@@ -1,14 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Modal,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalFooter,
-  Spinner,
-} from '@heroui/react';
 import { MessageCircle, AlertCircle } from 'lucide-react';
+import {
+  Alert,
+  Button,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  VeynodeSpinner,
+} from '../../../../admin/ui';
 import { getWechatQRCode, checkWechatLoginStatus } from '../../../../services/authApi';
 import { userInfoApi } from '../../../../services/userApi';
 import { getCookie } from '../../../../utils/cookies';
@@ -148,199 +151,143 @@ export const WechatBindModal: React.FC<WechatBindModalProps> = ({ isOpen, onClos
 
   return (
     <>
-      <Modal isOpen={isOpen} onClose={handleClose} placement="center" size="md">
-        <ModalContent>
-          <ModalHeader className="flex flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <MessageCircle size={20} className="text-success" />
+      <Dialog open={isOpen} onOpenChange={(open) => { if (!open) handleClose(); }}>
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <MessageCircle size={18} className="text-[var(--a-success)]" aria-hidden="true" />
               <span>{t('wechat.title')}</span>
-            </div>
-          </ModalHeader>
-          <ModalBody className="text-center">
+            </DialogTitle>
+          </DialogHeader>
+          <DialogBody className="text-center">
             <div className="space-y-4">
-              <p className="text-sm text-default-600">{t('wechat.scanHint')}</p>
+              <p className="text-sm text-[var(--a-fg-muted)]">{t('wechat.scanHint')}</p>
               {error && (
-                <div className="p-2 bg-danger/10 border border-danger/20 rounded text-left">
-                  <div className="flex items-start gap-2">
-                    <AlertCircle size={14} className="text-danger flex-shrink-0 mt-0.5" />
-                    <p className="text-xs text-danger">{error}</p>
-                  </div>
-                </div>
+                <Alert tone="danger" className="text-left">
+                  <span className="text-xs text-[var(--a-danger)]">{error}</span>
+                </Alert>
               )}
 
               <div className="flex justify-center">
                 {qrStatus === 'loading' ? (
-                  <div className="w-48 h-48 flex items-center justify-center bg-default-50 border-2 border-dashed border-default-300 rounded-lg">
+                  <div className="flex h-48 w-48 items-center justify-center rounded-xl border-2 border-dashed border-[var(--a-border-strong)] bg-[var(--a-surface-subtle)]">
                     <div className="text-center">
-                      <Spinner size="lg" />
-                      <p className="text-sm text-default-500 mt-2">{t('wechat.generating')}</p>
+                      <VeynodeSpinner className="mx-auto h-6 w-6 text-[var(--a-primary)]" />
+                      <p className="mt-2 text-sm text-[var(--a-fg-muted)]">{t('wechat.generating')}</p>
                     </div>
                   </div>
                 ) : qrStatus === 'active' ? (
                   <div className="relative">
-                    <img src={qrUrl} alt={t('wechat.qrAlt')} className="w-48 h-48 border rounded-lg" />
+                    <img
+                      src={qrUrl}
+                      alt={t('wechat.qrAlt')}
+                      className="h-48 w-48 rounded-xl border border-[var(--a-border)] bg-white p-1"
+                    />
                     {binding && (
-                      <div className="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center rounded-lg">
+                      <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-[rgba(0,0,0,0.55)]">
                         <div className="text-center text-white">
-                          <Spinner size="lg" color="white" />
-                          <p className="text-sm mt-2">{t('wechat.binding')}</p>
+                          <VeynodeSpinner className="mx-auto h-6 w-6 text-white" />
+                          <p className="mt-2 text-sm">{t('wechat.binding')}</p>
                         </div>
                       </div>
                     )}
                   </div>
                 ) : qrStatus === 'scanned' ? (
-                  <div className="w-48 h-48 flex items-center justify-center bg-green-50 border-2 border-green-300 rounded-lg">
+                  <div className="flex h-48 w-48 items-center justify-center rounded-xl border-2 border-[var(--a-success-border)] bg-[var(--a-success-soft)] p-3">
                     <div className="text-center">
-                      <div className="w-12 h-12 bg-green-500 rounded-full flex items-center justify-center mx-auto mb-2">
-                        <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-[var(--a-success)] text-white">
+                        <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
                         </svg>
                       </div>
-                      <p className="text-sm text-green-600">{t('wechat.scanned')}</p>
-                      <p className="text-xs text-green-500">{showRegisteredConfirm ? t('wechat.waitingConfirm') : t('wechat.bindingProgress')}</p>
+                      <p className="text-sm font-medium text-[var(--a-success)]">{t('wechat.scanned')}</p>
+                      <p className="mt-1 text-xs text-[var(--a-fg-muted)]">
+                        {showRegisteredConfirm ? t('wechat.waitingConfirm') : t('wechat.bindingProgress')}
+                      </p>
                     </div>
                   </div>
                 ) : qrStatus === 'registered' ? (
-                  <div className="w-48 h-48 flex items-center justify-center bg-warning-50 border-2 border-warning-300 rounded-lg">
+                  <div className="flex h-48 w-48 items-center justify-center rounded-xl border-2 border-[var(--a-warning-border)] bg-[var(--a-warning-soft)] p-3">
                     <div className="text-center">
-                      <div className="w-12 h-12 bg-warning-500 rounded-full flex items-center justify-center mx-auto mb-2">
-                        <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-[var(--a-warning)] text-white">
+                        <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.732-.833-2.5 0L4.232 15.5c-.77.833.192 2.5 1.732 2.5z" />
                         </svg>
                       </div>
-                      <p className="text-sm text-warning-600 mb-2">{t('wechat.registeredTitle')}</p>
-                      <p className="text-xs text-warning-500 mb-3">{t('wechat.registeredDesc')}</p>
-                      <button
-                        onClick={fetchQR}
-                        style={{
-                          backgroundColor: '#006FEE',
-                          color: '#ffffff',
-                          border: '1px solid #006FEE',
-                          borderRadius: '6px',
-                          padding: '6px 12px',
-                          fontSize: '12px',
-                          fontWeight: '500',
-                          cursor: 'pointer',
-                        }}
-                      >
+                      <p className="mb-1 text-sm font-medium text-[var(--a-warning)]">{t('wechat.registeredTitle')}</p>
+                      <p className="mb-3 text-xs text-[var(--a-fg-muted)]">{t('wechat.registeredDesc')}</p>
+                      <Button size="xs" variant="primary" onClick={fetchQR}>
                         {t('wechat.refetchQr')}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 ) : (
-                  <div className="w-48 h-48 flex items-center justify-center bg-default-50 border-2 border-dashed border-default-300 rounded-lg">
+                  <div className="flex h-48 w-48 items-center justify-center rounded-xl border-2 border-dashed border-[var(--a-border-strong)] bg-[var(--a-surface-subtle)] p-3">
                     <div className="text-center">
-                      <div className="w-12 h-12 bg-default-400 rounded-full flex items-center justify-center mx-auto mb-2">
-                        <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-[var(--a-fg-subtle)] text-white">
+                        <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                         </svg>
                       </div>
-                      <p className="text-sm text-default-500 mb-2">{t('wechat.expired')}</p>
-                      <button
-                        onClick={fetchQR}
-                        style={{
-                          backgroundColor: '#006FEE',
-                          color: '#ffffff',
-                          border: '1px solid #006FEE',
-                          borderRadius: '6px',
-                          padding: '6px 12px',
-                          fontSize: '12px',
-                          fontWeight: '500',
-                          cursor: 'pointer',
-                        }}
-                      >
+                      <p className="mb-2 text-sm text-[var(--a-fg-muted)]">{t('wechat.expired')}</p>
+                      <Button size="xs" variant="primary" onClick={fetchQR}>
                         {t('wechat.refreshQr')}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 )}
               </div>
 
-              <div className="text-center space-y-2">
-                <p className="text-xs text-default-400">{t('wechat.footerHint')}</p>
-                <p className="text-xs text-default-400">
-                  {t('wechat.warning')}
-                </p>
+              <div className="space-y-1.5 text-center">
+                <p className="text-xs text-[var(--a-fg-subtle)]">{t('wechat.footerHint')}</p>
+                <p className="text-xs text-[var(--a-fg-subtle)]">{t('wechat.warning')}</p>
               </div>
             </div>
-          </ModalBody>
-          <ModalFooter>
-            <button
-              onClick={handleClose}
-              style={{
-                backgroundColor: '#ffffff',
-                color: '#404040',
-                border: '1px solid #d4d4d8',
-                borderRadius: '6px',
-                padding: '8px 16px',
-                fontSize: '14px',
-                fontWeight: '500',
-                cursor: 'pointer',
-              }}
-            >
+          </DialogBody>
+          <DialogFooter>
+            <Button variant="outline" onClick={handleClose}>
               {t('actions.cancel')}
-            </button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      <Modal isOpen={showRegisteredConfirm} onClose={() => setShowRegisteredConfirm(false)} placement="center" size="md">
-        <ModalContent>
-          <ModalHeader className="flex flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <AlertCircle size={20} className="text-warning" />
+      <Dialog open={showRegisteredConfirm} onOpenChange={setShowRegisteredConfirm}>
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertCircle size={18} className="text-[var(--a-warning)]" aria-hidden="true" />
               <span>{t('wechat.confirmTitle')}</span>
-            </div>
-          </ModalHeader>
-          <ModalBody>
-            <div className="space-y-2 text-sm text-default-700">
+            </DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            <div className="space-y-2 text-sm text-[var(--a-fg-muted)]">
               <p>{t('wechat.confirmDesc1')}</p>
-              <p className="text-warning-600">{t('wechat.confirmDesc2')}</p>
-              <ul className="list-disc pl-5 space-y-1">
+              <p className="font-medium text-[var(--a-warning)]">{t('wechat.confirmDesc2')}</p>
+              <ul className="list-disc space-y-1 pl-5">
                 <li>{t('wechat.confirmLi1')}</li>
                 <li>{t('wechat.confirmLi2')}</li>
               </ul>
               <p>{t('wechat.confirmDesc3')}</p>
             </div>
-          </ModalBody>
-          <ModalFooter>
-            <button
-              onClick={() => setShowRegisteredConfirm(false)}
-              style={{
-                backgroundColor: '#ffffff',
-                color: '#404040',
-                border: '1px solid #d4d4d8',
-                borderRadius: '6px',
-                padding: '8px 16px',
-                fontSize: '14px',
-                fontWeight: '500',
-                cursor: 'pointer',
-              }}
-            >
+          </DialogBody>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowRegisteredConfirm(false)}>
               {t('actions.cancel')}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="warningSoft"
               onClick={async () => {
                 const token = pendingToken;
                 setShowRegisteredConfirm(false);
                 if (token) await doBind(token);
               }}
-              style={{
-                backgroundColor: '#b45309',
-                color: '#ffffff',
-                border: '1px solid #b45309',
-                borderRadius: '6px',
-                padding: '8px 16px',
-                fontSize: '14px',
-                fontWeight: '500',
-                cursor: 'pointer',
-              }}
             >
               {t('wechat.continueBind')}
-            </button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 };
