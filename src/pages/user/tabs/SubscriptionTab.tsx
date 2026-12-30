@@ -563,13 +563,26 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
     ) : button;
   };
 
-  const mobilePlan = isMobileDevice ? groupedPackages[selectedCategory].find(pkg => pkg.id === mobileSelectedPackageId) : undefined;
-  const renderMobilePlan = (pkg: PackageInfoResponse) => {
+  const buildTierSlotKeys = (items: PackageInfoResponse[]): string[] => {
+    const seen = new Map<string, number>();
+    return items.map((item) => {
+      const level = (item.level || 'pkg').trim().toLowerCase();
+      const idx = seen.get(level) ?? 0;
+      seen.set(level, idx + 1);
+      return `tier-${level}-${idx}`;
+    });
+  };
+
+  const currentPackages = groupedPackages[selectedCategory];
+  const currentSlotKeys = buildTierSlotKeys(currentPackages);
+
+  const mobilePlan = isMobileDevice ? currentPackages.find(pkg => pkg.id === mobileSelectedPackageId) : undefined;
+  const renderMobilePlan = (pkg: PackageInfoResponse, slotKey: string) => {
     const selected = mobilePlan === pkg;
     const action = purchaseAction(pkg);
     return (
       <article
-        key={pkg.id}
+        key={slotKey}
         className={`rounded-2xl border bg-[var(--a-surface)] p-4 transition-colors ${
           selected ? 'border-[var(--a-primary)] ring-1 ring-[var(--a-primary)]' : 'border-[var(--a-border)]'
         }`}
@@ -590,11 +603,15 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
           </span>
           <span className="shrink-0 text-right">
             <strong className="block text-xl text-[var(--a-primary-text)]">
-              {pkg.price === null ? t('pricing.unavailable') : <RollingNumber value={`¥${pkg.price}`} />}
+              {pkg.price === null ? t('pricing.unavailable') : <RollingNumber value={`¥${pkg.price}`} syncKey={`sub:mobile:${slotKey}`} />}
             </strong>
             {pkg.price !== null && !isSupremePackage(pkg) && shouldShowMonthlyPrice(pkg.duration) && (
               <span className="text-xs text-[var(--a-fg-muted)]">
-                {t('pricing.monthlyApprox', { price: calculateMonthlyPrice(pkg.price, pkg.duration), duration: formatDuration('days', 30) })}
+                <RollingNumber
+                  value={t('pricing.monthlyApprox', { price: calculateMonthlyPrice(pkg.price, pkg.duration), duration: formatDuration('days', 30) })}
+                  styledParts={false}
+                  syncKey={`sub:mobile-monthly:${slotKey}`}
+                />
               </span>
             )}
           </span>
@@ -810,10 +827,9 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
       {/* 桌面端套餐列表 */}
       {!loading && !error && availableCategories.length > 0 && !isMobileDevice && (
         <div
-          key={selectedCategory}
           className="mx-auto grid max-w-6xl gap-6 md:grid-cols-2 lg:grid-cols-3"
         >
-          {groupedPackages[selectedCategory].map((pkg) => {
+          {currentPackages.map((pkg, pkgIndex) => {
             const supreme = isSupremePackage(pkg);
             const isPopular = mostPopular?.id === pkg.id;
             const monthlyPrice = calculateMonthlyPrice(Number(pkg.price), pkg.duration);
@@ -822,7 +838,7 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
 
             return (
               <div
-                key={pkg.id}
+                key={currentSlotKeys[pkgIndex]}
                 className="relative h-full"
               >
                   <Card
@@ -864,29 +880,31 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
                         >
                           {pkg.price === null ? (
                             <p className="text-sm text-[var(--a-fg-muted)]">{t('pricing.unavailable')}</p>
-                          ) : showMonthlyPrice ? (
+                          ) : (
                             <>
-                              <div className="mb-1.5 flex items-baseline justify-center gap-1">
+                              <div className={`${showMonthlyPrice ? 'mb-1.5 ' : ''}flex items-baseline justify-center gap-1`}>
                                 <span className={`text-3xl font-extrabold leading-none ${supreme ? 'text-[var(--a-gold-fg)]' : 'text-[var(--a-primary-text)]'}`}>
-                                  <RollingNumber value={t('pricing.approxPrice', { price: monthlyPrice })} />
+                                  <RollingNumber
+                                    value={showMonthlyPrice ? t('pricing.approxPrice', { price: monthlyPrice }) : `¥${pkg.price}`}
+                                    syncKey={`sub:price:${currentSlotKeys[pkgIndex]}`}
+                                  />
                                 </span>
                                 <span className="text-sm font-medium text-[var(--a-fg-muted)]">
-                                  {t('pricing.perDuration', { duration: formatDuration('days', 30) })}
+                                  {t('pricing.perDuration', {
+                                    duration: showMonthlyPrice ? formatDuration('days', 30) : getDurationText(pkg.duration),
+                                  })}
                                 </span>
                               </div>
-                              <p className="text-xs text-[var(--a-fg-subtle)]">
-                                {t('pricing.totalForDuration', { price: pkg.price, duration: getDurationText(pkg.duration) })}
-                              </p>
+                              {showMonthlyPrice && (
+                                <p className="text-xs text-[var(--a-fg-subtle)]">
+                                  <RollingNumber
+                                    value={t('pricing.totalForDuration', { price: pkg.price, duration: getDurationText(pkg.duration) })}
+                                    styledParts={false}
+                                    syncKey={`sub:total:${currentSlotKeys[pkgIndex]}`}
+                                  />
+                                </p>
+                              )}
                             </>
-                          ) : (
-                            <div className="flex items-baseline justify-center gap-1">
-                              <span className={`text-3xl font-extrabold leading-none ${supreme ? 'text-[var(--a-gold-fg)]' : 'text-[var(--a-primary-text)]'}`}>
-                                <RollingNumber value={`¥${pkg.price}`} />
-                              </span>
-                              <span className="text-sm font-medium text-[var(--a-fg-muted)]">
-                                {t('pricing.perDuration', { duration: getDurationText(pkg.duration) })}
-                              </span>
-                            </div>
                           )}
                         </div>
                       )}
@@ -944,7 +962,9 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
               </button>
             ))}
           </div>
-          <div className="grid grid-cols-1 gap-3 pb-24">{groupedPackages[selectedCategory].map(renderMobilePlan)}</div>
+          <div className="grid grid-cols-1 gap-3 pb-24">
+            {currentPackages.map((pkg, idx) => renderMobilePlan(pkg, currentSlotKeys[idx]))}
+          </div>
           <div
             className="fixed inset-x-0 z-20 border-t border-[var(--a-border)] bg-[var(--a-surface)] px-4 py-3"
             style={{ bottom: 'var(--center-nav-height, 0px)' }}
@@ -952,7 +972,11 @@ const SubscriptionCheckout: React.FC<SubscriptionTabProps> = ({ onPaymentOpenCha
             <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="truncate text-sm text-[var(--a-fg-muted)]">{mobilePlan?.package_name || t('pricing.selectPackage')}</p>
-                {mobilePlan?.price != null && <strong className="text-xl text-[var(--a-fg)]">¥{mobilePlan.price}</strong>}
+                {mobilePlan?.price != null && (
+                  <strong className="text-xl text-[var(--a-fg)]">
+                    <RollingNumber value={`¥${mobilePlan.price}`} />
+                  </strong>
+                )}
               </div>
               <div className="w-32 shrink-0">
                 {mobilePlan ? (

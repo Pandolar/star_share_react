@@ -321,7 +321,7 @@ function DesktopOrderHistory({ orders, loading, refreshing, error, fetchOrders }
           )}
         >
           <div className="mb-1 text-2xl font-bold tabular-nums text-[var(--a-primary-text)]">
-            <RollingNumber value={orderStats.total} />
+            <RollingNumber value={orderStats.total} syncKey="orders:total" />
           </div>
           <div className="text-sm text-[var(--a-fg-muted)]">{t('stats.total')}</div>
         </button>
@@ -334,7 +334,7 @@ function DesktopOrderHistory({ orders, loading, refreshing, error, fetchOrders }
           )}
         >
           <div className="mb-1 text-2xl font-bold tabular-nums text-[var(--a-success)]">
-            <RollingNumber value={orderStats.completed} />
+            <RollingNumber value={orderStats.completed} syncKey="orders:completed" />
           </div>
           <div className="text-sm text-[var(--a-fg-muted)]">{t('status.completed')}</div>
         </button>
@@ -347,7 +347,7 @@ function DesktopOrderHistory({ orders, loading, refreshing, error, fetchOrders }
           )}
         >
           <div className="mb-1 text-2xl font-bold tabular-nums text-[var(--a-warning)]">
-            <RollingNumber value={orderStats.pending} />
+            <RollingNumber value={orderStats.pending} syncKey="orders:pending" />
           </div>
           <div className="text-sm text-[var(--a-fg-muted)]">{t('status.pending')}</div>
         </button>
@@ -360,7 +360,7 @@ function DesktopOrderHistory({ orders, loading, refreshing, error, fetchOrders }
           )}
         >
           <div className="mb-1 text-2xl font-bold tabular-nums text-[var(--a-danger)]">
-            <RollingNumber value={orderStats.failed} />
+            <RollingNumber value={orderStats.failed} syncKey="orders:failed" />
           </div>
           <div className="text-sm text-[var(--a-fg-muted)]">{t('status.cancelled')}</div>
         </button>

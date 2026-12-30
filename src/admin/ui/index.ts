@@ -63,7 +63,7 @@ export {
 } from './sheet';
 export { Skeleton } from './skeleton';
 export { VeynodeSpark, VeynodeSpinner, VeynodeLoadingLine } from './spinner';
-export { RollingNumber } from './rolling-number';
+export { RollingNumber, clearRollingNumberHistory } from './rolling-number';
 export { Switch } from './switch';
 export { Tabs, TabsList, TabsTrigger, TabsContent } from './tabs';
 export { AdminToaster, adminToast } from './toaster';

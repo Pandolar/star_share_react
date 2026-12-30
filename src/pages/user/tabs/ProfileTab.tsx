@@ -31,6 +31,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  RollingNumber,
   type BadgeProps,
 } from '../../../admin/ui';
 import { ProfileSkeleton } from '../components/UserLoadingSkeleton';
@@ -608,7 +609,7 @@ export const ProfileTab: React.FC<{ team?: TeamOverview | null }> = ({ team }) =
                         <>
                           <div className="mb-3 flex flex-wrap items-center gap-3">
                             <h3 className="text-lg font-bold text-[var(--a-fg)]">{t('package.current')}</h3>
-                            <Badge tone={userInfo.user_active_packages!.status === 'frozen' ? 'warning' : levelStyle.tone}>
+                            <Badge tone={userInfo.user_active_packages!.status === 'frozen' ? 'warning' : 'success'}>
                               {userInfo.user_active_packages!.status_text || userInfo.user_active_packages!.level}
                             </Badge>
                             {hasFrozenPackages && (
@@ -695,7 +696,11 @@ export const ProfileTab: React.FC<{ team?: TeamOverview | null }> = ({ team }) =
             <Card>
               <CardContent className="p-4 text-center">
                 <div className="mb-1 text-2xl font-bold tabular-nums text-[var(--a-fg)]">
-                  {Math.floor((Date.now() - new Date(userInfo.created_at).getTime()) / (1000 * 60 * 60 * 24))}
+                  <RollingNumber
+                    value={Math.floor((Date.now() - new Date(userInfo.created_at).getTime()) / (1000 * 60 * 60 * 24))}
+                    styledParts={false}
+                    syncKey="profile:registered-days"
+                  />
                 </div>
                 <div className="text-sm text-[var(--a-fg-muted)]">{t('stats.registeredDays')}</div>
               </CardContent>

@@ -1,0 +1,1 @@
+import{n}from"./index.D7NISStn.js";var t=(t,e=`info`)=>n[e](t);export{t};

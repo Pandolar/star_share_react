@@ -637,7 +637,7 @@ export const InviteTab: React.FC = () => {
         { label: t('stats.rewardedOrders'), value: overview?.granted_orders_count ?? 0, icon: Sparkles, color: 'text-[var(--a-success)]' },
         { label: t('stats.totalDuration'), value: formatDuration('days', overview?.total_duration_days ?? 0), icon: Calendar, color: 'text-[var(--a-warning)]' },
         ...(cashbackSummary ? [{ label: t('stats.totalCashback'), value: formatMoney(cashbackTotal), icon: Wallet, color: 'text-[var(--a-success)]' }] : []),
-      ].map(({ label, value, icon: Icon, color }) => (
+      ].map(({ label, value, icon: Icon, color }, idx) => (
         <Card key={label} className="community-card">
           <CardContent className="community-card-body flex flex-col gap-2 p-4 sm:p-5">
             <div className="flex items-center gap-2 text-sm text-[var(--a-fg-muted)]">
@@ -645,7 +645,7 @@ export const InviteTab: React.FC = () => {
               {label}
             </div>
             <div className="text-xl font-bold tabular-nums text-[var(--a-fg)] sm:text-2xl">
-              <RollingNumber value={value} />
+              <RollingNumber value={value} syncKey={`invite:stat:${idx}`} />
             </div>
           </CardContent>
         </Card>

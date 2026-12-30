@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { clearRollingNumberHistory } from '../../../admin/ui/rolling-number';
 import { getCookie } from '../../../utils/cookies';
 import type {
   CompensationItem,
@@ -122,4 +123,5 @@ export function writeUserCache<K extends CacheKey>(
 /** Clear all cached user-center data (call on logout / account switch). */
 export function clearUserCenterCache(): void {
   useUserCenterCache.getState().clearAll();
+  clearRollingNumberHistory();
 }

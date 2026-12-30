@@ -1,1 +1,0 @@
-import{n}from"./index.B8yTPmrk.js";var t=(t,e=`info`)=>n[e](t);export{t};

@@ -139,12 +139,13 @@ function isEmpty(item: LimitUsageItem) {
   return item.limit > 0 && item.remaining === 0;
 }
 
-const QuotaNumberSlot: React.FC<{ value: number; className: string; children?: React.ReactNode }> = ({
+const QuotaNumberSlot: React.FC<{ value: number; syncKey?: string; className: string; children?: React.ReactNode }> = ({
   value,
+  syncKey,
   className,
 }) => (
   <strong className={className}>
-    <RollingNumber value={value} styledParts={false} />
+    <RollingNumber value={value} styledParts={false} syncKey={syncKey} />
   </strong>
 );
 
@@ -206,12 +207,19 @@ export function QuotaCards({ usage, user, team, compact = false }: QuotaProps) {
                       strong: (
                         <QuotaNumberSlot
                           value={remaining}
+                          syncKey={`quota:remaining:${item.scope}:${item.name}:${index}`}
                           className={`${compact ? 'text-3xl' : 'text-3xl md:text-4xl'} ${empty ? 'text-[var(--a-danger)]' : low ? 'text-[var(--a-warning)]' : 'text-[var(--a-success)]'}`}
                         />
                       ),
                     }}
                   />
-                  <span className="ml-auto text-[var(--a-fg-muted)]">{t('quota.used', { used, limit, unit: unitFor(limit) })}</span>
+                  <span className="ml-auto text-[var(--a-fg-muted)]">
+                    <RollingNumber
+                      value={t('quota.used', { used, limit, unit: unitFor(limit) })}
+                      styledParts={false}
+                      syncKey={`quota:used:${item.scope}:${item.name}:${index}`}
+                    />
+                  </span>
                 </div>
                 {!empty && (
                   <div
@@ -224,7 +232,7 @@ export function QuotaCards({ usage, user, team, compact = false }: QuotaProps) {
                     className="h-2.5 overflow-hidden rounded-full bg-[var(--a-surface-subtle)]"
                   >
                     <div
-                      className={`h-full rounded-full ${low ? 'bg-[var(--a-warning)]' : 'bg-[var(--a-success)]'}`}
+                      className={`h-full rounded-full transition-[width] duration-500 ease-out ${low ? 'bg-[var(--a-warning)]' : 'bg-[var(--a-success)]'}`}
                       style={{ width: `${Math.min(100, 100 * remaining / limit)}%` }}
                     />
                   </div>
