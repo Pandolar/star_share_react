@@ -204,15 +204,6 @@ export default defineConfig(({ mode }) => {
             }
             return 'starstatic/media/[name].[hash][extname]';
           },
-          codeSplitting: {
-            groups: [
-              {
-                name: 'heroui',
-                test: /[\\/]node_modules[\\/]@heroui[\\/]/,
-                priority: 30,
-              },
-            ],
-          },
         },
       },
     },

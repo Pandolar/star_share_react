@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
-import { Spinner } from '@heroui/react';
 import { useNavigate } from 'react-router-dom';
+import '../../admin/styles/admin.css';
+import { VeynodeSpinner } from '../../admin/ui';
 import { ChatwootWidget, toggleChatwoot } from '../../components/chat/ChatwootWidget';
 import { useCustomerService } from '../../contexts/CustomerServiceContext';
 
@@ -23,8 +24,8 @@ const CustomerServicePage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        <Spinner />
+      <div className="admin-v2 flex min-h-screen items-center justify-center bg-[var(--a-canvas)]">
+        <VeynodeSpinner className="size-8 text-[var(--a-primary)]" />
       </div>
     );
   }

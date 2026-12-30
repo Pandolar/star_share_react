@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IdentityAvatar } from '../identity/IdentityAvatar';
-import { Copy, CornerUpLeft, Download, FileText, MessageSquareQuote, Undo2 } from 'lucide-react';
+import { ArrowDown, Copy, CornerUpLeft, Download, FileText, MessageSquareQuote, Undo2 } from 'lucide-react';
 import { Button, SimpleTooltip, Skeleton } from '../../admin/ui';
 import { openAdminImageViewer } from '../../admin/lib/imageViewer';
 import i18n from '../../i18n';
@@ -323,7 +323,12 @@ export default function ChatMessageList({
 }: ChatMessageListProps): React.ReactElement {
   const { t } = useTranslation('user-misc', { keyPrefix: 'chat.messageList' });
   const resolvedEmptyText = emptyText ?? t('empty');
+  const scrollerRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const nearBottomRef = useRef(true);
+  const prevConversationKeyRef = useRef(conversationKey);
+  const prevNewestIdRef = useRef<number | undefined>(undefined);
+  const [pendingNewCount, setPendingNewCount] = useState(0);
   const resolvedAttachmentUrlsRef = useRef<Map<string, string>>(new Map());
   const [longPressMenu, setLongPressMenu] = useState<{
     messageId: number;
@@ -356,14 +361,42 @@ export default function ChatMessageList({
       resolvedAttachmentUrlsRef.current.delete(attachmentId);
     }
   }, []);
-  const newestMessageId = messages[messages.length - 1]?.id;
+  const newestMessage = messages[messages.length - 1];
+  const newestMessageId = newestMessage?.id;
+  const newestMessageRole = newestMessage?.role;
+
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
+    bottomRef.current?.scrollIntoView({ behavior, block: 'end' });
+    nearBottomRef.current = true;
+    setPendingNewCount(0);
+  }, []);
+
   useEffect(() => {
     if (loading) return undefined;
-    const frame = window.requestAnimationFrame(() => {
-      bottomRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [conversationKey, loading, newestMessageId]);
+    const conversationChanged = prevConversationKeyRef.current !== conversationKey;
+    const hadPrevious = prevNewestIdRef.current !== undefined;
+    const hasNewer = newestMessageId !== undefined && newestMessageId !== prevNewestIdRef.current;
+    prevConversationKeyRef.current = conversationKey;
+    prevNewestIdRef.current = newestMessageId;
+
+    const shouldSnap =
+      conversationChanged ||
+      !hadPrevious ||
+      nearBottomRef.current ||
+      newestMessageRole === selfRole;
+
+    if (shouldSnap) {
+      const frame = window.requestAnimationFrame(() => {
+        scrollToBottom(conversationChanged || !hadPrevious ? 'auto' : 'smooth');
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+
+    if (hasNewer) {
+      setPendingNewCount((count) => count + 1);
+    }
+    return undefined;
+  }, [conversationKey, loading, newestMessageId, newestMessageRole, scrollToBottom, selfRole]);
   // 撤回事件是独立消息（增量轮询的唯一感知途径）：按 related_message_id 归并到原消息，
   // 事件本身不渲染，这样首屏、after_id、before_id 三条路径都得到同一结果。
   const recallNotices = new Map<number, string>();
@@ -438,10 +471,17 @@ export default function ChatMessageList({
       </div>
     );
   return (
+    <div className="relative h-full min-h-0">
     <div
+      ref={scrollerRef}
       className="h-full min-h-0 space-y-3 overflow-y-auto px-2 py-1"
-      onScroll={() => {
+      onScroll={(event) => {
         if (longPressMenu) setLongPressMenu(null);
+        const el = event.currentTarget;
+        const distanceToBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+        const isNear = distanceToBottom <= 120;
+        nearBottomRef.current = isNear;
+        if (isNear && pendingNewCount > 0) setPendingNewCount(0);
       }}
     >
       {hasMore && (
@@ -703,6 +743,17 @@ export default function ChatMessageList({
         );
       })}
       <div ref={bottomRef} />
+    </div>
+    {pendingNewCount > 0 && (
+      <button
+        type="button"
+        onClick={() => scrollToBottom('smooth')}
+        className="absolute bottom-3 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-[var(--a-primary-soft-border)] bg-[var(--a-surface)] px-3 py-1.5 text-xs font-medium text-[var(--a-primary-text)] shadow-md transition-colors hover:bg-[var(--a-primary-soft)]"
+      >
+        <ArrowDown className="h-3.5 w-3.5" />
+        <span>{pendingNewCount > 1 ? t('newMessagesCount', { count: pendingNewCount }) : t('newMessageSingle')}</span>
+      </button>
+    )}
     </div>
   );
 }

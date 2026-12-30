@@ -2,11 +2,12 @@ import React, { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAdminUIStore } from '../stores/useAdminUIStore';
 import { AdminToaster } from '../ui';
+import '../styles/admin.css';
 
 /**
- * Global route-aware Toaster for every /star-admin/* route — including
- * standalone routes outside AdminShell such as /star-admin/login and /star-admin/service.
- * Subscribes directly to Zustand useAdminUIStore for instant light/dark synchronization.
+ * Global route-aware Toaster for the entire application:
+ * - On /star-admin/*: synchronizes dark/light theme with Zustand useAdminUIStore
+ * - On all user / storefront / auth / distributor routes: renders in crisp light mode
  */
 export const AdminToastHost: React.FC = () => {
   const location = useLocation();
@@ -25,6 +26,5 @@ export const AdminToastHost: React.FC = () => {
     return () => media.removeEventListener('change', sync);
   }, [isAdminRoute, syncSystemDark, syncDocumentTheme]);
 
-  if (!isAdminRoute) return null;
-  return <AdminToaster dark={dark} />;
+  return <AdminToaster dark={isAdminRoute ? dark : false} />;
 };

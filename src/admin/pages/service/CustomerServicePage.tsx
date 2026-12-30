@@ -388,6 +388,11 @@ const CustomerServicePage: React.FC = () => {
   const notifiedMessageAt = useRef(new Map<number, string>());
   const notificationBaselineReady = useRef(false);
   const openConversationRef = useRef<((conversation: AdminCsConversation) => void) | null>(null);
+  const refreshMessagesRef = useRef<(() => Promise<void>) | null>(null);
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  const mobileChatRef = useRef(mobileChat);
+  mobileChatRef.current = mobileChat;
   const notificationPermissionRef = useRef(notificationPermission);
   notificationPermissionRef.current = notificationPermission;
   const soundEnabledRef = useRef(soundEnabled);
@@ -398,13 +403,14 @@ const CustomerServicePage: React.FC = () => {
   const pageSize = 20;
   const loadList = useCallback(
     async (silent = false) => {
-      const isBackground = document.hidden || !document.hasFocus();
+      const isHidden = document.hidden;
+      const isUnfocused = !document.hasFocus();
       const wantsBackgroundAlerts =
         notificationPermissionRef.current === 'granted' || soundEnabledRef.current;
-      if (silent && isBackground && !wantsBackgroundAlerts) return;
+      if (silent && isHidden && !wantsBackgroundAlerts) return;
       const requestKey = `${page}:${filter}:${groupId}:${productId}:${query.trim()}`;
       const now = Date.now();
-      const minIntervalMs = isBackground ? 15_000 : 250;
+      const minIntervalMs = isHidden ? 15_000 : isUnfocused ? 4_000 : 250;
       if (silent && lastListRequest.current.key === requestKey && now - lastListRequest.current.at < minIntervalMs) return;
       lastListRequest.current = { key: requestKey, at: now };
       const requestId = ++listRequestId.current;
@@ -458,11 +464,25 @@ const CustomerServicePage: React.FC = () => {
           if (item.last_message_at) notifiedMessageAt.current.set(item.id, item.last_message_at);
         });
         notificationBaselineReady.current = true;
+        const currentSelected = selectedRef.current;
+        let selectedHasNewerMessage = false;
+        if (currentSelected) {
+          const refreshed = nextRows.find((item) => item.id === currentSelected.id);
+          if (refreshed) {
+            selectedHasNewerMessage = Boolean(
+              (refreshed.last_message_at && refreshed.last_message_at !== currentSelected.last_message_at)
+              || refreshed.admin_unread > 0
+            );
+          }
+        }
         setSelected((current) => {
           if (!current) return null;
           const refreshed = nextRows.find((item) => item.id === current.id);
           return refreshed ? { ...current, ...refreshed, reply_diagnosis: refreshed.reply_diagnosis ?? null } : current;
         });
+        if (selectedHasNewerMessage && !document.hidden) {
+          void refreshMessagesRef.current?.();
+        }
       } catch (error) {
         if (requestId === listRequestId.current && !silent) {
           showToast(error instanceof Error ? error.message : '获取客服会话失败', 'error');
@@ -539,10 +559,12 @@ const CustomerServicePage: React.FC = () => {
     void openConversation(conversation);
   };
   const refreshMessages = useCallback(async () => {
-    if (!selected || !mobileChat || document.hidden || !document.hasFocus()) return;
-    const conversationId = selected.id;
+    const currentSelected = selectedRef.current;
+    if (!currentSelected || !mobileChatRef.current || document.hidden) return;
+    const conversationId = currentSelected.id;
     const requestId = ++refreshRequestId.current;
-    const afterId = messages.length ? messages[messages.length - 1].id : undefined;
+    const currentMessages = messagesRef.current;
+    const afterId = currentMessages.length ? currentMessages[currentMessages.length - 1].id : undefined;
     try {
       const result = await adminApiService.getCsMessages({ conversation_id: conversationId, after_id: afterId, limit: 50 });
       if (requestId !== refreshRequestId.current || activeConversationId.current !== conversationId) return;
@@ -552,23 +574,28 @@ const CustomerServicePage: React.FC = () => {
         if (requestId !== refreshRequestId.current || activeConversationId.current !== conversationId) return;
         const hadOlder = messagesRef.current.length > fresh.messages.length;
         setMessages((current) => {
-          const known = new Set(fresh.messages.map((message) => message.id));
-          return [...current.filter((message) => !known.has(message.id)), ...fresh.messages];
+          const byId = new Map<number, ChatMessage>();
+          for (const message of current) byId.set(message.id, message);
+          for (const message of fresh.messages) byId.set(message.id, message);
+          return Array.from(byId.values()).sort((a, b) => a.id - b.id);
         });
         if (!hadOlder) setHasMoreMessages(fresh.has_more);
         result.messages = fresh.messages;
         result.conversation = fresh.conversation;
-      } else {
+      } else if (result.messages.length > 0 || !afterId) {
         setMessages((current) => {
-          if (!afterId) return result.messages;
-          const known = new Set(current.map((message) => message.id));
-          return [...current, ...result.messages.filter((message) => !known.has(message.id))];
+          if (!afterId) return [...result.messages].sort((a, b) => a.id - b.id);
+          const byId = new Map<number, ChatMessage>();
+          for (const message of current) byId.set(message.id, message);
+          for (const message of result.messages) byId.set(message.id, message);
+          return Array.from(byId.values()).sort((a, b) => a.id - b.id);
         });
       }
       const hasIncoming = result.messages.some((message) => message.role === 'user');
       const latestDelivered = result.messages[result.messages.length - 1];
       let remainingUnread = result.conversation.admin_unread;
-      if (latestDelivered && (hasIncoming || remainingUnread > 0)) {
+      // 仅在窗口真正聚焦时自动标已读；分屏/副屏失焦状态依然实时展示消息，待聚焦再消红点。
+      if (document.hasFocus() && latestDelivered && (hasIncoming || remainingUnread > 0)) {
         remainingUnread = (await adminApiService.markCsRead(conversationId, latestDelivered.id)).unread;
       }
       if (requestId !== refreshRequestId.current || activeConversationId.current !== conversationId) return;
@@ -580,7 +607,8 @@ const CustomerServicePage: React.FC = () => {
     } catch {
       /* 下次轮询重试 */
     }
-  }, [messages, mobileChat, selected]);
+  }, []);
+  refreshMessagesRef.current = refreshMessages;
   const reloadMessages = useCallback(async () => {
     if (!selected) return;
     const conversation = selected;
@@ -793,26 +821,28 @@ const CustomerServicePage: React.FC = () => {
   useEffect(() => {
     const refreshActivePage = () => {
       if (typeof Notification !== 'undefined') setNotificationPermission(Notification.permission);
-      if (document.hidden || !document.hasFocus()) return;
+      if (document.hidden) return;
       const now = Date.now();
       if (now - activeRefreshAt.current < 250) return;
       activeRefreshAt.current = now;
       void loadList(true);
       void refreshMessages();
     };
-    const unsubscribeList = subscribeWorkerHeartbeat('cs-list', 10_000, () => {
+    const unsubscribeList = subscribeWorkerHeartbeat('cs-list', 5_000, () => {
       void loadList(true);
     });
-    const unsubscribeMessages = subscribeWorkerHeartbeat('cs-messages', 10_000, () => {
+    const unsubscribeMessages = subscribeWorkerHeartbeat('cs-messages', 3_500, () => {
       void refreshMessages();
     });
     document.addEventListener('visibilitychange', refreshActivePage);
     window.addEventListener('focus', refreshActivePage);
+    window.addEventListener('online', refreshActivePage);
     return () => {
       unsubscribeList();
       unsubscribeMessages();
       document.removeEventListener('visibilitychange', refreshActivePage);
       window.removeEventListener('focus', refreshActivePage);
+      window.removeEventListener('online', refreshActivePage);
     };
   }, [loadList, refreshMessages]);
   useEffect(() => {

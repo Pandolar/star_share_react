@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { Navigate } from 'react-router-dom';
+import '../../admin/styles/admin.css';
 import distributorApiService from '../../services/distributorApi';
 
 interface DistributorProtectedRouteProps {

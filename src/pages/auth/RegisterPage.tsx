@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import AuthLayout from '../../components/auth/AuthLayout';
-import { Input, Button, Spinner } from '@heroui/react';
+import { Button, FieldLabel, Input, VeynodeSpinner } from '../../admin/ui';
 import { Eye, EyeOff, ChevronDown, Gift } from 'lucide-react';
 import { sendEmailCode, registerUser, validateInviteAff } from '../../services/authApi';
 import { toast } from '../../utils/toast';
@@ -116,7 +116,7 @@ const RegisterPage: React.FC = () => {
           return prev - 1;
         });
       }, 1000);
-    } catch (error) {
+    } catch {
       setIsSendingCode(false);
     }
   };
@@ -146,7 +146,8 @@ const RegisterPage: React.FC = () => {
         toast.success(t('register.success'));
         redirect();
       }
-    } catch (error) {
+    } catch {
+      // 错误已在拦截器中处理
     } finally {
       setIsRegistering(false);
     }
@@ -155,82 +156,100 @@ const RegisterPage: React.FC = () => {
   return (
     <AuthLayout title={t('register.title')}>
       {isLoggedIn ? (
-        <div className="text-center text-default-600">
+        <div className="text-center text-[var(--a-fg-muted)]">
           <p>{t('shared.loggedInRedirect')}</p>
         </div>
       ) : (
-        <form onSubmit={handleRegister} className="space-y-6">
+        <form onSubmit={handleRegister} className="space-y-5">
           <div>
+            <FieldLabel htmlFor="register-email" required className="text-[13px] font-medium text-[var(--a-fg)]">
+              {t('shared.emailLabel')}
+            </FieldLabel>
             <Input
-              label={t('shared.emailLabel')}
+              id="register-email"
               type="email"
               placeholder={t('shared.emailPlaceholder')}
               value={email}
               onChange={handleEmailChange}
               onBlur={() => validateEmail(email)}
-              errorMessage={emailError}
-              isInvalid={!!emailError}
-              fullWidth
+              autoComplete="email"
+              aria-invalid={Boolean(emailError)}
+              className={emailError ? 'h-10 text-[14px] border-[var(--a-danger)]' : 'h-10 text-[14px]'}
               required
             />
+            {emailError && <p className="mt-1 text-xs text-[var(--a-danger)]">{emailError}</p>}
           </div>
-          <div className="flex items-start space-x-2">
-            <div className="flex-grow">
+          <div>
+            <FieldLabel htmlFor="register-code" required className="text-[13px] font-medium text-[var(--a-fg)]">
+              {t('shared.emailCodeLabel')}
+            </FieldLabel>
+            <div className="flex items-center gap-2">
               <Input
-                label={t('shared.emailCodeLabel')}
+                id="register-code"
                 placeholder={t('shared.codePlaceholder')}
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                fullWidth
+                autoComplete="one-time-code"
+                className="h-10 flex-1 text-[14px]"
                 required
               />
-            </div>
-            <div className="h-14 flex items-center">
               <Button
                 type="button"
-                color="primary"
+                variant="primary"
                 onClick={handleSendCode}
-                disabled={!!emailError || !email || isSendingCode || countdown > 0}
+                loading={isSendingCode}
+                disabled={Boolean(emailError) || !email || isSendingCode || countdown > 0}
                 className="h-10 shrink-0"
               >
-                {isSendingCode ? <Spinner size="sm" /> : (countdown > 0 ? t('shared.countdownSeconds', { count: countdown }) : t('shared.sendCode'))}
+                {countdown > 0 ? t('shared.countdownSeconds', { count: countdown }) : t('shared.sendCode')}
               </Button>
             </div>
           </div>
           <div>
+            <FieldLabel htmlFor="register-password" required className="text-[13px] font-medium text-[var(--a-fg)]">
+              {t('shared.passwordLabel')}
+            </FieldLabel>
             <Input
-              label={t('shared.passwordLabel')}
+              id="register-password"
               type={showPassword ? 'text' : 'password'}
               placeholder={t('shared.passwordPlaceholder')}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              fullWidth
+              autoComplete="new-password"
+              className="h-10 text-[14px]"
               required
-              endContent={
-                <button type="button" onClick={() => setShowPassword(!showPassword)} className="focus:outline-none">
-                  {showPassword ? <EyeOff className="h-5 w-5 text-default-400" /> : <Eye className="h-5 w-5 text-default-400" />}
+              endIcon={
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="focus:outline-none text-[var(--a-fg-subtle)] hover:text-[var(--a-fg)] transition-colors"
+                >
+                  {showPassword ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
                 </button>
               }
             />
           </div>
 
           {features.invite && (
-          <div className="rounded-xl border border-default-200 bg-default-50/70 p-4 space-y-3">
+          <div className="rounded-xl border border-[var(--a-border)] bg-[var(--a-surface-subtle)] p-4 space-y-3">
             <button
               type="button"
               onClick={() => setShowInviteField((prev) => !prev)}
               className="w-full flex items-center justify-between text-left"
             >
               <div className="flex items-center gap-2">
-                <Gift className="w-4 h-4 text-primary" />
-                <span className="text-sm font-medium text-default-800">{t('register.inviteToggle')}</span>
+                <Gift className="w-4 h-4 text-[var(--a-primary-text)]" />
+                <span className="text-sm font-medium text-[var(--a-fg)]">{t('register.inviteToggle')}</span>
               </div>
-              <ChevronDown className={`w-4 h-4 text-default-500 transition-transform ${showInviteField ? 'rotate-180' : ''}`} />
+              <ChevronDown className={`w-4 h-4 text-[var(--a-fg-muted)] transition-transform ${showInviteField ? 'rotate-180' : ''}`} />
             </button>
             {showInviteField && (
-              <div className="space-y-2">
+              <div className="space-y-1.5">
+                <FieldLabel htmlFor="register-aff" className="text-xs font-medium text-[var(--a-fg-muted)]">
+                  {t('register.affLabel')}
+                </FieldLabel>
                 <Input
-                  label={t('register.affLabel')}
+                  id="register-aff"
                   placeholder={t('register.affPlaceholder')}
                   value={aff}
                   onChange={(e) => {
@@ -238,12 +257,17 @@ const RegisterPage: React.FC = () => {
                     setAffError('');
                   }}
                   onBlur={() => handleValidateAff(aff)}
-                  errorMessage={affError}
-                  isInvalid={!!affError}
-                  description={affHelper || (initialAff ? t('register.affAutoDetected') : t('register.affHelper'))}
-                  endContent={validatingAff ? <Spinner size="sm" /> : undefined}
-                  fullWidth
+                  aria-invalid={Boolean(affError)}
+                  className={affError ? 'h-10 text-[14px] border-[var(--a-danger)]' : 'h-10 text-[14px]'}
+                  endIcon={validatingAff ? <VeynodeSpinner className="size-4 text-[var(--a-primary)]" /> : undefined}
                 />
+                {affError ? (
+                  <p className="text-xs text-[var(--a-danger)]">{affError}</p>
+                ) : (
+                  <p className="text-xs text-[var(--a-fg-subtle)]">
+                    {affHelper || (initialAff ? t('register.affAutoDetected') : t('register.affHelper'))}
+                  </p>
+                )}
               </div>
             )}
           </div>
@@ -252,15 +276,15 @@ const RegisterPage: React.FC = () => {
           <UserAgreementConsent isSelected={hasAgreedUserAgreement} onValueChange={setHasAgreedUserAgreement} />
           <Button
             type="submit"
-            color="primary"
-            fullWidth
+            variant="primary"
+            loading={isRegistering}
             disabled={isRegistering || (isAgreementRequired && !hasAgreedUserAgreement)}
-            className="!mt-8"
+            className="!mt-7 h-11 w-full text-[15px] font-medium tracking-wide"
           >
-            {isRegistering ? <Spinner size="sm" color="white" /> : t('register.submit')}
+            {t('register.submit')}
           </Button>
           <div className="text-center mt-4 space-y-2">
-            <Link to={`/login${location.search}`} className="block text-sm text-primary-600 hover:text-primary-500">
+            <Link to={`/login${location.search}`} className="block text-sm font-medium text-[var(--a-primary-text)] hover:text-[var(--a-primary-hover)] hover:underline underline-offset-4">
               {t('register.haveAccountLogin')}
             </Link>
           </div>

@@ -35,14 +35,14 @@ export const PaymentMethodSelector: React.FC<PaymentMethodSelectorProps> = ({ va
           aria-pressed={value === method}
           disabled={isDisabled || isLoading}
           onClick={() => onChange(method)}
-          className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 ${value === method ? 'border-primary bg-primary-50 text-primary' : 'border-default-200 bg-background text-default-700 hover:bg-default-100'}`}
+          className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0d6efd] disabled:cursor-not-allowed disabled:opacity-50 ${value === method ? 'border-[#0d6efd] bg-blue-50 text-[#0d6efd]' : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100'}`}
         >
           <PaymentMethodIcon method={method} />
           {method === 'wxpay' ? t('paymentMethod.wxpay') : t('paymentMethod.alipay')}
         </button>
       ))}
     </div>
-    {isLoading && <p role="status" className="text-center text-xs text-default-500">{t('paymentSelector.switching')}</p>}
+    {isLoading && <p role="status" className="text-center text-xs text-zinc-500">{t('paymentSelector.switching')}</p>}
   </div>
   );
 };

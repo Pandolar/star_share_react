@@ -1,7 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Card, CardBody, Select, SelectItem, Spinner } from '@heroui/react';
 import { Copy, ExternalLink, RefreshCw } from 'lucide-react';
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
+import {
+  Alert,
+  Button,
+  Card,
+  CardContent,
+  FieldLabel,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  VeynodeLoadingLine,
+} from '../../admin/ui';
 import DistributorPriceNotices from '../../components/site/DistributorPriceNotices';
 import DistributorPricingTable from '../../components/site/DistributorPricingTable';
 import { isPricingConflict } from '../../components/site/distributorPricing';
@@ -117,34 +129,136 @@ export default function DistributorProductsPage() {
   const site = current?.site;
   const domain = site?.domains[0];
   const siteUrl = site?.kind === 'agent' && site.sales_mode !== 'cdk' && domain ? `https://${domain}` : '';
-  return <main className="space-y-5">
-    <header className="flex flex-wrap items-center justify-between gap-3">
-      <div><h1 className="text-2xl font-semibold">商品与售价</h1><p className="mt-1 text-sm text-default-500">管理已授权商品的在线售价、上架状态和卡密进货。</p></div>
-      {distributor?.can_generate_cdk && !distributor.parent_distributor_id && sites.some(item => item.sales_mode !== 'online') &&
-        <Button variant="flat" color="primary" onPress={() => navigate('/distributor/cards')}>CDK 进货</Button>}
-      <Button variant="flat" startContent={<RefreshCw size={16} />} isDisabled={busy} isLoading={loading} onPress={reload}>刷新</Button>
-    </header>
-    {sites.length > 1 && <Select label="选择站点" className="max-w-md" selectedKeys={selectedId === undefined ? [] : [String(selectedId)]} isDisabled={busy} onChange={(event) => {
-      if (event.target.value && !publishing.current) setParams({ site: event.target.value });
-    }}>{sites.map((item) => <SelectItem key={String(item.id)}>{item.name}</SelectItem>)}</Select>}
-    {selectedId !== undefined && <DistributorPriceNotices key={selectedId} siteId={selectedId} focusId={noticeId} refresh={refresh} />}
-    {error && <Alert color="danger" title={error} endContent={<Button size="sm" variant="flat" isDisabled={busy} onPress={reload}>重试</Button>} />}
-    {selectedId !== undefined && conflict === selectedId && <Alert color="warning" title="站点数据已变更，草稿已保留" description="请刷新商品，核对新设置后再发布。" endContent={<Button size="sm" variant="flat" isDisabled={busy || loading} onPress={reload}>刷新商品</Button>} />}
-    {!error && !loading && !sites.length && <Alert color="warning" title="暂无商品站点" description="管理员分配正式代理站点并授权商品后，这里才会显示可经营商品。" />}
-    {!error && !current && selectedId !== undefined && <Spinner label="正在加载商品" />}
-    {current && <Card shadow="none" className="overflow-visible border border-default-200">
-      <CardBody className="gap-4 overflow-visible p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-medium">{current.site.name} · {current.site.sales_mode === 'cdk' ? '纯卡密' : current.site.sales_mode === 'online' ? '在线购买' : '在线购买和卡密'}</h2>
-          {siteUrl && <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="light" startContent={<Copy size={15} />} onPress={() => void navigator.clipboard.writeText(siteUrl).then(
-              () => showToast('购买链接已复制', 'success'), () => showToast(siteUrl, 'warning'),
-            )}>复制购买链接</Button>
-            <Button as="a" size="sm" variant="light" startContent={<ExternalLink size={15} />} href={siteUrl} target="_blank" rel="noreferrer">打开我的购买页</Button>
-          </div>}
+
+  return (
+    <main className="space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold text-[var(--a-fg)]">商品与售价</h1>
+          <p className="mt-1 text-[13px] text-[var(--a-fg-muted)]">
+            管理已授权商品的在线售价、上架状态和卡密进货。
+          </p>
         </div>
-        {distributor && <DistributorPricingTable key={`${distributor.id}:${current.site.id}`} draftKey={`distributor:pricing:${distributor.id}:${current.site.id}`} site={current.site} items={current.items} cdkPrices={current.cdkPrices} busy={busy} locked={locked} refresh={refresh} onError={handlePricingError} onSave={save} />}
-      </CardBody>
-    </Card>}
-  </main>;
+        <div className="flex flex-wrap items-center gap-2">
+          {distributor?.can_generate_cdk && !distributor.parent_distributor_id && sites.some(item => item.sales_mode !== 'online') && (
+            <Button variant="primary" onClick={() => navigate('/distributor/cards')}>
+              CDK 进货
+            </Button>
+          )}
+          <Button variant="secondary" disabled={busy} loading={loading} onClick={reload}>
+            {!loading && <RefreshCw className="h-3.5 w-3.5" />}
+            刷新
+          </Button>
+        </div>
+      </header>
+
+      {sites.length > 1 && (
+        <div className="max-w-md">
+          <FieldLabel>选择站点</FieldLabel>
+          <Select
+            value={selectedId !== undefined ? String(selectedId) : undefined}
+            disabled={busy}
+            onValueChange={(value) => {
+              if (value && !publishing.current) setParams({ site: value });
+            }}
+          >
+            <SelectTrigger aria-label="选择站点">
+              <SelectValue placeholder="选择站点" />
+            </SelectTrigger>
+            <SelectContent>
+              {sites.map((item) => (
+                <SelectItem key={item.id} value={String(item.id)}>
+                  {item.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+
+      {selectedId !== undefined && (
+        <DistributorPriceNotices key={selectedId} siteId={selectedId} focusId={noticeId} refresh={refresh} />
+      )}
+
+      {error && (
+        <Alert tone="danger" title={error}>
+          <div className="mt-1.5">
+            <Button size="xs" variant="secondary" disabled={busy} onClick={reload}>
+              重试
+            </Button>
+          </div>
+        </Alert>
+      )}
+
+      {selectedId !== undefined && conflict === selectedId && (
+        <Alert tone="warning" title="站点数据已变更，草稿已保留">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>请刷新商品，核对新设置后再发布。</span>
+            <Button size="xs" variant="secondary" disabled={busy || loading} onClick={reload}>
+              刷新商品
+            </Button>
+          </div>
+        </Alert>
+      )}
+
+      {!error && !loading && !sites.length && (
+        <Alert tone="warning" title="暂无商品站点">
+          管理员分配正式代理站点并授权商品后，这里才会显示可经营商品。
+        </Alert>
+      )}
+
+      {!error && !current && selectedId !== undefined && (
+        <div className="py-2">
+          <VeynodeLoadingLine label="正在加载商品" />
+        </div>
+      )}
+
+      {current && (
+        <Card className="overflow-visible">
+          <CardContent className="space-y-4 overflow-visible p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-[15px] font-semibold text-[var(--a-fg)]">
+                {current.site.name} · {current.site.sales_mode === 'cdk' ? '纯卡密' : current.site.sales_mode === 'online' ? '在线购买' : '在线购买和卡密'}
+              </h2>
+              {siteUrl && (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => void navigator.clipboard.writeText(siteUrl).then(
+                      () => showToast('购买链接已复制', 'success'),
+                      () => showToast(siteUrl, 'warning'),
+                    )}
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    复制购买链接
+                  </Button>
+                  <Button asChild size="xs" variant="ghost">
+                    <a href={siteUrl} target="_blank" rel="noreferrer">
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      打开我的购买页
+                    </a>
+                  </Button>
+                </div>
+              )}
+            </div>
+            {distributor && (
+              <DistributorPricingTable
+                key={`${distributor.id}:${current.site.id}`}
+                draftKey={`distributor:pricing:${distributor.id}:${current.site.id}`}
+                site={current.site}
+                items={current.items}
+                cdkPrices={current.cdkPrices}
+                busy={busy}
+                locked={locked}
+                refresh={refresh}
+                onError={handlePricingError}
+                onSave={save}
+              />
+            )}
+          </CardContent>
+        </Card>
+      )}
+    </main>
+  );
 }

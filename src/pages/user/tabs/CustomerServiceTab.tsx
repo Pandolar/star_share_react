@@ -39,6 +39,44 @@ const fileData = (file: File) =>
     reader.readAsDataURL(file);
   });
 
+const ACTIVE_POLL_MS = 3_000;
+const UNFOCUSED_POLL_MS = 5_000;
+const IDLE_POLL_MS = 8_000;
+const IDLE_THRESHOLD_MS = 120_000;
+const POST_SEND_BURST_MS = 1_200;
+
+const mergeChatMessages = (
+  previous: ChatMessage[],
+  incoming: ChatMessage[],
+  mode: 'replace' | 'after' | 'before',
+): ChatMessage[] => {
+  if (mode === 'replace') {
+    const byId = new Map<number, ChatMessage>();
+    // Preserve any newer messages already delivered/sent while the full snapshot was in flight.
+    const latestIncomingId = incoming.length ? incoming[incoming.length - 1].id : 0;
+    for (const item of incoming) byId.set(item.id, item);
+    for (const item of previous) {
+      if (item.id > latestIncomingId && !byId.has(item.id)) byId.set(item.id, item);
+    }
+    return Array.from(byId.values()).sort((a, b) => a.id - b.id);
+  }
+  const byId = new Map<number, ChatMessage>();
+  const ordered = mode === 'before' ? [...incoming, ...previous] : [...previous, ...incoming];
+  for (const item of ordered) byId.set(item.id, item);
+  return Array.from(byId.values()).sort((a, b) => a.id - b.id);
+};
+
+const broadcastCsSync = (kind: 'sent' | 'read', conversationId?: number) => {
+  if (typeof BroadcastChannel === 'undefined') return;
+  try {
+    const channel = new BroadcastChannel('star-cs-sync');
+    channel.postMessage({ kind, conversationId, at: Date.now() });
+    channel.close();
+  } catch {
+    // Ignore storage/channel restrictions in restricted iframes.
+  }
+};
+
 export default function CustomerServiceTab(): React.ReactElement {
   const { t } = useTranslation('user-misc', { keyPrefix: 'customerService' });
   const { config, loading, unreadByConversation, applyConversationRead, refreshUnread } = useCustomerService();
@@ -56,7 +94,17 @@ export default function CustomerServiceTab(): React.ReactElement {
   const [payingCardId, setPayingCardId] = useState<number | null>(null);
   const [cardPayment, setCardPayment] = useState<ChatCardPayment | null>(null);
   const isMobileDevice = useIsMobile();
-  const lastMessageId = useRef<number | null>(null);
+  const lastMessageId = useRef<number | null>(
+    cachedSupport?.messages?.length ? cachedSupport.messages[cachedSupport.messages.length - 1].id : null,
+  );
+  const unreadByConversationRef = useRef(unreadByConversation);
+  unreadByConversationRef.current = unreadByConversation;
+  const hasMoreRef = useRef(hasMore);
+  hasMoreRef.current = hasMore;
+  const lastActivityAtRef = useRef(Date.now());
+  const fullLoadSeqRef = useRef(0);
+  const inflightIncrementalRef = useRef<Promise<ChatMessagesPage> | null>(null);
+  const triggerSoonPollRef = useRef<((delayMs: number) => void) | null>(null);
   const chatSection = useRef<HTMLElement>(null);
   const composerInputRef = useRef<HTMLTextAreaElement>(null);
   const builtinChatReady = !loading && config?.provider === 'builtin';
@@ -81,50 +129,76 @@ export default function CustomerServiceTab(): React.ReactElement {
     try {
       const conversation = (await customerServiceApi.getConversations())[0] || null;
       const next = conversation
-        ? { ...conversation, unread: Number(unreadByConversation[String(conversation.id)] ?? conversation.unread) || 0 }
+        ? { ...conversation, unread: Number(unreadByConversationRef.current[String(conversation.id)] ?? conversation.unread) || 0 }
         : null;
       setSelected((current) => (next && current?.id === next.id ? { ...current, ...next } : next));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : i18n.t('user-misc:customerService.error.loadConversation'));
     }
-  }, [unreadByConversation]);
+  }, []);
 
   const loadMessages = useCallback(async (conversationId: number, params: { after_id?: number; before_id?: number; silent?: boolean } = {}): Promise<ChatMessagesPage> => {
-    const initialLoad = !params.after_id && !params.before_id && !params.silent && !hasMessagesRef.current;
-    setLoadingMessages(initialLoad);
-    if (params.before_id) setLoadingMore(true);
-    try {
-      const response = await customerServiceApi.getMessages({ conversation_id: conversationId, limit: 30, after_id: params.after_id, before_id: params.before_id });
-      // 系统消息（如卡片到账通知）意味着既有消息状态可能变化：整页静默重拉一次以刷新卡片状态。
-      if (params.after_id && response.messages.some((item) => item.role === 'system')) {
-        return loadMessages(conversationId, { silent: true });
-      }
-      const readConversation = { ...response.conversation, unread: 0, user_unread: 0 };
-      setSelected((current) => (current?.id === conversationId ? readConversation : current));
-      setMessages((previous) => {
-        const nextMessages = params.after_id
-          ? [...previous, ...response.messages.filter((item) => !previous.some((known) => known.id === item.id))]
-          : params.before_id
-            ? [...response.messages, ...previous]
-            : response.messages;
-        hasMessagesRef.current = nextMessages.length > 0;
-        writeUserCache('support', {
-          conversation: readConversation,
-          messages: nextMessages,
-          hasMore: response.has_more,
-        });
-        return nextMessages;
-      });
-      setHasMore(response.has_more);
-      if (!params.before_id) applyConversationRead(conversationId, response.unread);
-      return { ...response, conversation: readConversation };
-    } catch (error) {
-      if (!params.silent) toast.error(error instanceof Error ? error.message : i18n.t('user-misc:customerService.error.loadMessages'));
-      throw error;
-    } finally {
-      if (initialLoad) setLoadingMessages(false);
-      if (params.before_id) setLoadingMore(false);
+    const isIncremental = Boolean(params.after_id);
+    if (isIncremental && inflightIncrementalRef.current) {
+      return inflightIncrementalRef.current;
     }
+    const initialLoad = !params.after_id && !params.before_id && !params.silent && !hasMessagesRef.current;
+    const seq = !params.after_id && !params.before_id ? ++fullLoadSeqRef.current : fullLoadSeqRef.current;
+    if (initialLoad) setLoadingMessages(true);
+    if (params.before_id) setLoadingMore(true);
+
+    const run = (async (): Promise<ChatMessagesPage> => {
+      try {
+        const response = await customerServiceApi.getMessages({
+          conversation_id: conversationId,
+          limit: 30,
+          after_id: params.after_id,
+          before_id: params.before_id,
+        });
+        // Discard stale full-snapshot response if a newer full load started.
+        if (!params.after_id && !params.before_id && seq !== fullLoadSeqRef.current) {
+          return response;
+        }
+        // 系统消息（如卡片到账通知）意味着既有消息状态可能变化：整页静默重拉一次以刷新卡片状态。
+        if (params.after_id && response.messages.some((item) => item.role === 'system')) {
+          return loadMessages(conversationId, { silent: true });
+        }
+        if (params.after_id && response.messages.length > 0) {
+          lastActivityAtRef.current = Date.now();
+        }
+        const readConversation = { ...response.conversation, unread: 0, user_unread: 0 };
+        setSelected((current) => (current?.id === conversationId ? readConversation : current));
+        const nextHasMore = params.after_id ? hasMoreRef.current : response.has_more;
+        if (!params.after_id) {
+          hasMoreRef.current = response.has_more;
+          setHasMore(response.has_more);
+        }
+        setMessages((previous) => {
+          const mode = params.after_id ? 'after' : params.before_id ? 'before' : 'replace';
+          const nextMessages = mergeChatMessages(previous, response.messages, mode);
+          hasMessagesRef.current = nextMessages.length > 0;
+          lastMessageId.current = nextMessages.length ? nextMessages[nextMessages.length - 1].id : null;
+          writeUserCache('support', {
+            conversation: readConversation,
+            messages: nextMessages,
+            hasMore: nextHasMore,
+          });
+          return nextMessages;
+        });
+        if (!params.before_id) applyConversationRead(conversationId, response.unread);
+        return { ...response, conversation: readConversation };
+      } catch (error) {
+        if (!params.silent) toast.error(error instanceof Error ? error.message : i18n.t('user-misc:customerService.error.loadMessages'));
+        throw error;
+      } finally {
+        if (initialLoad) setLoadingMessages(false);
+        if (params.before_id) setLoadingMore(false);
+        if (isIncremental) inflightIncrementalRef.current = null;
+      }
+    })();
+
+    if (isIncremental) inflightIncrementalRef.current = run;
+    return run;
   }, [applyConversationRead]);
 
   useEffect(() => {
@@ -137,50 +211,117 @@ export default function CustomerServiceTab(): React.ReactElement {
     if (!selectedId) return;
     void loadMessages(selectedId).catch(() => {});
   }, [loadMessages, selectedId]);
+  // Whenever unread count for the open conversation becomes > 0 (e.g. from CustomerServiceContext poll), immediately fetch new messages.
+  const currentConversationUnread = selectedId ? Number(unreadByConversation[String(selectedId)] || 0) : 0;
+  useEffect(() => {
+    if (!selectedId || config?.provider !== 'builtin' || currentConversationUnread <= 0 || document.hidden) return;
+    lastActivityAtRef.current = Date.now();
+    void loadMessages(selectedId, { after_id: lastMessageId.current ?? undefined, silent: true }).catch(() => {});
+  }, [config?.provider, currentConversationUnread, loadMessages, selectedId]);
+
+  // If the user has no conversation yet, still watch for server-created or cross-tab conversations gently while visible.
+  useEffect(() => {
+    if (selectedId || config?.provider !== 'builtin') return;
+    const check = () => {
+      if (!document.hidden) void loadConversation();
+    };
+    const timer = window.setInterval(check, 10_000);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    window.addEventListener('online', check);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('focus', check);
+      window.removeEventListener('online', check);
+    };
+  }, [config?.provider, loadConversation, selectedId]);
+
   useEffect(() => {
     if (!selectedId || config?.provider !== 'builtin') return;
     const conversationId = selectedId;
     let cancelled = false;
     let timeout: number | undefined;
-    let delay = 15_000;
-    const schedule = () => {
-      window.clearTimeout(timeout);
-      if (!cancelled && !document.hidden && document.hasFocus()) timeout = window.setTimeout(tick, delay);
+    let errorBackoffMs = 0;
+
+    const computeNextDelay = (): number => {
+      if (errorBackoffMs > 0) return errorBackoffMs;
+      if (!document.hasFocus()) return UNFOCUSED_POLL_MS;
+      const idleFor = Date.now() - lastActivityAtRef.current;
+      return idleFor > IDLE_THRESHOLD_MS ? IDLE_POLL_MS : ACTIVE_POLL_MS;
     };
+
+    const schedule = (overrideMs?: number) => {
+      window.clearTimeout(timeout);
+      if (cancelled || document.hidden) return;
+      timeout = window.setTimeout(() => {
+        void tick();
+      }, overrideMs ?? computeNextDelay());
+    };
+
     const tick = async () => {
-      if (cancelled || document.hidden || !document.hasFocus()) return;
+      if (cancelled || document.hidden) return;
       try {
         await loadMessages(conversationId, { after_id: lastMessageId.current ?? undefined, silent: true });
-        delay = 15_000;
+        errorBackoffMs = 0;
       } catch {
-        delay = Math.min(delay * 2, 60_000);
+        errorBackoffMs = errorBackoffMs ? Math.min(errorBackoffMs * 2, 30_000) : 6_000;
       }
       schedule();
     };
+
     const refreshActivePage = () => {
       window.clearTimeout(timeout);
-      if (!cancelled && !document.hidden && document.hasFocus()) {
-        delay = 15_000;
-        void refreshUnread(true);
-        void loadConversation();
-        void tick();
-      }
+      if (cancelled || document.hidden) return;
+      lastActivityAtRef.current = Date.now();
+      errorBackoffMs = 0;
+      void refreshUnread(true);
+      void tick();
     };
-    const pause = () => {
-      window.clearTimeout(timeout);
+
+    const onBlur = () => {
+      // Do NOT stop polling on blur (split-screen / multi-monitor should stay live); just reschedule at gentle visible-unfocused cadence.
+      if (!cancelled && !document.hidden) schedule(UNFOCUSED_POLL_MS);
     };
+
+    triggerSoonPollRef.current = (delayMs: number) => {
+      lastActivityAtRef.current = Date.now();
+      errorBackoffMs = 0;
+      schedule(delayMs);
+    };
+
     schedule();
     document.addEventListener('visibilitychange', refreshActivePage);
     window.addEventListener('focus', refreshActivePage);
-    window.addEventListener('blur', pause);
+    window.addEventListener('online', refreshActivePage);
+    window.addEventListener('blur', onBlur);
+
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        channel = new BroadcastChannel('star-cs-sync');
+        channel.onmessage = () => {
+          if (!cancelled && !document.hidden) {
+            lastActivityAtRef.current = Date.now();
+            void tick();
+          }
+        };
+      } catch {
+        channel = null;
+      }
+    }
+
     return () => {
       cancelled = true;
+      triggerSoonPollRef.current = null;
       window.clearTimeout(timeout);
       document.removeEventListener('visibilitychange', refreshActivePage);
       window.removeEventListener('focus', refreshActivePage);
-      window.removeEventListener('blur', pause);
+      window.removeEventListener('online', refreshActivePage);
+      window.removeEventListener('blur', onBlur);
+      channel?.close();
     };
-  }, [config?.provider, loadConversation, loadMessages, refreshUnread, selectedId]);
+  }, [config?.provider, loadMessages, refreshUnread, selectedId]);
 
   const uploadAttachment = async (file: File) =>
     customerServiceApi.uploadAttachment({ data_base64: await fileData(file), filename: file.name, mime_type: file.type, conversation_id: selected?.id });
@@ -226,8 +367,30 @@ export default function CustomerServiceTab(): React.ReactElement {
           attachment_ids: attachments.map((item) => item.id),
           client_msg_id: newClientMessageId(),
         });
-        setMessages((previous) => [...previous, message]);
+        const nextConversation: ChatConversation = {
+          ...selected,
+          status: 'open',
+          closed_at: null,
+          closed_by: null,
+          last_message_at: message.created_at,
+          last_message_preview: message.content || t('attachmentPreview'),
+          last_message_role: message.role,
+        };
+        setMessages((previous) => {
+          const nextMessages = mergeChatMessages(previous, [message], 'after');
+          hasMessagesRef.current = nextMessages.length > 0;
+          lastMessageId.current = nextMessages.length ? nextMessages[nextMessages.length - 1].id : null;
+          writeUserCache('support', {
+            conversation: nextConversation,
+            messages: nextMessages,
+            hasMore: hasMoreRef.current,
+          });
+          return nextMessages;
+        });
         updateConversationAfterSend(selected, message);
+        // Trigger a quick burst poll so fast AI/agent replies arrive almost immediately.
+        triggerSoonPollRef.current?.(POST_SEND_BURST_MS);
+        broadcastCsSync('sent', selected.id);
       } else {
         const conversation = await customerServiceApi.createConversation({
           content: finalContent,
@@ -235,8 +398,18 @@ export default function CustomerServiceTab(): React.ReactElement {
           client_msg_id: newClientMessageId(),
           client_context: { page: window.location.pathname, user_agent: navigator.userAgent },
         });
+        const initialMessages = conversation.messages || [];
         setSelected(conversation);
-        setMessages(conversation.messages || []);
+        setMessages(initialMessages);
+        hasMessagesRef.current = initialMessages.length > 0;
+        lastMessageId.current = initialMessages.length ? initialMessages[initialMessages.length - 1].id : null;
+        writeUserCache('support', {
+          conversation,
+          messages: initialMessages,
+          hasMore: false,
+        });
+        lastActivityAtRef.current = Date.now();
+        broadcastCsSync('sent', conversation.id);
       }
       setComposerValue('');
       setQuotedReply(null);

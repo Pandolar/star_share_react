@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation, Trans } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
 import AuthLayout from '../../components/auth/AuthLayout';
-import { Input, Button, Spinner, Card, CardBody } from '@heroui/react';
+import { Button, Card, CardContent, FieldLabel, Input, VeynodeSpinner } from '../../admin/ui';
 import { Eye, EyeOff, Smartphone, Mail, RotateCcw, AlertCircle } from 'lucide-react';
 import { loginUser, getWechatQRCode, checkWechatLoginStatus, wechatBind } from '../../services/authApi';
 import { setAuthCookies } from '../../utils/cookies';
@@ -380,32 +380,34 @@ const LoginPage: React.FC = () => {
   return (
     <AuthLayout title={t('login.title')}>
       {isLoggedIn ? (
-        <div className="text-center text-default-600">
+        <div className="text-center text-[var(--a-fg-muted)]">
           <p>{t('shared.loggedInRedirect')}</p>
         </div>
       ) : (
         <div className="space-y-6">
           {/* 登录方式选择（白牌或微信登录关闭时仅显示邮箱登录） */}
           {showWechatLogin && (
-          <div className="flex space-x-1 bg-default-100 p-1 rounded-lg">
+          <div className="flex space-x-1 bg-[var(--a-surface-subtle)] p-1 rounded-lg">
             <button
+              type="button"
               onClick={() => handleLoginMethodChange('email')}
               className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-md text-[14px] transition-colors ${loginMethod === 'email'
-                ? 'bg-white font-semibold text-primary-600 shadow-sm'
-                : 'font-medium text-neutral-600 hover:text-neutral-900'
+                ? 'bg-[var(--a-surface)] font-semibold text-[var(--a-primary-text)] shadow-sm'
+                : 'font-medium text-[var(--a-fg-muted)] hover:text-[var(--a-fg)]'
                 }`}
             >
               <Mail size={16} />
               <span>{t('login.emailTab')}</span>
-              <span className="hidden sm:inline-flex items-center rounded-full bg-primary-100 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-primary-700">
+              <span className="hidden sm:inline-flex items-center rounded-full bg-[var(--a-primary-soft)] px-1.5 py-0.5 text-[11px] font-semibold leading-none text-[var(--a-primary-text)]">
                 {t('login.recommend')}
               </span>
             </button>
             <button
+              type="button"
               onClick={() => handleLoginMethodChange('wechat')}
               className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-md text-[14px] transition-colors ${loginMethod === 'wechat'
-                ? 'bg-white font-semibold text-primary-600 shadow-sm'
-                : 'font-medium text-neutral-600 hover:text-neutral-900'
+                ? 'bg-[var(--a-surface)] font-semibold text-[var(--a-primary-text)] shadow-sm'
+                : 'font-medium text-[var(--a-fg-muted)] hover:text-[var(--a-fg)]'
                 }`}
             >
               <Smartphone size={16} />
@@ -417,60 +419,62 @@ const LoginPage: React.FC = () => {
           {/* 微信二维码登录 */}
           {showWechatLogin && loginMethod === 'wechat' && !wechatConfirmed && (
             <Card className="w-full">
-              <CardBody className="flex flex-col items-center space-y-5 p-6 sm:p-8">
-                <div className="w-12 h-12 rounded-full bg-warning/15 flex items-center justify-center">
-                  <AlertCircle size={24} className="text-warning" />
+              <CardContent className="flex flex-col items-center space-y-5 p-6 sm:p-8">
+                <div className="w-12 h-12 rounded-full bg-[var(--a-warning-soft)] flex items-center justify-center">
+                  <AlertCircle size={24} className="text-[var(--a-warning)]" />
                 </div>
                 <div className="text-center space-y-2">
-                  <h3 className="text-lg font-semibold text-default-800">{t('login.wechatNotRecommendedTitle')}</h3>
-                  <p className="text-sm text-default-600 leading-6">
-                    <Trans i18nKey="login.wechatWarningDesc" ns="auth" components={{ em: <span className="font-semibold text-primary-600" /> }} />
+                  <h3 className="text-lg font-semibold text-[var(--a-fg)]">{t('login.wechatNotRecommendedTitle')}</h3>
+                  <p className="text-sm text-[var(--a-fg-muted)] leading-6">
+                    <Trans i18nKey="login.wechatWarningDesc" ns="auth" components={{ em: <span className="font-semibold text-[var(--a-primary-text)]" /> }} />
                   </p>
                 </div>
                 <div className="w-full flex flex-col sm:flex-row gap-2">
                   <Button
-                    color="primary"
-                    fullWidth
-                    onPress={() => handleLoginMethodChange('email')}
+                    variant="primary"
+                    size="md"
+                    className="w-full"
+                    onClick={() => handleLoginMethodChange('email')}
                   >
                     {t('login.backToEmail')}
                   </Button>
                   <Button
-                    variant="bordered"
-                    fullWidth
-                    onPress={confirmUseWechat}
+                    variant="outline"
+                    size="md"
+                    className="w-full"
+                    onClick={confirmUseWechat}
                   >
                     {t('login.continueWechat')}
                   </Button>
                 </div>
-              </CardBody>
+              </CardContent>
             </Card>
           )}
 
           {showWechatLogin && loginMethod === 'wechat' && wechatConfirmed && (
             <Card className="w-full">
-              <CardBody className="flex flex-col items-center space-y-4 p-8">
-                <h3 className="text-lg font-semibold text-default-800">{t('login.wechatQrTitle')}</h3>
-                <div className="w-full flex items-start gap-2 p-3 bg-warning/10 border border-warning/30 rounded-lg">
-                  <AlertCircle size={16} className="text-warning flex-shrink-0 mt-0.5" />
-                  <p className="text-xs text-warning-700 leading-5">
+              <CardContent className="flex flex-col items-center space-y-4 p-8">
+                <h3 className="text-lg font-semibold text-[var(--a-fg)]">{t('login.wechatQrTitle')}</h3>
+                <div className="w-full flex items-start gap-2 p-3 bg-[var(--a-warning-soft)] border border-[var(--a-warning-border)] rounded-lg">
+                  <AlertCircle size={16} className="text-[var(--a-warning)] flex-shrink-0 mt-0.5" />
+                  <p className="text-xs text-[var(--a-warning)] leading-5">
                     <Trans i18nKey="login.wechatQrWarning" ns="auth" components={{ em: <span className="font-semibold" /> }} />
                   </p>
                 </div>
 
                 <div className="relative">
                   {isAgreementRequired && !hasAgreedUserAgreement ? (
-                    <div className="w-48 h-48 flex items-center justify-center bg-default-50 border-2 border-dashed border-default-300 rounded-lg">
+                    <div className="w-48 h-48 flex items-center justify-center bg-[var(--a-surface-subtle)] border-2 border-dashed border-[var(--a-border-strong)] rounded-lg">
                       <div className="text-center px-4">
-                        <p className="text-sm text-default-600">{t('shared.agreeRequired')}</p>
-                        <p className="text-xs text-default-400 mt-2">{t('login.qrAutoGenerateHint')}</p>
+                        <p className="text-sm text-[var(--a-fg-muted)]">{t('shared.agreeRequired')}</p>
+                        <p className="text-xs text-[var(--a-fg-subtle)] mt-2">{t('login.qrAutoGenerateHint')}</p>
                       </div>
                     </div>
                   ) : qrStatus === 'loading' || isLoadingQR ? (
-                    <div className="w-48 h-48 flex items-center justify-center bg-default-50 border-2 border-dashed border-default-300 rounded-lg">
+                    <div className="w-48 h-48 flex items-center justify-center bg-[var(--a-surface-subtle)] border-2 border-dashed border-[var(--a-border-strong)] rounded-lg">
                       <div className="text-center">
-                        <Spinner size="lg" />
-                        <p className="text-sm text-default-500 mt-2">{t('login.qrGenerating')}</p>
+                        <VeynodeSpinner className="size-7 mx-auto text-[var(--a-primary)]" />
+                        <p className="text-sm text-[var(--a-fg-muted)] mt-2">{t('login.qrGenerating')}</p>
                       </div>
                     </div>
                   ) : qrStatus === 'active' ? (
@@ -478,44 +482,45 @@ const LoginPage: React.FC = () => {
                       <img
                         src={qrCodeUrl}
                         alt={t('login.qrAlt')}
-                        className="w-48 h-48 border rounded-lg"
+                        className="w-48 h-48 border border-[var(--a-border)] rounded-lg bg-white"
                       />
                       {isWechatBinding && (
-                        <div className="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center rounded-lg">
+                        <div className="absolute inset-0 bg-black/50 flex items-center justify-center rounded-lg">
                           <div className="text-center text-white">
-                            <Spinner size="lg" color="white" />
+                            <VeynodeSpinner className="size-7 mx-auto text-white" />
                             <p className="text-sm mt-2">{t('login.loggingIn')}</p>
                           </div>
                         </div>
                       )}
                     </div>
                   ) : qrStatus === 'scanned' ? (
-                    <div className="w-48 h-48 flex items-center justify-center bg-green-50 border-2 border-green-300 rounded-lg">
+                    <div className="w-48 h-48 flex items-center justify-center bg-[var(--a-success-soft)] border-2 border-[var(--a-success-border)] rounded-lg">
                       <div className="text-center">
-                        <div className="w-12 h-12 bg-green-500 rounded-full flex items-center justify-center mx-auto mb-2">
+                        <div className="w-12 h-12 bg-emerald-500 rounded-full flex items-center justify-center mx-auto mb-2">
                           <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path>
                           </svg>
                         </div>
-                        <p className="text-sm text-green-600">{t('login.scanSuccess')}</p>
-                        <p className="text-xs text-green-500">{t('login.loggingInProgress')}</p>
+                        <p className="text-sm text-[var(--a-success)]">{t('login.scanSuccess')}</p>
+                        <p className="text-xs text-[var(--a-success)]">{t('login.loggingInProgress')}</p>
                       </div>
                     </div>
                   ) : (
-                    <div className="w-48 h-48 flex items-center justify-center bg-default-50 border-2 border-dashed border-default-300 rounded-lg">
+                    <div className="w-48 h-48 flex items-center justify-center bg-[var(--a-surface-subtle)] border-2 border-dashed border-[var(--a-border-strong)] rounded-lg">
                       <div className="text-center">
-                        <div className="w-12 h-12 bg-default-400 rounded-full flex items-center justify-center mx-auto mb-2">
+                        <div className="w-12 h-12 bg-zinc-400 rounded-full flex items-center justify-center mx-auto mb-2">
                           <RotateCcw className="w-6 h-6 text-white" />
                         </div>
-                        <p className="text-sm text-default-500 mb-2">{t('login.qrExpired')}</p>
+                        <p className="text-sm text-[var(--a-fg-muted)] mb-2">{t('login.qrExpired')}</p>
                         <Button
-                          size="sm"
-                          color="primary"
-                          variant="light"
+                          size="xs"
+                          variant="ghost"
+                          className="text-[var(--a-primary-text)]"
                           onClick={refreshQRCode}
+                          loading={isLoadingQR}
                           disabled={isLoadingQR || (isAgreementRequired && !hasAgreedUserAgreement)}
                         >
-                          {isLoadingQR ? <Spinner size="sm" /> : t('login.refreshQr')}
+                          {t('login.refreshQr')}
                         </Button>
                       </div>
                     </div>
@@ -524,85 +529,87 @@ const LoginPage: React.FC = () => {
 
                 <div className="text-center space-y-2">
                   <div className="space-y-1">
-                    <p className="text-xs text-default-400">
+                    <p className="text-xs text-[var(--a-fg-subtle)]">
                       {t('login.qrRefreshHint')}
                     </p>
                   </div>
                   <Button
-                    size="sm"
-                    color="primary"
-                    variant="light"
+                    size="xs"
+                    variant="ghost"
                     onClick={refreshQRCode}
+                    loading={isLoadingQR}
                     disabled={isLoadingQR || qrStatus === 'loading' || (isAgreementRequired && !hasAgreedUserAgreement)}
-                    className="text-xs"
+                    className="text-xs text-[var(--a-primary-text)]"
                   >
-                    {isLoadingQR ? <Spinner size="sm" /> : t('login.refreshQr')}
+                    {t('login.refreshQr')}
                   </Button>
                 </div>
 
                 <UserAgreementConsent isSelected={hasAgreedUserAgreement} onValueChange={setHasAgreedUserAgreement} className="w-full" />
-              </CardBody>
+              </CardContent>
             </Card>
           )}
 
           {showWechatLogin && loginMethod === 'wechat' && wechatLoginError && (
-            <Card className="w-full border border-warning/30">
-              <CardBody className="space-y-3 p-5">
+            <Card className="w-full border border-[var(--a-warning-border)]">
+              <CardContent className="space-y-3 p-5">
                 <div className="flex items-start gap-2">
-                  <AlertCircle size={18} className="mt-0.5 flex-shrink-0 text-warning" />
-                  <p className="text-sm text-default-700">{wechatLoginError}</p>
+                  <AlertCircle size={18} className="mt-0.5 flex-shrink-0 text-[var(--a-warning)]" />
+                  <p className="text-sm text-[var(--a-fg)]">{wechatLoginError}</p>
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row">
-                  <Button color="primary" fullWidth onPress={() => handleLoginMethodChange('email')}>
+                  <Button variant="primary" size="md" className="w-full" onClick={() => handleLoginMethodChange('email')}>
                     {t('login.useEmailLogin')}
                   </Button>
                   {enableRegister && (
-                    <Button as={Link} to={`/register${location.search}`} variant="bordered" fullWidth>
-                      {t('login.registerEmail')}
+                    <Button asChild variant="outline" size="md" className="w-full">
+                      <Link to={`/register${location.search}`}>
+                        {t('login.registerEmail')}
+                      </Link>
                     </Button>
                   )}
                 </div>
-              </CardBody>
+              </CardContent>
             </Card>
           )}
 
           {/* 邮箱登录 */}
           {loginMethod === 'email' && (
             <Card className="w-full">
-              <CardBody className="p-6">
+              <CardContent className="p-6">
                 <form onSubmit={handleEmailLogin} className="space-y-4">
                   <div>
+                    <FieldLabel htmlFor="login-identifier" required className="text-[13px] font-medium text-[var(--a-fg)]">
+                      {t('shared.emailLabel')}
+                    </FieldLabel>
                     <Input
-                      label={t('shared.emailLabel')}
+                      id="login-identifier"
                       placeholder={t('login.emailPlaceholder')}
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
-                      classNames={{
-                        label: 'text-[13px] font-medium text-neutral-700',
-                        input: 'text-[14px] text-neutral-900 placeholder:text-neutral-400',
-                      }}
-                      fullWidth
+                      autoComplete="username"
+                      className="h-10 text-[14px]"
                       required
                     />
                   </div>
                   <div>
+                    <FieldLabel htmlFor="login-password" required className="text-[13px] font-medium text-[var(--a-fg)]">
+                      {t('shared.passwordLabel')}
+                    </FieldLabel>
                     <Input
-                      label={t('shared.passwordLabel')}
+                      id="login-password"
                       type={showPassword ? 'text' : 'password'}
                       placeholder={t('shared.passwordPlaceholder')}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      classNames={{
-                        label: 'text-[13px] font-medium text-neutral-700',
-                        input: 'text-[14px] text-neutral-900 placeholder:text-neutral-400',
-                      }}
-                      fullWidth
+                      autoComplete="current-password"
+                      className="h-10 text-[14px]"
                       required
-                      endContent={
+                      endIcon={
                         <button
                           type="button"
                           onClick={() => setShowPassword(!showPassword)}
-                          className="focus:outline-none text-neutral-400 hover:text-neutral-600 transition-colors"
+                          className="focus:outline-none text-[var(--a-fg-subtle)] hover:text-[var(--a-fg)] transition-colors"
                         >
                           {showPassword ? (
                             <EyeOff className="h-[18px] w-[18px]" />
@@ -616,12 +623,12 @@ const LoginPage: React.FC = () => {
                   <UserAgreementConsent isSelected={hasAgreedUserAgreement} onValueChange={setHasAgreedUserAgreement} />
                   <Button
                     type="submit"
-                    color="primary"
-                    fullWidth
+                    variant="primary"
+                    loading={isLoggingIn}
                     disabled={isLoggingIn || (isAgreementRequired && !hasAgreedUserAgreement)}
-                    className="!mt-5 h-11 text-[15px] font-medium tracking-wide"
+                    className="!mt-5 h-11 w-full text-[15px] font-medium tracking-wide"
                   >
-                    {isLoggingIn ? <Spinner size="sm" color="white" /> : t('login.submit')}
+                    {t('login.submit')}
                   </Button>
                 </form>
 
@@ -630,16 +637,16 @@ const LoginPage: React.FC = () => {
                   <div className="flex flex-col items-center gap-2.5">
                     <Link
                       to={`/forgot-password${location.search}`}
-                      className="text-[13px] font-medium text-neutral-500 transition-colors hover:text-primary-600"
+                      className="text-[13px] font-medium text-[var(--a-fg-muted)] transition-colors hover:text-[var(--a-primary-text)]"
                     >
                       {t('login.forgotPassword')}
                     </Link>
                     {enableRegister && (
-                      <p className="text-[13.5px] text-neutral-500">
+                      <p className="text-[13.5px] text-[var(--a-fg-muted)]">
                         {t('login.noAccount')}
                         <Link
                           to={`/register${location.search}`}
-                          className="ml-1 font-semibold text-primary-600 transition-colors hover:text-primary-700 hover:underline underline-offset-4"
+                          className="ml-1 font-semibold text-[var(--a-primary-text)] transition-colors hover:text-[var(--a-primary-hover)] hover:underline underline-offset-4"
                         >
                           {t('login.registerNow')}
                         </Link>
@@ -647,7 +654,7 @@ const LoginPage: React.FC = () => {
                     )}
                   </div>
                 </div>
-              </CardBody>
+              </CardContent>
             </Card>
           )}
 

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Alert, Button, Card, CardBody, Input, Spinner } from '@heroui/react';
-import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
+import '../../admin/styles/admin.css';
+import { Alert, Button, Card, CardContent, FieldLabel, Input, VeynodeSpinner } from '../../admin/ui';
 import { useWhiteLabel } from '../../contexts/WhiteLabelContext';
 import { exchangeUserApi, userAuthApi, userInfoApi } from '../../services/userApi';
 import { PENDING_REDEEM_CODE_KEY, redeemPreviewApi, type RedeemPreview } from '../../services/redeemApi';
@@ -100,61 +101,138 @@ const RedeemPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
     }
   };
 
-  if (site.loading) return <main className="flex min-h-screen items-center justify-center"><Spinner label="正在加载站点信息" /></main>;
-  if (site.error) return <main className="mx-auto max-w-lg p-8" role="alert"><Alert color="warning" title="暂时无法确认本站配置">请刷新页面后重试。</Alert></main>;
-  if (!site.features.cdk_exchange) return <p role="alert" className="p-6 text-center">当前站点暂未开放兑换。</p>;
+  const portalProps = embedded ? { 'data-admin-v2-portal': '' } : {};
+
+  if (site.loading) {
+    return (
+      <Root
+        className={embedded ? 'flex items-center justify-center py-12' : 'admin-v2 flex min-h-screen items-center justify-center bg-[var(--a-canvas)]'}
+        {...portalProps}
+      >
+        <div className="flex flex-col items-center gap-3">
+          <VeynodeSpinner className="size-7 text-[var(--a-primary)]" />
+          <p className="text-sm text-[var(--a-fg-muted)]">正在加载站点信息</p>
+        </div>
+      </Root>
+    );
+  }
+  if (site.error) {
+    return (
+      <Root
+        className={embedded ? 'mx-auto max-w-lg p-6' : 'admin-v2 min-h-screen bg-[var(--a-canvas)] px-4 py-12'}
+        role="alert"
+        {...portalProps}
+      >
+        <div className="mx-auto max-w-lg">
+          <Alert tone="warning" title="暂时无法确认本站配置">请刷新页面后重试。</Alert>
+        </div>
+      </Root>
+    );
+  }
+  if (!site.features.cdk_exchange) {
+    return (
+      <Root
+        className={embedded ? 'p-6 text-center text-[var(--a-fg-muted)]' : 'admin-v2 flex min-h-screen items-center justify-center bg-[var(--a-canvas)] p-6 text-center text-[var(--a-fg-muted)]'}
+        role="alert"
+        {...portalProps}
+      >
+        当前站点暂未开放兑换。
+      </Root>
+    );
+  }
 
   return (
-    <Root className={embedded ? 'py-4' : 'min-h-screen bg-default-50 px-4 py-12'}>
+    <Root
+      className={embedded ? 'py-4' : 'admin-v2 min-h-screen bg-[var(--a-canvas)] px-4 py-12'}
+      {...portalProps}
+    >
       <div className="mx-auto max-w-xl space-y-6">
         <header className="text-center">
           {site.isAgentStorefront && site.logo_url && <img src={site.logo_url} alt="" className="mx-auto mb-4 h-12 w-12 rounded-xl object-contain" />}
-          {site.isAgentStorefront && brand && <p className="mb-2 text-sm text-default-500">{brand}</p>}
-          <h1 className="text-2xl font-semibold text-default-900">{embedded && site.features.online_purchase ? '激活你的套餐' : '兑换激活码'}</h1>
-          {!redeemed && <p className="mt-2 text-default-600">查询激活码权益后，确认账号再完成兑换。</p>}
+          {site.isAgentStorefront && brand && <p className="mb-2 text-sm text-[var(--a-fg-muted)]">{brand}</p>}
+          <h1 className="text-2xl font-semibold text-[var(--a-fg)]">{embedded && site.features.online_purchase ? '激活你的套餐' : '兑换激活码'}</h1>
+          {!redeemed && <p className="mt-2 text-[var(--a-fg-muted)]">查询激活码权益后，确认账号再完成兑换。</p>}
         </header>
-        <Card><CardBody className="gap-5 p-4 sm:p-8">
+        <Card><CardContent className="flex flex-col gap-5 p-4 sm:p-8">
           {redeemed ? (
             <div className="space-y-4 text-center">
-              <CheckCircle2 className="mx-auto h-12 w-12 text-success" />
-              <h2 className="text-xl font-semibold">兑换成功</h2>
-              <p className="text-default-600">{preview?.package_name} · {preview?.period_text}</p>
+              <CheckCircle2 className="mx-auto h-12 w-12 text-[var(--a-success)]" />
+              <h2 className="text-xl font-semibold text-[var(--a-fg)]">兑换成功</h2>
+              <p className="text-[var(--a-fg-muted)]">{preview?.package_name} · {preview?.period_text}</p>
               <div className="flex flex-wrap justify-center gap-2">
-                {site.isAgentStorefront && <Button as={Link} to="/jumpns" color="primary">进入服务</Button>}
-                <Button as={Link} to="/user-center" variant={site.isAgentStorefront ? 'flat' : 'solid'} color="primary">前往个人中心</Button>
-                {embedded && <Button variant="light" onPress={changeCode}>继续兑换</Button>}
+                {site.isAgentStorefront && (
+                  <Button asChild variant="primary" size="md">
+                    <Link to="/jumpns">进入服务</Link>
+                  </Button>
+                )}
+                <Button asChild variant={site.isAgentStorefront ? 'secondary' : 'primary'} size="md">
+                  <Link to="/user-center">前往个人中心</Link>
+                </Button>
+                {embedded && <Button variant="ghost" size="md" onClick={changeCode}>继续兑换</Button>}
               </div>
             </div>
           ) : (
             <>
               {!preview ? (
                 <form onSubmit={submitCode} className="space-y-4">
-                  <Input label="激活码" placeholder="请输入激活码" value={code} onValueChange={setCode} isDisabled={busy} isRequired autoComplete="off" endContent={embedded && <button type="button" className="min-h-11 shrink-0 text-sm text-primary" disabled={busy} onClick={paste}>粘贴</button>} />
-                  <Button type="submit" color="primary" fullWidth isLoading={busy} isDisabled={!code.trim()}>查询激活码</Button>
+                  <div>
+                    <FieldLabel htmlFor="redeem-cdk-code" required className="text-[13px] font-medium text-[var(--a-fg)]">
+                      激活码
+                    </FieldLabel>
+                    <Input
+                      id="redeem-cdk-code"
+                      placeholder="请输入激活码"
+                      value={code}
+                      onChange={(event) => setCode(event.target.value)}
+                      disabled={busy}
+                      required
+                      autoComplete="off"
+                      className="h-10 text-[14px]"
+                      endIcon={
+                        embedded ? (
+                          <button
+                            type="button"
+                            className="min-h-9 shrink-0 px-1 text-sm font-medium text-[var(--a-primary-text)] hover:underline disabled:opacity-50"
+                            disabled={busy}
+                            onClick={paste}
+                          >
+                            粘贴
+                          </button>
+                        ) : undefined
+                      }
+                    />
+                  </div>
+                  <Button type="submit" variant="primary" size="md" className="h-10 w-full" loading={busy} disabled={!code.trim()}>
+                    查询激活码
+                  </Button>
                 </form>
               ) : (
                 <div className="space-y-5">
-                  <section className="rounded-xl bg-default-50 p-4">
-                    <h2 className="mb-3 font-semibold">请确认兑换信息</h2>
+                  <section className="rounded-xl border border-[var(--a-border)] bg-[var(--a-surface-subtle)] p-4">
+                    <h2 className="mb-3 font-semibold text-[var(--a-fg)]">请确认兑换信息</h2>
                     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-                      <dt className="text-default-500">账号</dt><dd className="break-all font-medium">{account?.email?.replace(/^(.).*(?=@)/, '$1***') || account?.username}</dd>
-                      <dt className="text-default-500">套餐</dt><dd>{preview.package_name}</dd>
-                      <dt className="text-default-500">有效期</dt><dd>{preview.period_text}</dd>
-                      {preview.expires_at && <><dt className="text-default-500">兑换截止</dt><dd>{preview.expires_at}</dd></>}
+                      <dt className="text-[var(--a-fg-muted)]">账号</dt><dd className="break-all font-medium text-[var(--a-fg)]">{account?.email?.replace(/^(.).*(?=@)/, '$1***') || account?.username}</dd>
+                      <dt className="text-[var(--a-fg-muted)]">套餐</dt><dd className="text-[var(--a-fg)]">{preview.package_name}</dd>
+                      <dt className="text-[var(--a-fg-muted)]">有效期</dt><dd className="text-[var(--a-fg)]">{preview.period_text}</dd>
+                      {preview.expires_at && <><dt className="text-[var(--a-fg-muted)]">兑换截止</dt><dd className="text-[var(--a-fg)]">{preview.expires_at}</dd></>}
                     </dl>
                   </section>
                   <UserAgreementConsent isSelected={agreementAccepted} onValueChange={setAgreementAccepted} />
                   <div className="flex flex-col gap-2 sm:flex-row">
-                    <Button variant="flat" fullWidth isDisabled={busy} onPress={changeCode}>更换激活码</Button>
-                    <Button color="primary" fullWidth isLoading={busy} isDisabled={agreementRequired && !agreementAccepted} onPress={() => void confirmRedeem()}>确认兑换</Button>
+                    <Button variant="secondary" size="md" className="w-full" disabled={busy} onClick={changeCode}>更换激活码</Button>
+                    <Button variant="primary" size="md" className="w-full" loading={busy} disabled={agreementRequired && !agreementAccepted} onClick={() => void confirmRedeem()}>确认兑换</Button>
                   </div>
                 </div>
               )}
-              {error && <Alert color="danger" title={error} icon={<AlertCircle className="h-4 w-4" />} />}
-              {!userAuthApi.isAuthenticated() && <p className="text-center text-sm text-default-500">兑换前需要先登录。<Link to="/login?fromurl=%2Fredeem" className="text-primary">去登录</Link></p>}
+              {error && <Alert tone="danger" title={error} />}
+              {!userAuthApi.isAuthenticated() && (
+                <p className="text-center text-sm text-[var(--a-fg-muted)]">
+                  兑换前需要先登录。<Link to="/login?fromurl=%2Fredeem" className="text-[var(--a-primary-text)] hover:underline">去登录</Link>
+                </p>
+              )}
             </>
           )}
-        </CardBody></Card>
+        </CardContent></Card>
       </div>
     </Root>
   );

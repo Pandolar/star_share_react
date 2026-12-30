@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import AuthLayout from '../../components/auth/AuthLayout';
-import { Input, Button, Spinner } from '@heroui/react';
+import { Button, FieldLabel, Input } from '../../admin/ui';
 import { Eye, EyeOff } from 'lucide-react';
 import { sendEmailCode, resetPassword } from '../../services/authApi';
 import { toast } from '../../utils/toast';
@@ -80,7 +80,7 @@ const ForgotPasswordPage: React.FC = () => {
                     return prev - 1;
                 });
             }, 1000);
-        } catch (error) {
+        } catch {
             // 错误已在拦截器中处理，此处无需额外提示
             setIsSendingCode(false);
         }
@@ -105,7 +105,7 @@ const ForgotPasswordPage: React.FC = () => {
             toast.success(t('forgot.success'));
             // 跳转到登录页面，携带当前URL参数
             navigate(`/login${location.search}`);
-        } catch (error) {
+        } catch {
             // 错误已在拦截器中处理，此处无需额外提示
         } finally {
             setIsResetting(false);
@@ -115,65 +115,80 @@ const ForgotPasswordPage: React.FC = () => {
     return (
         <AuthLayout title={t('forgot.title')}>
             {isLoggedIn ? (
-                <div className="text-center text-default-600">
+                <div className="text-center text-[var(--a-fg-muted)]">
                     <p>{t('shared.loggedInRedirect')}</p>
                 </div>
             ) : (
-                <form onSubmit={handleResetPassword} className="space-y-6">
+                <form onSubmit={handleResetPassword} className="space-y-5">
                     {/* 邮箱输入 */}
                     <div>
+                        <FieldLabel htmlFor="forgot-email" required className="text-[13px] font-medium text-[var(--a-fg)]">
+                            {t('shared.emailLabel')}
+                        </FieldLabel>
                         <Input
-                            label={t('shared.emailLabel')}
+                            id="forgot-email"
                             type="email"
                             placeholder={t('shared.emailPlaceholder')}
                             value={email}
                             onChange={handleEmailChange}
                             onBlur={() => validateEmail(email)}
-                            errorMessage={emailError}
-                            isInvalid={!!emailError}
-                            fullWidth
+                            autoComplete="email"
+                            aria-invalid={Boolean(emailError)}
+                            className={emailError ? 'h-10 text-[14px] border-[var(--a-danger)]' : 'h-10 text-[14px]'}
                             required
                         />
+                        {emailError && <p className="mt-1 text-xs text-[var(--a-danger)]">{emailError}</p>}
                     </div>
 
                     {/* 邮箱验证码输入和发送按钮 */}
-                    <div className="flex items-start space-x-2">
-                        <div className="flex-grow">
+                    <div>
+                        <FieldLabel htmlFor="forgot-code" required className="text-[13px] font-medium text-[var(--a-fg)]">
+                            {t('shared.emailCodeLabel')}
+                        </FieldLabel>
+                        <div className="flex items-center gap-2">
                             <Input
-                                label={t('shared.emailCodeLabel')}
+                                id="forgot-code"
                                 placeholder={t('shared.codePlaceholder')}
                                 value={code}
                                 onChange={(e) => setCode(e.target.value)}
-                                fullWidth
+                                autoComplete="one-time-code"
+                                className="h-10 flex-1 text-[14px]"
                                 required
                             />
-                        </div>
-                        <div className="h-14 flex items-center">
                             <Button
                                 type="button"
-                                color="primary"
+                                variant="primary"
                                 onClick={handleSendCode}
-                                disabled={!!emailError || !email || isSendingCode || countdown > 0}
+                                loading={isSendingCode}
+                                disabled={Boolean(emailError) || !email || isSendingCode || countdown > 0}
                                 className="h-10 shrink-0"
                             >
-                                {isSendingCode ? <Spinner size="sm" /> : (countdown > 0 ? t('shared.countdownSeconds', { count: countdown }) : t('shared.sendCode'))}
+                                {countdown > 0 ? t('shared.countdownSeconds', { count: countdown }) : t('shared.sendCode')}
                             </Button>
                         </div>
                     </div>
 
                     {/* 新密码输入 */}
                     <div>
+                        <FieldLabel htmlFor="forgot-password" required className="text-[13px] font-medium text-[var(--a-fg)]">
+                            {t('forgot.newPasswordLabel')}
+                        </FieldLabel>
                         <Input
-                            label={t('forgot.newPasswordLabel')}
+                            id="forgot-password"
                             type={showPassword ? 'text' : 'password'}
                             placeholder={t('forgot.newPasswordPlaceholder')}
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
-                            fullWidth
+                            autoComplete="new-password"
+                            className="h-10 text-[14px]"
                             required
-                            endContent={
-                                <button type="button" onClick={() => setShowPassword(!showPassword)} className="focus:outline-none">
-                                    {showPassword ? <EyeOff className="h-5 w-5 text-default-400" /> : <Eye className="h-5 w-5 text-default-400" />}
+                            endIcon={
+                                <button
+                                    type="button"
+                                    onClick={() => setShowPassword(!showPassword)}
+                                    className="focus:outline-none text-[var(--a-fg-subtle)] hover:text-[var(--a-fg)] transition-colors"
+                                >
+                                    {showPassword ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
                                 </button>
                             }
                         />
@@ -182,17 +197,17 @@ const ForgotPasswordPage: React.FC = () => {
                     {/* 提交按钮 */}
                     <Button
                         type="submit"
-                        color="primary"
-                        fullWidth
+                        variant="primary"
+                        loading={isResetting}
                         disabled={isResetting}
-                        className="!mt-8"
+                        className="!mt-7 h-11 w-full text-[15px] font-medium tracking-wide"
                     >
-                        {isResetting ? <Spinner size="sm" color="white" /> : t('forgot.submit')}
+                        {t('forgot.submit')}
                     </Button>
 
                     {/* 导航链接 */}
                     <div className="text-center mt-4 space-y-2">
-                        <Link to={`/register${location.search}`} className="block text-sm text-primary-600 hover:text-primary-500">
+                        <Link to={`/register${location.search}`} className="block text-sm font-medium text-[var(--a-primary-text)] hover:text-[var(--a-primary-hover)] hover:underline underline-offset-4">
                             {t('forgot.noAccountRegister')}
                         </Link>
                     </div>

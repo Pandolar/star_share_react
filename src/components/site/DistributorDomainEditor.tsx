@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Button, Chip, Input } from '@heroui/react';
 import { RotateCcw } from 'lucide-react';
+import { Alert, Badge, Button, FieldLabel, Textarea } from '../../admin/ui';
 import type { DistributorSite, SiteDomainRule } from '../../types/site';
 
 interface Props {
@@ -24,7 +24,13 @@ const HOST_PATTERN = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-
 
 const sameRules = (a: SiteDomainRule[], b: SiteDomainRule[]) =>
   a.length === b.length &&
-  a.every((rule) => b.some((other) => other.hostname === rule.hostname && other.include_subdomains === rule.include_subdomains));
+  a.every((rule) =>
+    b.some(
+      (other) =>
+        other.hostname === rule.hostname &&
+        other.include_subdomains === rule.include_subdomains,
+    ),
+  );
 
 const toText = (rules: SiteDomainRule[]) =>
   rules.map((rule) => (rule.include_subdomains ? `*.${rule.hostname}` : rule.hostname)).join('\n');
@@ -48,7 +54,8 @@ const parseText = (text: string): { rules: SiteDomainRule[]; error: string } => 
 };
 
 export default function DistributorDomainEditor({ site, busy = false, onSubmit }: Props) {
-  const live = site.domain_rules || site.domains.map((hostname) => ({ hostname, include_subdomains: false }));
+  const live =
+    site.domain_rules || site.domains.map((hostname) => ({ hostname, include_subdomains: false }));
   const pending = site.pending_domain_rules || null;
   const baseline = pending || live;
   const [text, setText] = useState(() => toText(baseline));
@@ -65,64 +72,124 @@ export default function DistributorDomainEditor({ site, busy = false, onSubmit }
   const dirty = !parsed.error && !sameRules(parsed.rules, baseline);
   const withdrawn = Boolean(pending) && !parsed.error && sameRules(parsed.rules, live);
   const allowed = site.permissions?.edit_domains === true;
+  const errorText = formError || (text.trim() ? parsed.error : '');
+  const isInvalid = Boolean(formError || (dirty && parsed.error));
 
   const submit = async () => {
-    if (parsed.error) { setFormError(parsed.error); return; }
+    if (parsed.error) {
+      setFormError(parsed.error);
+      return;
+    }
     setFormError('');
     await onSubmit(parsed.rules);
   };
 
-  return <div className="space-y-3">
-    <div>
-      <h3 className="font-semibold">访问域名</h3>
-      <p className="mt-1 text-xs text-default-500">
-        每行一个域名，改完提交后由管理员审批才生效；`*.example.com` 这样的写法会连子域名一起接管。
-        域名只是访问入口，公告、功能与售价等配置对所有域名共用，不需要重复设置。
+  return (
+    <div className="space-y-3">
+      <div>
+        <h3 className="font-semibold text-[var(--a-fg)]">访问域名</h3>
+        <p className="mt-1 text-xs text-[var(--a-fg-muted)]">
+          每行一个域名，改完提交后由管理员审批才生效；`*.example.com` 这样的写法会连子域名一起接管。
+          域名只是访问入口，公告、功能与售价等配置对所有域名共用，不需要重复设置。
+        </p>
+      </div>
+
+      {!allowed && (
+        <Alert tone="warning" title="当前站点未开通自定义域名">
+          域名由管理员统一维护。需要新增或调整域名，请联系管理员。
+        </Alert>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        {live.map((rule) => (
+          <Badge key={`live-${rule.hostname}`} tone="success">
+            {rule.include_subdomains ? `*.${rule.hostname}` : rule.hostname}
+          </Badge>
+        ))}
+        {!live.length && (
+          <span className="text-sm text-[var(--a-fg-subtle)]">尚未绑定任何域名</span>
+        )}
+      </div>
+
+      {pending && (
+        <div className="rounded-lg border border-[var(--a-warning-border)] bg-[var(--a-warning-soft)] p-3">
+          <p className="text-sm font-medium text-[var(--a-warning)]">待审批的域名变更</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {pending.map((rule) => (
+              <Badge key={`pending-${rule.hostname}`} tone="warning">
+                {rule.include_subdomains ? `*.${rule.hostname}` : rule.hostname}
+              </Badge>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-[var(--a-fg-muted)]">
+            审批通过后才会生效。把下面的内容改回当前域名再提交，就等于撤回这次申请。
+          </p>
+        </div>
+      )}
+
+      {allowed && (
+        <div className="space-y-3">
+          <div>
+            <FieldLabel htmlFor={`domain-list-${site.id}`}>域名列表</FieldLabel>
+            <Textarea
+              id={`domain-list-${site.id}`}
+              rows={3}
+              value={text}
+              disabled={busy}
+              aria-invalid={isInvalid}
+              className={isInvalid ? 'border-[var(--a-danger)]' : undefined}
+              onChange={(event) => {
+                setText(event.target.value);
+                setFormError('');
+              }}
+            />
+            {errorText ? (
+              <p role="alert" className="mt-1 text-xs text-[var(--a-danger)]">
+                {errorText}
+              </p>
+            ) : (
+              <p className="mt-1 text-xs text-[var(--a-fg-subtle)]">一行一个，保存后提交审批。</p>
+            )}
+          </div>
+
+          {withdrawn && <Alert tone="info" title="提交后会撤回当前的待审申请" />}
+          {!withdrawn && dirty && parsed.error === '' && (
+            <Alert tone="info" title="确认后提交，等待管理员审批">
+              审批期间线上域名保持不变。
+            </Alert>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="primary"
+              size="sm"
+              loading={busy}
+              disabled={!dirty || Boolean(parsed.error) || busy}
+              onClick={() => void submit()}
+            >
+              {withdrawn ? '撤回申请' : '提交域名变更'}
+            </Button>
+            {dirty && (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => {
+                  setText(toText(baseline));
+                  setFormError('');
+                }}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                还原
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
+      <p className="text-xs text-[var(--a-fg-subtle)]">
+        新增域名后还需要在 DNS 与网关侧配置好解析和证书，用户才能访问；这一步由管理员完成。
       </p>
     </div>
-
-    {!allowed && <Alert color="warning" title="当前站点未开通自定义域名"
-      description="域名由管理员统一维护。需要新增或调整域名，请联系管理员。" />}
-
-    <div className="flex flex-wrap gap-2">
-      {live.map((rule) => <Chip key={`live-${rule.hostname}`} size="sm" variant="flat" color="success">
-        {rule.include_subdomains ? `*.${rule.hostname}` : rule.hostname}
-      </Chip>)}
-      {!live.length && <span className="text-sm text-default-400">尚未绑定任何域名</span>}
-    </div>
-
-    {pending && <div className="rounded-lg border border-warning-200 bg-warning-50 p-3">
-      <p className="text-sm font-medium text-warning-700">待审批的域名变更</p>
-      <div className="mt-2 flex flex-wrap gap-2">
-        {pending.map((rule) => <Chip key={`pending-${rule.hostname}`} size="sm" variant="flat" color="warning">
-          {rule.include_subdomains ? `*.${rule.hostname}` : rule.hostname}
-        </Chip>)}
-      </div>
-      <p className="mt-2 text-xs text-warning-600">审批通过后才会生效。把下面的内容改回当前域名再提交，就等于撤回这次申请。</p>
-    </div>}
-
-    {allowed && <>
-      <Input
-        label="域名列表"
-        description="一行一个，保存后提交审批。"
-        value={text}
-        onValueChange={(value) => { setText(value); setFormError(''); }}
-        isDisabled={busy}
-        isInvalid={Boolean(formError || (dirty && parsed.error))}
-        errorMessage={formError || (text.trim() ? parsed.error : '')}
-      />
-      {withdrawn && <Alert color="default" title="提交后会撤回当前的待审申请" />}
-      {!withdrawn && dirty && parsed.error === '' && <Alert color="primary" title="确认后提交，等待管理员审批" description="审批期间线上域名保持不变。" />}
-      <div className="flex flex-wrap gap-2">
-        <Button color="primary" size="sm" isLoading={busy} isDisabled={!dirty || Boolean(parsed.error) || busy} onPress={() => void submit()}>
-          {withdrawn ? '撤回申请' : '提交域名变更'}
-        </Button>
-        {dirty && <Button size="sm" variant="flat" startContent={<RotateCcw size={14} />} isDisabled={busy} onPress={() => { setText(toText(baseline)); setFormError(''); }}>还原</Button>}
-      </div>
-    </>}
-
-    <p className="text-xs text-default-400">
-      新增域名后还需要在 DNS 与网关侧配置好解析和证书，用户才能访问；这一步由管理员完成。
-    </p>
-  </div>;
+  );
 }

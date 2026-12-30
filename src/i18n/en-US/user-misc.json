@@ -203,7 +203,9 @@
       "copied": "Message copied",
       "copyFailed": "Copy failed",
       "previewTitle": "Image Preview",
-      "attachmentPreviewAlt": "Attachment preview"
+      "attachmentPreviewAlt": "Attachment preview",
+      "newMessageSingle": "New message",
+      "newMessagesCount": "{{count}} new messages"
     },
     "card": {
       "defaultTitle": "Price Difference",

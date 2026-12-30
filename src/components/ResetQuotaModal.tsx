@@ -1,17 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Modal,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalFooter,
-  Button,
-  Card,
-  CardBody,
-  Spinner,
-} from '@heroui/react';
 import { motion } from 'framer-motion';
 import { CheckCircle, AlertCircle, ExternalLink, Zap } from 'lucide-react';
+import '../admin/styles/admin.css';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogBody,
+  DialogFooter,
+  Button,
+  Card,
+  CardContent,
+  VeynodeSpinner,
+} from '../admin/ui';
 import { resetQuotaApi, orderUserApi, type PaymentMethod } from '../services/userApi';
 import { PaymentMethodSelector, paymentMethodLabel } from './PaymentMethodSelector';
 import { toast } from '../utils/toast';
@@ -249,87 +252,91 @@ export const ResetQuotaModal: React.FC<ResetQuotaModalProps> = ({
   const qrImage = React.useMemo(() => qrCodeValue ? generateQRCodeDataUrl(qrCodeValue) : '', [qrCodeValue]);
   const activeMethodEnabled = Boolean(orderInfo && paymentMethods.includes(orderInfo.pay_type));
 
+  const showFooter = paymentStatus === 'confirming' || (paymentStatus === 'pending' && !qrCodeExpired);
+
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={handleClose}
-      size="lg"
-      scrollBehavior="inside"
-      hideCloseButton={paymentStatus === 'success'}
-      classNames={{
-        base: 'max-h-[92vh] mx-2 sm:mx-0',
-        body: 'py-4 sm:py-6 overflow-y-auto',
-        footer: 'border-t border-divider bg-background sticky bottom-0',
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) handleClose();
       }}
     >
-      <ModalContent>
-        <ModalHeader>
-          <div>
-            <h2 className="text-xl font-bold flex items-center gap-2">
-              <Zap className="w-5 h-5 text-warning" />
-              付费重置配额
-            </h2>
-            <p className="text-sm text-default-500 mt-1">支付成功后立即清空本周期已用配额，恢复可用次数</p>
-          </div>
-        </ModalHeader>
+      <DialogContent
+        size="md"
+        hideClose={paymentStatus === 'success'}
+        className="max-h-[92vh]"
+      >
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-lg">
+            <Zap className="w-5 h-5 text-[var(--a-warning)]" />
+            付费重置配额
+          </DialogTitle>
+          <DialogDescription>
+            支付成功后立即清空本周期已用配额，恢复可用次数
+          </DialogDescription>
+        </DialogHeader>
 
-        <ModalBody>
+        <DialogBody className="py-4 sm:py-6">
           <div className="space-y-6">
             {/* 订单摘要 */}
             <Card>
-              <CardBody className="p-4">
+              <CardContent className="p-4">
                 <div className="space-y-3">
                   {orderInfo && (
                     <div className="flex justify-between items-center">
-                      <span className="text-default-500">订单号</span>
-                      <code className="text-xs bg-default-100 px-2 py-1 rounded font-mono">
+                      <span className="text-[var(--a-fg-muted)]">订单号</span>
+                      <code className="text-xs bg-[var(--a-surface-subtle)] text-[var(--a-fg)] px-2 py-1 rounded font-mono">
                         {orderInfo.order_id}
                       </code>
                     </div>
                   )}
                   <div className="flex justify-between items-center">
-                    <span className="text-default-500">支付金额</span>
-                    <span className="text-2xl font-bold text-primary">¥{orderInfo?.payable_amount ?? price}</span>
+                    <span className="text-[var(--a-fg-muted)]">支付金额</span>
+                    <span className="text-2xl font-bold text-[var(--a-primary-text)]">¥{orderInfo?.payable_amount ?? price}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-default-500">说明</span>
-                    <span className="font-medium text-sm">立即重置当前周期配额</span>
+                    <span className="text-[var(--a-fg-muted)]">说明</span>
+                    <span className="font-medium text-sm text-[var(--a-fg)]">立即重置当前周期配额</span>
                   </div>
                 </div>
-              </CardBody>
+              </CardContent>
             </Card>
 
             {/* 支付区域 */}
             <div className="text-center">
               {paymentStatus === 'confirming' && (
                 <div className="mx-auto max-w-sm space-y-3 py-4 text-left">
-                  <p className="text-sm leading-6 text-default-500">确认金额后继续，下一步将生成 10 分钟有效的支付二维码。</p>
+                  <p className="text-sm leading-6 text-[var(--a-fg-muted)]">确认金额后继续，下一步将生成 10 分钟有效的支付二维码。</p>
                   <PaymentMethodSelector methods={paymentMethods} value={paymentMethod} onChange={setPaymentMethod} />
                   <UserAgreementConsent isSelected={agreementAccepted} onValueChange={setAgreementAccepted} />
                 </div>
               )}
               {paymentStatus === 'loading' && (
                 <div className="space-y-4 py-6">
-                  <Spinner size="lg" color="primary" />
-                  <p className="text-default-600">正在创建订单...</p>
+                  <VeynodeSpinner className="size-8 mx-auto text-[var(--a-primary)]" />
+                  <p className="text-[var(--a-fg-muted)]">正在创建订单...</p>
                 </div>
               )}
 
               {paymentStatus === 'pending' && !qrCodeExpired && orderInfo && (
                 <div className="space-y-4">
                   <PaymentMethodSelector methods={paymentMethods} value={paymentMethod} onChange={handlePaymentMethodChange} isDisabled={isSwitching || manualCheckLoading} isLoading={isSwitching} />
-                  {!activeMethodEnabled && <p className="rounded-lg bg-warning-50 px-4 py-3 text-sm text-warning-700">当前支付方式已关闭，请选择其他可用方式。</p>}
+                  {!activeMethodEnabled && (
+                    <p className="rounded-lg border border-[var(--a-warning-border)] bg-[var(--a-warning-soft)] px-4 py-3 text-sm text-[var(--a-warning)]">
+                      当前支付方式已关闭，请选择其他可用方式。
+                    </p>
+                  )}
                   {!isSwitching && activeMethodEnabled && <>
-                    <p className="text-sm text-default-500">请在 {formatCheckoutTime(remaining)} 内完成支付；超时后请勿再扫旧码。</p>
+                    <p className="text-sm text-[var(--a-fg-muted)]">请在 {formatCheckoutTime(remaining)} 内完成支付；超时后请勿再扫旧码。</p>
                     {qrCodeValue && (
                       <div className="flex justify-center">
-                        <Card className="p-4 sm:p-6 relative shadow-sm">
+                        <Card className="p-4 sm:p-6 relative shadow-sm bg-white">
                           <motion.img src={qrImage} alt="支付二维码" className="w-44 h-44 sm:w-52 sm:h-52" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.2 }} />
                         </Card>
                       </div>
                     )}
                     {orderInfo.payment_url && (
-                      <a href={orderInfo.payment_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sm text-primary hover:underline">
+                      <a href={orderInfo.payment_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sm text-[var(--a-primary-text)] hover:underline">
                         <ExternalLink size={14} />
                         无法扫码？点击跳转{paymentMethodLabel(orderInfo.pay_type)}支付页面
                       </a>
@@ -340,72 +347,90 @@ export const ResetQuotaModal: React.FC<ResetQuotaModalProps> = ({
 
               {paymentStatus === 'pending' && qrCodeExpired && (
                 <div className="space-y-4">
-                  <AlertCircle className="w-12 h-12 mx-auto text-danger" />
-                  <p className="font-medium text-danger">支付码已超时，请勿继续付款</p>
+                  <AlertCircle className="w-12 h-12 mx-auto text-[var(--a-danger)]" />
+                  <p className="font-medium text-[var(--a-danger)]">支付码已超时，请勿继续付款</p>
                   <div className="flex justify-center gap-2">
-                    <Button variant="flat" onPress={handleManualCheck} isLoading={manualCheckLoading}>查询支付结果</Button>
-                    <Button color="warning" onPress={() => void createResetOrder()} isDisabled={isAgreementRequired && !agreementAccepted}>重新生成</Button>
-                    <Button variant="light" onPress={handleClose}>关闭</Button>
+                    <Button variant="secondary" onClick={handleManualCheck} loading={manualCheckLoading}>查询支付结果</Button>
+                    <Button className="bg-amber-600 text-white hover:bg-amber-700 border-transparent" onClick={() => void createResetOrder()} disabled={isAgreementRequired && !agreementAccepted}>重新生成</Button>
+                    <Button variant="ghost" onClick={handleClose}>关闭</Button>
                   </div>
                 </div>
               )}
 
               {paymentStatus === 'checking' && (
                 <div className="space-y-4 py-6">
-                  <Spinner size="lg" color="primary" />
-                  <p className="text-default-600">正在确认支付结果...</p>
+                  <VeynodeSpinner className="size-8 mx-auto text-[var(--a-primary)]" />
+                  <p className="text-[var(--a-fg-muted)]">正在确认支付结果...</p>
                 </div>
               )}
 
-              {paymentStatus === 'review' && <div className="space-y-4 py-6"><AlertCircle className="w-12 h-12 mx-auto text-warning" /><h3 className="text-lg font-semibold text-warning">已收到付款，正在核对</h3><p className="text-sm text-default-500">权益尚未更新，请勿重复支付。</p></div>}
+              {paymentStatus === 'review' && (
+                <div className="space-y-4 py-6">
+                  <AlertCircle className="w-12 h-12 mx-auto text-[var(--a-warning)]" />
+                  <h3 className="text-lg font-semibold text-[var(--a-warning)]">已收到付款，正在核对</h3>
+                  <p className="text-sm text-[var(--a-fg-muted)]">权益尚未更新，请勿重复支付。</p>
+                </div>
+              )}
               {paymentStatus === 'success' && (
                 <div className="space-y-6 py-4">
                   <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', duration: 0.6 }}>
-                    <CheckCircle className="w-20 h-20 mx-auto text-success" />
+                    <CheckCircle className="w-20 h-20 mx-auto text-[var(--a-success)]" />
                   </motion.div>
                   <div>
-                    <h3 className="text-2xl font-bold text-success mb-2">重置成功！</h3>
-                    <p className="text-default-500">配额已清空，页面即将刷新...</p>
+                    <h3 className="text-2xl font-bold text-[var(--a-success)] mb-2">重置成功！</h3>
+                    <p className="text-[var(--a-fg-muted)]">配额已清空，页面即将刷新...</p>
                   </div>
                 </div>
               )}
 
               {paymentStatus === 'failed' && (
                 <div className="space-y-4 py-6">
-                  <AlertCircle className="w-12 h-12 mx-auto text-danger" />
+                  <AlertCircle className="w-12 h-12 mx-auto text-[var(--a-danger)]" />
                   <div>
-                    <h3 className="text-lg font-semibold text-danger mb-2">下单失败</h3>
-                    <p className="text-default-500 text-sm">{createError || '请稍后重试或联系客服'}</p>
+                    <h3 className="text-lg font-semibold text-[var(--a-danger)] mb-2">下单失败</h3>
+                    <p className="text-[var(--a-fg-muted)] text-sm">{createError || '请稍后重试或联系客服'}</p>
                   </div>
-                  <Button color="primary" variant="flat" onPress={handleClose}>
+                  <Button variant="secondary" onClick={handleClose}>
                     关闭
                   </Button>
                 </div>
               )}
             </div>
           </div>
-        </ModalBody>
+        </DialogBody>
 
-        <ModalFooter>
-          {paymentStatus === 'confirming' && (
-            <div className="flex w-full items-center justify-end gap-2">
-              <Button variant="light" onPress={handleClose}>取消</Button>
-              <Button color="warning" isDisabled={isAgreementRequired && !agreementAccepted} onPress={() => void createResetOrder()}>继续支付</Button>
-            </div>
-          )}
-          {paymentStatus === 'pending' && !qrCodeExpired && (
-            <div className="flex w-full justify-between items-center">
-              <Button color="default" variant="light" onPress={handleClose}>
-                取消支付
-              </Button>
-              <Button color="success" onPress={handleManualCheck} isLoading={manualCheckLoading}>
-                我已完成支付
-              </Button>
-            </div>
-          )}
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
+        {showFooter && (
+          <DialogFooter>
+            {paymentStatus === 'confirming' && (
+              <div className="flex w-full items-center justify-end gap-2">
+                <Button variant="ghost" onClick={handleClose}>取消</Button>
+                <Button
+                  className="bg-amber-600 text-white hover:bg-amber-700 border-transparent"
+                  disabled={isAgreementRequired && !agreementAccepted}
+                  onClick={() => void createResetOrder()}
+                >
+                  继续支付
+                </Button>
+              </div>
+            )}
+            {paymentStatus === 'pending' && !qrCodeExpired && (
+              <div className="flex w-full justify-between items-center">
+                <Button variant="ghost" onClick={handleClose}>
+                  取消支付
+                </Button>
+                <Button
+                  className="bg-emerald-600 text-white hover:bg-emerald-700 border-transparent"
+                  onClick={handleManualCheck}
+                  loading={manualCheckLoading}
+                >
+                  我已完成支付
+                </Button>
+              </div>
+            )}
+          </DialogFooter>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 };
 

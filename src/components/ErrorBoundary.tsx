@@ -1,5 +1,4 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
-import { Button } from '@heroui/react';
 import {
   clearRecoveryAttempts,
   isStaleAssetError,
@@ -78,38 +77,46 @@ class ErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       if (this.state.isRecovering) {
         return (
-          <div className="min-h-screen flex items-center justify-center bg-default-50">
+          <div className="min-h-screen flex items-center justify-center bg-zinc-50">
             <div className="text-center">
               <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto mb-4"></div>
-              <h2 className="text-xl font-bold text-default-900 mb-2">页面正在恢复中...</h2>
-              <p className="text-default-600">正在重新加载页面，请稍候</p>
+              <h2 className="text-xl font-bold text-zinc-900 mb-2">页面正在恢复中...</h2>
+              <p className="text-zinc-600">正在重新加载页面，请稍候</p>
             </div>
           </div>
         );
       }
 
       return this.props.fallback || (
-        <div className="min-h-screen flex items-center justify-center bg-default-50">
+        <div className="min-h-screen flex items-center justify-center bg-zinc-50">
           <div className="text-center p-8">
             <div className="text-red-500 mb-4">
               <svg className="w-16 h-16 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
               </svg>
             </div>
-            <h2 className="text-2xl font-bold text-default-900 mb-4">页面加载出现问题</h2>
-            <p className="text-default-600 mb-6">
+            <h2 className="text-2xl font-bold text-zinc-900 mb-4">页面加载出现问题</h2>
+            <p className="text-zinc-600 mb-6">
               抱歉给您带来不便，请点击下方按钮重新加载；若仍无法访问，请联系客服协助处理。
             </p>
             <div className="flex flex-wrap items-center justify-center gap-4">
-              <Button color="primary" onPress={this.handleManualReload}>
+              <button
+                type="button"
+                onClick={this.handleManualReload}
+                className="inline-flex h-10 items-center justify-center rounded-lg bg-[#0d6efd] px-5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[#0b5ed7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0d6efd]"
+              >
                 立即刷新
-              </Button>
-              <Button variant="bordered" onPress={() => window.location.assign('/')}>
+              </button>
+              <button
+                type="button"
+                onClick={() => window.location.assign('/')}
+                className="inline-flex h-10 items-center justify-center rounded-lg border border-zinc-300 bg-white px-5 text-sm font-medium text-zinc-800 transition-colors hover:bg-zinc-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400"
+              >
                 返回首页
-              </Button>
+              </button>
             </div>
             {this.state.error?.message ? (
-              <p className="mt-6 break-all text-xs text-default-400">错误信息：{this.state.error.message}</p>
+              <p className="mt-6 break-all text-xs text-zinc-400">错误信息：{this.state.error.message}</p>
             ) : null}
           </div>
         </div>

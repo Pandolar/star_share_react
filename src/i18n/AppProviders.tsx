@@ -1,21 +1,21 @@
-import React, { useEffect, useState } from 'react';
-import { HeroUIProvider, ToastProvider } from '@heroui/react';
+import React, { useEffect } from 'react';
 import i18n from './index';
 
-/** 界面语言切换时同步 HeroUI 的 locale（日期选择等内置文案）。 */
+/** 界面语言切换时同步文档 lang 属性。 */
 const AppProviders: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [locale, setLocale] = useState(i18n.language);
   useEffect(() => {
-    const sync = (lng: string) => setLocale(lng);
+    const sync = (lng: string) => {
+      if (typeof document !== 'undefined' && lng) {
+        document.documentElement.lang = lng;
+      }
+    };
+    sync(i18n.language);
     i18n.on('languageChanged', sync);
-    return () => { i18n.off('languageChanged', sync); };
+    return () => {
+      i18n.off('languageChanged', sync);
+    };
   }, []);
-  return (
-    <HeroUIProvider locale={locale}>
-      <ToastProvider placement="top-right" maxVisibleToasts={4} />
-      {children}
-    </HeroUIProvider>
-  );
+  return <>{children}</>;
 };
 
 export default AppProviders;

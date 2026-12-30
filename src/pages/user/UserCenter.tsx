@@ -17,7 +17,7 @@ import {
   Sparkles,
   Headphones,
 } from 'lucide-react';
-import { AdminToaster, Card, CardContent, TooltipProvider } from '../../admin/ui';
+import { Card, CardContent, TooltipProvider } from '../../admin/ui';
 import { UserCenterShellSkeleton } from './components/UserLoadingSkeleton';
 import { UserCenterLayout, type UserCenterNavItem } from './components/UserCenterLayout';
 import { clearUserCenterCache } from './stores/useUserCenterCache';
@@ -468,7 +468,6 @@ const UserCenter: React.FC = () => {
             onOpenChange={setLogoutModalOpen}
             onConfirm={handleLogout}
           />
-          <AdminToaster dark={false} />
         </div>
       </TooltipProvider>
     );

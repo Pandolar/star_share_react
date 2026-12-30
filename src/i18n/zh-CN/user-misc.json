@@ -203,7 +203,9 @@
       "copied": "已复制消息",
       "copyFailed": "复制失败",
       "previewTitle": "图片预览",
-      "attachmentPreviewAlt": "附件预览"
+      "attachmentPreviewAlt": "附件预览",
+      "newMessageSingle": "有新消息",
+      "newMessagesCount": "{{count}} 条新消息"
     },
     "card": {
       "defaultTitle": "补差价",

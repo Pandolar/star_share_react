@@ -1,25 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
-    Button,
-    Navbar,
-    NavbarBrand,
-    NavbarContent,
-    NavbarItem,
-    NavbarMenuToggle,
-    NavbarMenu,
-    NavbarMenuItem,
-    Card,
-    CardBody,
-    Dropdown,
-    DropdownTrigger,
-    DropdownMenu,
-    DropdownItem,
-    User,
-    Listbox,
-    ListboxItem,
-} from '@heroui/react';
-import {
     Ticket,
     LayoutDashboard,
     Store,
@@ -32,13 +13,30 @@ import {
     Wallet,
     ShoppingBag,
     Users,
+    Menu,
+    ChevronDown,
 } from 'lucide-react';
+import '../../admin/styles/admin.css';
+import { cn } from '../../admin/lib/cn';
+import {
+    Button,
+    DropdownMenu,
+    DropdownMenuTrigger,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    Sheet,
+    SheetContent,
+    SheetHeader,
+    SheetTitle,
+    SheetBody,
+} from '../../admin/ui';
 import distributorApiService from '../../services/distributorApi';
 import type { DistributorInfo } from '../../services/distributorApi';
 import siteApi from '../../services/siteApi';
 
 /**
- * 分销商后台布局：顶部导航 + 左侧功能导航 + 右侧内容，对齐管理后台结构。
+ * 分销商后台布局：顶部导航 + 左侧功能导航 + 右侧内容，统一采用 Veynode 设计系统。
  */
 const DistributorLayout: React.FC = () => {
     const navigate = useNavigate();
@@ -112,14 +110,14 @@ const DistributorLayout: React.FC = () => {
         && (distributor.has_team || distributor.can_create_sub_distributor);
     const domain = distributor?.primary_domain;
     const menuItems = [
-        { key: 'home', label: '工作台', icon: <LayoutDashboard className="w-5 h-5" /> },
-        ...(!onlyCdk || domain || distributor?.child_sites?.length ? [{ key: 'sites', label: '我的站点', icon: <Store className="w-5 h-5" /> }] : []),
-        ...(!onlyCdk ? [{ key: 'products', label: '商品管理', icon: <Package className="w-5 h-5" /> }] : []),
-        { key: 'customers', label: '我的客户', icon: <Users className="w-5 h-5" /> },
-        { key: 'orders', label: modes.length && modes.every(mode => mode === 'cdk') ? '兑换记录' : '销售订单', icon: <ReceiptText className="w-5 h-5" /> },
-        ...(canUseCdk ? [{ key: 'cards', label: 'CDK 进货', icon: <Ticket className="w-5 h-5" /> }] : []),
-        { key: 'earnings', label: '我的钱包', icon: <Wallet className="w-5 h-5" /> },
-        ...(canViewChildren ? [{ key: 'sub-accounts', label: '下级代理', icon: <ShoppingBag className="w-5 h-5" /> }] : []),
+        { key: 'home', label: '工作台', icon: <LayoutDashboard className="h-[18px] w-[18px] shrink-0" /> },
+        ...(!onlyCdk || domain || distributor?.child_sites?.length ? [{ key: 'sites', label: '我的站点', icon: <Store className="h-[18px] w-[18px] shrink-0" /> }] : []),
+        ...(!onlyCdk ? [{ key: 'products', label: '商品管理', icon: <Package className="h-[18px] w-[18px] shrink-0" /> }] : []),
+        { key: 'customers', label: '我的客户', icon: <Users className="h-[18px] w-[18px] shrink-0" /> },
+        { key: 'orders', label: modes.length && modes.every(mode => mode === 'cdk') ? '兑换记录' : '销售订单', icon: <ReceiptText className="h-[18px] w-[18px] shrink-0" /> },
+        ...(canUseCdk ? [{ key: 'cards', label: 'CDK 进货', icon: <Ticket className="h-[18px] w-[18px] shrink-0" /> }] : []),
+        { key: 'earnings', label: '我的钱包', icon: <Wallet className="h-[18px] w-[18px] shrink-0" /> },
+        ...(canViewChildren ? [{ key: 'sub-accounts', label: '下级代理', icon: <ShoppingBag className="h-[18px] w-[18px] shrink-0" /> }] : []),
     ];
     const restricted = (currentTab === 'sub-accounts' && !canViewChildren) || (currentTab === 'cards' && !canUseCdk);
     const waitingForScope = !settingsReady && (restricted || ['home', 'sites', 'sub-accounts'].includes(currentTab));
@@ -141,108 +139,190 @@ const DistributorLayout: React.FC = () => {
     const bottomKeys = onlyCdk ? ['home', 'cards', 'cdks', 'orders', 'earnings'] : ['home', 'products', 'customers', 'orders', 'earnings'];
     const bottomLabels: Record<string, string> = { products: '商品', customers: '客户', orders: onlyCdk ? '兑换' : '订单', cards: '进货', cdks: '卡密', earnings: '钱包' };
     const bottomItems = bottomKeys.flatMap(key => key === 'cdks' && canUseCdk
-        ? [{ key, label: '卡密', icon: <Ticket className="w-5 h-5" /> }]
+        ? [{ key, label: '卡密', icon: <Ticket className="h-[18px] w-[18px] shrink-0" /> }]
         : menuItems.filter(item => item.key === key));
     const activeBottom = currentTab === 'cards' && new URLSearchParams(location.search).get('tab') === 'cdks' ? 'cdks' : currentTab;
+    const displayName = distributor?.display_name || distributor?.username || '分销商';
+    const userDescription = distributor?.business_status === 'paused' ? '暂停经营' : distributor?.username;
+    const avatarInitials = (distributor?.username || 'D').slice(0, 2).toUpperCase();
 
     return (
-        <div className="min-h-screen bg-default-50">
-            <Navbar isBordered isMenuOpen={isMenuOpen} onMenuOpenChange={setIsMenuOpen} maxWidth="full">
-                <NavbarContent className="sm:hidden" justify="start">
-                    <NavbarMenuToggle aria-label={isMenuOpen ? '关闭菜单' : '打开菜单'} className="sm:hidden" />
-                </NavbarContent>
-                <NavbarContent className="hidden sm:flex gap-4" justify="start">
-                    <NavbarBrand>
-                        <div className="flex items-center gap-2">
-                            <Store className="w-6 h-6 text-primary" />
-                            <span className="font-bold text-lg text-default-800">分销商后台</span>
-                        </div>
-                    </NavbarBrand>
-                </NavbarContent>
-                <NavbarContent justify="end">
-                    {domain && <NavbarItem>
-                        <Button as="a" href={`https://${domain}`} target="_blank" rel="noopener noreferrer" variant="light" size="sm" color="primary" endContent={<ExternalLink size={16} />}>
-                            访问我的站点
+        <div className="admin-v2 min-h-screen bg-[var(--a-canvas)] text-[var(--a-fg)]">
+            <header className="sticky top-0 z-30 border-b border-[var(--a-border)] bg-[var(--a-topbar-bg)] backdrop-blur-md">
+                <div className="mx-auto flex h-14 w-full max-w-[1600px] items-center justify-between gap-3 px-3 md:px-5">
+                    <div className="flex items-center gap-2.5">
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="sm:hidden"
+                            aria-label={isMenuOpen ? '关闭菜单' : '打开菜单'}
+                            aria-expanded={isMenuOpen}
+                            onClick={() => setIsMenuOpen((prev) => !prev)}
+                        >
+                            <Menu className="h-5 w-5" />
                         </Button>
-                    </NavbarItem>}
-                    <NavbarItem>
-                        <Dropdown>
-                            <DropdownTrigger>
-                                <User
-                                    name={distributor?.display_name || distributor?.username || '分销商'}
-                                    description={distributor?.business_status === 'paused' ? '暂停经营' : distributor?.username}
-                                    avatarProps={{ src: '', fallback: (distributor?.username || 'D').slice(0, 2), color: 'primary' }}
-                                    className="cursor-pointer"
-                                />
-                            </DropdownTrigger>
-                            <DropdownMenu aria-label="用户菜单">
-                                <DropdownItem key="guide" startContent={<BookOpen className="w-4 h-4" />} onPress={() => navigate('/distributor/guide')}>使用帮助</DropdownItem>
-                                <DropdownItem key="security" startContent={<KeyRound className="w-4 h-4" />} onPress={() => navigate('/distributor/security')}>
-                                    账号安全
-                                </DropdownItem>
-                                <DropdownItem key="logout" color="danger" startContent={<LogOut className="w-4 h-4" />} onPress={() => void distributorApiService.logout()}>
-                                    退出登录
-                                </DropdownItem>
-                            </DropdownMenu>
-                        </Dropdown>
-                    </NavbarItem>
-                </NavbarContent>
-                <NavbarMenu className="pt-6">
-                    {menuItems.map((item) => (
-                        <NavbarMenuItem key={item.key}>
+                        <div className="flex items-center gap-2">
+                            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--a-primary-soft-border)] bg-[var(--a-primary-soft)] text-[var(--a-primary-text)]">
+                                <Store className="h-4 w-4" />
+                            </span>
+                            <span className="text-[15px] font-bold tracking-tight text-[var(--a-fg)]">分销商后台</span>
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                        {domain && (
                             <Button
-                                variant={currentTab === item.key ? 'flat' : 'light'}
-                                color={currentTab === item.key ? 'primary' : 'default'}
-                                startContent={item.icon}
-                                size="lg"
-                                aria-current={currentTab === item.key ? 'page' : undefined}
-                                onPress={() => goTo(item.key)}
-                                className="w-full justify-start text-base"
+                                asChild
+                                variant="ghost"
+                                size="sm"
+                                className="text-[var(--a-primary-text)] hover:text-[var(--a-primary-text)]"
                             >
-                                {item.label}
+                                <a href={`https://${domain}`} target="_blank" rel="noopener noreferrer">
+                                    <span className="hidden sm:inline">访问我的站点</span>
+                                    <span className="sm:hidden">我的站点</span>
+                                    <ExternalLink className="h-3.5 w-3.5" />
+                                </a>
                             </Button>
-                        </NavbarMenuItem>
-                    ))}
-                </NavbarMenu>
-            </Navbar>
+                        )}
+
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <button
+                                    type="button"
+                                    aria-label="用户菜单"
+                                    className="inline-flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1 text-left transition-colors hover:bg-[var(--a-surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--a-primary)]"
+                                >
+                                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--a-primary-soft-border)] bg-[var(--a-primary-soft)] text-xs font-bold text-[var(--a-primary-text)]">
+                                        {avatarInitials}
+                                    </span>
+                                    <span className="hidden min-w-0 flex-col sm:flex">
+                                        <span className="max-w-[140px] truncate text-[13px] font-semibold leading-tight text-[var(--a-fg)]">
+                                            {displayName}
+                                        </span>
+                                        {userDescription && (
+                                            <span className="max-w-[140px] truncate text-[11px] leading-tight text-[var(--a-fg-muted)]">
+                                                {userDescription}
+                                            </span>
+                                        )}
+                                    </span>
+                                    <ChevronDown className="h-3.5 w-3.5 text-[var(--a-fg-muted)]" />
+                                </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" aria-label="用户菜单">
+                                <DropdownMenuItem onSelect={() => navigate('/distributor/guide')}>
+                                    <BookOpen className="h-4 w-4 text-[var(--a-fg-muted)]" />
+                                    使用帮助
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => navigate('/distributor/security')}>
+                                    <KeyRound className="h-4 w-4 text-[var(--a-fg-muted)]" />
+                                    账号安全
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem danger onSelect={() => void distributorApiService.logout()}>
+                                    <LogOut className="h-4 w-4" />
+                                    退出登录
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </div>
+                </div>
+            </header>
+
+            <Sheet open={isMenuOpen} onOpenChange={setIsMenuOpen}>
+                <SheetContent side="left" widthClassName="w-[260px] max-w-[82vw]" aria-describedby={undefined}>
+                    <SheetHeader>
+                        <SheetTitle className="flex items-center gap-2">
+                            <Store className="h-4 w-4 text-[var(--a-primary-text)]" />
+                            分销商后台
+                        </SheetTitle>
+                    </SheetHeader>
+                    <SheetBody className="p-3">
+                        <nav aria-label="移动端导航" className="flex flex-col gap-1">
+                            {menuItems.map((item) => {
+                                const active = currentTab === item.key;
+                                return (
+                                    <button
+                                        key={item.key}
+                                        type="button"
+                                        aria-current={active ? 'page' : undefined}
+                                        onClick={() => goTo(item.key)}
+                                        className={cn(
+                                            'flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[14px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--a-primary)]',
+                                            active
+                                                ? 'bg-[var(--a-primary-soft)] font-semibold text-[var(--a-primary-text)]'
+                                                : 'font-medium text-[var(--a-fg-muted)] hover:bg-[var(--a-surface-hover)] hover:text-[var(--a-fg)]',
+                                        )}
+                                    >
+                                        {item.icon}
+                                        <span>{item.label}</span>
+                                    </button>
+                                );
+                            })}
+                        </nav>
+                    </SheetBody>
+                </SheetContent>
+            </Sheet>
 
             <div className="mx-auto w-full max-w-[1600px] px-3 py-4 pb-24 md:px-5 md:py-6">
                 <div className="flex gap-5">
-                    <Card shadow="sm" className="hidden sm:flex w-48 xl:w-56 shrink-0 h-fit">
-                        <CardBody className="p-3">
-                            <Listbox
-                                aria-label="分销商后台导航"
-                                selectionMode="single"
-                                selectedKeys={[currentTab]}
-                                onSelectionChange={(keys) => {
-                                    if (keys !== 'all') {
-                                        const key = Array.from(keys)[0];
-                                        if (key !== undefined) goTo(String(key));
-                                    }
-                                }}
-                                variant="flat"
-                                color="primary"
-                            >
-                                {menuItems.map((item) => (
-                                    <ListboxItem key={item.key} startContent={item.icon} textValue={item.label} className="min-h-12 px-4">
-                                        <span className="text-base font-medium">{item.label}</span>
-                                    </ListboxItem>
-                                ))}
-                            </Listbox>
-                        </CardBody>
-                    </Card>
-                    <div className="flex-1 min-w-0">
+                    <aside className="hidden w-52 shrink-0 sm:block xl:w-56">
+                        <div className="sticky top-[76px] rounded-xl border border-[var(--a-border)] bg-[var(--a-surface)] p-2 shadow-[var(--a-shadow-inset)]">
+                            <nav aria-label="分销商后台导航" className="flex flex-col gap-0.5">
+                                {menuItems.map((item) => {
+                                    const active = currentTab === item.key;
+                                    return (
+                                        <button
+                                            key={item.key}
+                                            type="button"
+                                            aria-current={active ? 'page' : undefined}
+                                            onClick={() => goTo(item.key)}
+                                            className={cn(
+                                                'flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[14px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--a-primary)]',
+                                                active
+                                                    ? 'bg-[var(--a-primary-soft)] font-semibold text-[var(--a-primary-text)]'
+                                                    : 'font-medium text-[var(--a-fg-muted)] hover:bg-[var(--a-surface-hover)] hover:text-[var(--a-fg)]',
+                                            )}
+                                        >
+                                            {item.icon}
+                                            <span>{item.label}</span>
+                                        </button>
+                                    );
+                                })}
+                            </nav>
+                        </div>
+                    </aside>
+
+                    <div className="min-w-0 flex-1">
                         {waitingForScope ? null : restricted ? <Navigate to="/distributor/home" replace /> : <Outlet context={distributor} />}
                     </div>
                 </div>
             </div>
-            <nav aria-label="常用操作" className="sm:hidden fixed inset-x-0 bottom-0 z-30 flex justify-evenly bg-content1 border-t border-divider pb-[env(safe-area-inset-bottom)]">
-                {bottomItems.map(item => (
-                    <Button key={item.key} variant="light" size="sm" color={item.key === activeBottom ? 'primary' : 'default'}
-                        aria-current={item.key === activeBottom ? 'page' : undefined} className="flex-col h-16 min-w-0 gap-1 px-2" onPress={() => item.key === 'cdks' ? navigate('/distributor/cards?tab=cdks') : goTo(item.key)}>
-                        {item.icon}{bottomLabels[item.key] || item.label}
-                    </Button>
-                ))}
+
+            <nav
+                aria-label="常用操作"
+                className="fixed inset-x-0 bottom-0 z-30 flex justify-evenly border-t border-[var(--a-border)] bg-[var(--a-surface)] pb-[env(safe-area-inset-bottom)] sm:hidden"
+            >
+                {bottomItems.map(item => {
+                    const active = item.key === activeBottom;
+                    return (
+                        <button
+                            key={item.key}
+                            type="button"
+                            aria-current={active ? 'page' : undefined}
+                            onClick={() => item.key === 'cdks' ? navigate('/distributor/cards?tab=cdks') : goTo(item.key)}
+                            className={cn(
+                                'flex h-16 min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 px-2 py-2 text-[11px] transition-colors',
+                                active
+                                    ? 'font-semibold text-[var(--a-primary-text)]'
+                                    : 'font-medium text-[var(--a-fg-muted)] hover:text-[var(--a-fg)]',
+                            )}
+                        >
+                            {item.icon}
+                            <span className="truncate">{bottomLabels[item.key] || item.label}</span>
+                        </button>
+                    );
+                })}
             </nav>
         </div>
     );

@@ -73,8 +73,8 @@ export function CustomerServiceProvider({ children }: { children: React.ReactNod
   const activeRefreshAt = useRef(0);
   const unreadByConversationRef = useRef<Record<string, number>>({});
   const refreshUnread = useCallback(async (force = false): Promise<void> => {
-    if (resolved.config?.provider !== 'builtin' || !userApi.auth.isAuthenticated() || document.hidden || !document.hasFocus()) return;
-    if (!force && Date.now() - unreadUpdatedAt.current < 15_000) return;
+    if (resolved.config?.provider !== 'builtin' || !userApi.auth.isAuthenticated() || document.hidden) return;
+    if (!force && Date.now() - unreadUpdatedAt.current < 2_500) return;
     if (unreadRequest.current) return unreadRequest.current;
     const request = customerServiceApi.getUnread()
       .then((result) => {
@@ -159,20 +159,34 @@ export function CustomerServiceProvider({ children }: { children: React.ReactNod
       return;
     }
     const refreshActivePage = () => {
-      if (document.hidden || !document.hasFocus()) return;
+      if (document.hidden) return;
       const now = Date.now();
       if (now - activeRefreshAt.current < 250) return;
       activeRefreshAt.current = now;
       void refreshUnread(true);
     };
     refreshActivePage();
-    const timer = window.setInterval(() => void refreshUnread(), 30_000);
+    const timer = window.setInterval(() => void refreshUnread(), 10_000);
     document.addEventListener('visibilitychange', refreshActivePage);
     window.addEventListener('focus', refreshActivePage);
+    window.addEventListener('online', refreshActivePage);
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        channel = new BroadcastChannel('star-cs-sync');
+        channel.onmessage = () => {
+          if (!document.hidden) void refreshUnread(true);
+        };
+      } catch {
+        channel = null;
+      }
+    }
     return () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refreshActivePage);
       window.removeEventListener('focus', refreshActivePage);
+      window.removeEventListener('online', refreshActivePage);
+      channel?.close();
     };
   }, [refreshUnread, resolved.config?.provider]);
 

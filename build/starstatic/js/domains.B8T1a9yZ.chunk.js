@@ -1,1 +1,0 @@
-var e=window.location.hostname.split(`.`).slice(-2).join(`.`),t={mainDomain:e,cookieDomain:`.${e}`};export{t};

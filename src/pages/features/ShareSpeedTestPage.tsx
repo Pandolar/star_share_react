@@ -168,9 +168,9 @@ const ShareSpeedTestPage: React.FC = () => {
             <div className="w-full max-w-md">
                 <div className="flex flex-col items-center text-center">
                     {!errorText && <Spinner />}
-                    <h1 className="mt-4 text-xl font-semibold text-default-900">优选最佳线路中</h1>
-                    <p className="mt-2 text-sm text-default-600">{statusText}</p>
-                    <p className="mt-1 text-xs text-default-500">{nodes.length > 0 ? `共 ${nodes.length} 个节点` : ''}</p>
+                    <h1 className="mt-4 text-xl font-semibold text-zinc-900">优选最佳线路中</h1>
+                    <p className="mt-2 text-sm text-zinc-600">{statusText}</p>
+                    <p className="mt-1 text-xs text-zinc-500">{nodes.length > 0 ? `共 ${nodes.length} 个节点` : ''}</p>
                     {errorText && (
                         <div role="alert" className="mt-3 text-red-600 text-sm">{errorText}
                             <button className="ml-2 text-blue-600 underline" onClick={() => setAttempt(n => n + 1)}>重新测速</button>
@@ -179,20 +179,20 @@ const ShareSpeedTestPage: React.FC = () => {
 
                     {results.length > 0 && (
                         <div className="mt-6 w-full">
-                            <ul className="divide-y divide-default-100 rounded-lg border border-default-100 overflow-hidden">
+                            <ul className="divide-y divide-zinc-100 rounded-lg border border-zinc-100 overflow-hidden">
                                 {results.map((r, i) => (
                                     <li key={`${r.node}`} className="flex items-center justify-between px-3 py-2 bg-white">
                                         <div className="text-left">
-                                            <div className="text-sm font-medium text-default-900 truncate">{`节点${i + 1}`}</div>
+                                            <div className="text-sm font-medium text-zinc-900 truncate">{`节点${i + 1}`}</div>
                                         </div>
                                         <div className="flex items-center gap-2">
-                                            <div className="text-xs tabular-nums text-default-700 min-w-[88px] text-right">
+                                            <div className="text-xs tabular-nums text-zinc-700 min-w-[88px] text-right">
                                                 {r.status === 'pending'
                                                     ? '测试中…'
                                                     : (r.success ? `${(r.durationMs / 1000).toFixed(3)} 秒` : '不可用')}
                                             </div>
                                             <button
-                                                className="px-2 py-1 text-xs rounded border border-default-200 hover:bg-default-50 text-blue-600 disabled:text-default-400 disabled:border-default-100"
+                                                className="px-2 py-1 text-xs rounded border border-zinc-200 hover:bg-zinc-50 text-blue-600 disabled:text-zinc-400 disabled:border-zinc-100"
                                                 disabled={Boolean(ticket) && !r.success}
                                                 onClick={() => go(r.node)}
                                                 aria-label={`直达节点${i + 1}`}
@@ -203,7 +203,7 @@ const ShareSpeedTestPage: React.FC = () => {
                                     </li>
                                 ))}
                             </ul>
-                            {!errorText && <p className="mt-3 text-xs text-default-500">测速成功后自动跳转至优选节点</p>}
+                            {!errorText && <p className="mt-3 text-xs text-zinc-500">测速成功后自动跳转至优选节点</p>}
                         </div>
                     )}
                 </div>
@@ -399,7 +399,7 @@ async function testNode(nodeInfo: NodeInfo): Promise<SpeedTestResult> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), SPEEDTEST_TIMEOUT_MS);
 
-    let success = false;
+    let success: boolean;
     try {
         const base = toHttpsUrl(nodeInfo.url);
         const url = `${base.replace(/\/$/, '')}/u/ping`;
@@ -434,7 +434,7 @@ async function testNode(nodeInfo: NodeInfo): Promise<SpeedTestResult> {
 }
 
 const Spinner: React.FC = () => (
-    <div className="h-10 w-10 animate-spin rounded-full border-2 border-default-200 border-t-blue-500" aria-label="loading" />
+    <div className="h-10 w-10 animate-spin rounded-full border-2 border-zinc-200 border-t-blue-500" aria-label="loading" />
 );
 
 export default ShareSpeedTestPage;

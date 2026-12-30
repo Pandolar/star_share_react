@@ -1,17 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation, Trans } from 'react-i18next';
+import { AlertCircle, Eye, EyeOff, Mail, Shield } from 'lucide-react';
+import '../../admin/styles/admin.css';
 import {
   Alert,
   Button,
   Checkbox,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  FieldLabel,
   Input,
-  Modal,
-  ModalBody,
-  ModalContent,
-  ModalFooter,
-  ModalHeader,
-} from '@heroui/react';
-import { AlertCircle, Eye, EyeOff, Mail, Shield } from 'lucide-react';
+} from '../../admin/ui';
 import { toast } from '../../utils/toast';
 import { userInfoApi } from '../../services/userApi';
 import { getCookie } from '../../utils/cookies';
@@ -202,42 +206,41 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
   };
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={() => undefined}
-      isDismissable={false}
-      hideCloseButton
-      placement="center"
-      size="lg"
-      scrollBehavior="inside"
-    >
-      <ModalContent>
-        <ModalHeader className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <Shield size={20} className="text-primary" />
+    <Dialog open={isOpen} onOpenChange={() => undefined}>
+      <DialogContent
+        size="md"
+        hideClose
+        onEscapeKeyDown={(event) => event.preventDefault()}
+        onPointerDownOutside={(event) => event.preventDefault()}
+        onInteractOutside={(event) => event.preventDefault()}
+      >
+        <DialogHeader className="pr-5">
+          <DialogTitle className="flex items-center gap-2">
+            <Shield size={20} className="text-[var(--a-primary-text)]" />
             <span>{t('bindModal.title')}</span>
-          </div>
-          <p className="text-sm font-normal text-default-500">
+          </DialogTitle>
+          <DialogDescription>
             {onCancel ? t('bindModal.subtitleChat') : t('bindModal.subtitleAccount')}
-          </p>
-        </ModalHeader>
-        <ModalBody>
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody>
           <div className="space-y-4">
-            <div className="rounded-lg border border-primary/20 bg-primary/10 p-3">
+            <div className="rounded-lg border border-[var(--a-primary-soft-border)] bg-[var(--a-primary-soft)] p-3">
               <div className="flex items-start gap-2">
-                <AlertCircle size={16} className="mt-0.5 flex-shrink-0 text-primary" />
-                <p className="text-sm text-primary">
+                <AlertCircle size={16} className="mt-0.5 flex-shrink-0 text-[var(--a-primary-text)]" />
+                <p className="text-sm text-[var(--a-primary-text)]">
                   {t('bindModal.securityNotice')}
                 </p>
               </div>
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-default-700">
-                {t('bindModal.emailLabel')} <span className="text-danger">*</span>
-              </label>
-              <div className="flex gap-2">
+              <FieldLabel htmlFor="wechat-bind-email" required className="text-sm text-[var(--a-fg)]">
+                {t('bindModal.emailLabel')}
+              </FieldLabel>
+              <div className="flex items-center gap-2">
                 <Input
+                  id="wechat-bind-email"
                   value={email}
                   onChange={(event) => {
                     setEmail(event.target.value);
@@ -247,31 +250,32 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
                     resetPrecheck();
                   }}
                   placeholder={t('shared.emailPlaceholder')}
-                  variant="bordered"
-                  isInvalid={Boolean(emailError)}
-                  errorMessage={emailError || undefined}
                   type="email"
-                  startContent={<Mail size={16} className="text-default-400" />}
+                  autoComplete="email"
+                  aria-invalid={Boolean(emailError)}
+                  className={emailError ? 'h-10 border-[var(--a-danger)]' : 'h-10'}
+                  startIcon={<Mail size={16} className="text-[var(--a-fg-subtle)]" />}
                 />
                 <Button
-                  color="primary"
-                  variant="flat"
-                  isLoading={sendingCode}
-                  isDisabled={sendingCode || countdown > 0 || !email.trim()}
-                  onPress={sendCode}
-                  className="min-w-[104px]"
+                  variant="secondary"
+                  loading={sendingCode}
+                  disabled={sendingCode || countdown > 0 || !email.trim()}
+                  onClick={sendCode}
+                  className="h-10 min-w-[104px] shrink-0 border-[var(--a-primary-soft-border)] bg-[var(--a-primary-soft)] text-[var(--a-primary-text)] hover:opacity-90"
                 >
                   {countdown > 0 ? t('shared.countdownSeconds', { count: countdown }) : t('shared.sendCode')}
                 </Button>
               </div>
-              {codeSent && <p className="mt-1 text-xs text-success">{t('bindModal.codeSent')}</p>}
+              {emailError && <p className="mt-1 text-xs text-[var(--a-danger)]">{emailError}</p>}
+              {codeSent && <p className="mt-1 text-xs text-[var(--a-success)]">{t('bindModal.codeSent')}</p>}
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-default-700">
-                {t('shared.emailCodeLabel')} <span className="text-danger">*</span>
-              </label>
+              <FieldLabel htmlFor="wechat-bind-code" required className="text-sm text-[var(--a-fg)]">
+                {t('shared.emailCodeLabel')}
+              </FieldLabel>
               <Input
+                id="wechat-bind-code"
                 value={emailCode}
                 onChange={(event) => {
                   const value = event.target.value;
@@ -281,11 +285,16 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
                   }
                 }}
                 placeholder={t('bindModal.codePlaceholder')}
-                variant="bordered"
                 type={showCode ? 'text' : 'password'}
-                endContent={
-                  <button type="button" className="focus:outline-none" onClick={() => setShowCode((value) => !value)}>
-                    {showCode ? <EyeOff size={16} className="text-default-400" /> : <Eye size={16} className="text-default-400" />}
+                autoComplete="one-time-code"
+                className="h-10"
+                endIcon={
+                  <button
+                    type="button"
+                    className="focus:outline-none text-[var(--a-fg-subtle)] hover:text-[var(--a-fg)]"
+                    onClick={() => setShowCode((value) => !value)}
+                  >
+                    {showCode ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 }
               />
@@ -293,19 +302,18 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
 
             {!precheck && (
               <Button
-                color="primary"
-                variant="flat"
-                fullWidth
-                isLoading={prechecking}
-                isDisabled={prechecking || !emailCode.trim() || !email.trim()}
-                onPress={doPrecheck}
+                variant="secondary"
+                className="h-10 w-full border-[var(--a-primary-soft-border)] bg-[var(--a-primary-soft)] text-[var(--a-primary-text)] hover:opacity-90"
+                loading={prechecking}
+                disabled={prechecking || !emailCode.trim() || !email.trim()}
+                onClick={doPrecheck}
               >
                 {t('bindModal.precheck')}
               </Button>
             )}
 
             {precheck?.exists && precheck.can_takeover && (
-              <div className="rounded-lg border border-danger/30 bg-danger/5 p-4 text-sm text-danger-700">
+              <div className="rounded-lg border border-[var(--a-danger-border)] bg-[var(--a-danger-soft)] p-4 text-sm text-[var(--a-danger)]">
                 <p className="mb-2 font-semibold">{t('bindModal.takeoverTitle')}</p>
                 <p className="leading-6">
                   {t('bindModal.takeoverDesc')}
@@ -320,50 +328,57 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
             )}
 
             {blocked && (
-              <Alert
-                color="danger"
-                variant="flat"
-                title={t('bindModal.blockedTitle')}
-                description={
-                  precheck?.blockers?.map((item) => item.message).join(t('bindModal.blockerSeparator'))
-                  || t('bindModal.blockedDesc')
-                }
-              />
+              <Alert tone="danger" title={t('bindModal.blockedTitle')}>
+                {precheck?.blockers?.map((item) => item.message).join(t('bindModal.blockerSeparator'))
+                  || t('bindModal.blockedDesc')}
+              </Alert>
             )}
 
             {readyForBind && (
               <>
                 <div>
-                  <label className="mb-2 block text-sm font-medium text-default-700">
-                    {t('bindModal.newPasswordLabel')} <span className="text-danger">*</span>
-                  </label>
+                  <FieldLabel htmlFor="wechat-bind-password" required className="text-sm text-[var(--a-fg)]">
+                    {t('bindModal.newPasswordLabel')}
+                  </FieldLabel>
                   <Input
+                    id="wechat-bind-password"
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                     placeholder={t('bindModal.passwordPlaceholder')}
-                    variant="bordered"
                     type={showPassword ? 'text' : 'password'}
-                    endContent={
-                      <button type="button" className="focus:outline-none" onClick={() => setShowPassword((value) => !value)}>
-                        {showPassword ? <EyeOff size={16} className="text-default-400" /> : <Eye size={16} className="text-default-400" />}
+                    autoComplete="new-password"
+                    className="h-10"
+                    endIcon={
+                      <button
+                        type="button"
+                        className="focus:outline-none text-[var(--a-fg-subtle)] hover:text-[var(--a-fg)]"
+                        onClick={() => setShowPassword((value) => !value)}
+                      >
+                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                       </button>
                     }
                   />
-                  <p className="mt-1 text-xs text-default-400">{t('bindModal.passwordHint')}</p>
+                  <p className="mt-1 text-xs text-[var(--a-fg-subtle)]">{t('bindModal.passwordHint')}</p>
                 </div>
                 <div>
-                  <label className="mb-2 block text-sm font-medium text-default-700">
-                    {t('bindModal.confirmPasswordLabel')} <span className="text-danger">*</span>
-                  </label>
+                  <FieldLabel htmlFor="wechat-bind-password-confirm" required className="text-sm text-[var(--a-fg)]">
+                    {t('bindModal.confirmPasswordLabel')}
+                  </FieldLabel>
                   <Input
+                    id="wechat-bind-password-confirm"
                     value={passwordConfirm}
                     onChange={(event) => setPasswordConfirm(event.target.value)}
                     placeholder={t('bindModal.confirmPasswordPlaceholder')}
-                    variant="bordered"
                     type={showPasswordConfirm ? 'text' : 'password'}
-                    endContent={
-                      <button type="button" className="focus:outline-none" onClick={() => setShowPasswordConfirm((value) => !value)}>
-                        {showPasswordConfirm ? <EyeOff size={16} className="text-default-400" /> : <Eye size={16} className="text-default-400" />}
+                    autoComplete="new-password"
+                    className="h-10"
+                    endIcon={
+                      <button
+                        type="button"
+                        className="focus:outline-none text-[var(--a-fg-subtle)] hover:text-[var(--a-fg)]"
+                        onClick={() => setShowPasswordConfirm((value) => !value)}
+                      >
+                        {showPasswordConfirm ? <EyeOff size={16} /> : <Eye size={16} />}
                       </button>
                     }
                   />
@@ -372,53 +387,71 @@ export const WechatEmailBindModal: React.FC<WechatEmailBindModalProps> = ({
             )}
 
             {needsTakeoverConfirm && (
-              <div className="space-y-3 rounded-lg border border-warning/30 bg-warning/5 p-4">
-                <Checkbox isSelected={confirmed} onValueChange={setConfirmed} size="sm">
-                  <span className="text-sm text-default-700">{t('bindModal.confirmTakeover')}</span>
-                </Checkbox>
+              <div className="space-y-3 rounded-lg border border-[var(--a-warning-border)] bg-[var(--a-warning-soft)] p-4">
+                <label className="flex items-start gap-2 cursor-pointer">
+                  <Checkbox
+                    checked={confirmed}
+                    onCheckedChange={(checked) => setConfirmed(checked === true)}
+                    className="mt-0.5 shrink-0"
+                  />
+                  <span className="text-sm text-[var(--a-fg)]">{t('bindModal.confirmTakeover')}</span>
+                </label>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-default-600">
+                  <FieldLabel htmlFor="wechat-bind-confirm-email" className="text-xs text-[var(--a-fg-muted)]">
                     {t('bindModal.confirmEmailLabel')}
-                  </label>
+                  </FieldLabel>
                   <Input
+                    id="wechat-bind-confirm-email"
                     value={confirmEmail}
                     onChange={(event) => setConfirmEmail(event.target.value)}
                     placeholder={precheck?.email || ''}
-                    variant="bordered"
-                    size="sm"
                   />
                 </div>
               </div>
             )}
 
             {error && (
-              <div className="rounded-lg border border-danger/20 bg-danger/10 p-3">
+              <div className="rounded-lg border border-[var(--a-danger-border)] bg-[var(--a-danger-soft)] p-3">
                 <div className="flex items-start gap-2">
-                  <AlertCircle size={16} className="mt-0.5 flex-shrink-0 text-danger" />
-                  <p className="text-sm text-danger">{error}</p>
+                  <AlertCircle size={16} className="mt-0.5 flex-shrink-0 text-[var(--a-danger)]" />
+                  <p className="text-sm text-[var(--a-danger)]">{error}</p>
                 </div>
               </div>
             )}
           </div>
-        </ModalBody>
-        <ModalFooter className="flex-col items-stretch gap-2 sm:flex-row">
-          {onCancel && <Button variant="light" isDisabled={binding} onPress={onCancel}>{t('bindModal.cancel')}</Button>}
+        </DialogBody>
+        <DialogFooter className="flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+          {onCancel && (
+            <Button variant="ghost" disabled={binding} onClick={onCancel}>
+              {t('bindModal.cancel')}
+            </Button>
+          )}
           {blocked && onUseEmailLogin && (
-            <Button variant="flat" color="primary" onPress={onUseEmailLogin}>
+            <Button
+              variant="secondary"
+              className="border-[var(--a-primary-soft-border)] bg-[var(--a-primary-soft)] text-[var(--a-primary-text)] hover:opacity-90"
+              onClick={onUseEmailLogin}
+            >
               {t('bindModal.useEmailLogin')}
             </Button>
           )}
           {readyForBind && (
-            <Button color="primary" fullWidth isLoading={binding} isDisabled={!canSubmit} onPress={bind}>
+            <Button variant="primary" className="w-full sm:flex-1" loading={binding} disabled={!canSubmit} onClick={bind}>
               {needsTakeoverConfirm ? t('bindModal.confirmBind') : t('bindModal.bind')}
             </Button>
           )}
-          <p className="text-center text-xs text-default-400">
-            <Trans i18nKey="bindModal.contact" ns="auth" components={{ a: <a className="text-primary hover:underline" href="mailto:admin@nice188.com">admin@nice188.com</a> }} />
+          <p className="w-full text-center text-xs text-[var(--a-fg-subtle)]">
+            <Trans
+              i18nKey="bindModal.contact"
+              ns="auth"
+              components={{
+                a: <a className="text-[var(--a-primary-text)] hover:underline" href="mailto:admin@nice188.com">admin@nice188.com</a>,
+              }}
+            />
           </p>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 };
 

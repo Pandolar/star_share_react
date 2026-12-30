@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, ModalBody, ModalContent, ModalHeader } from '@heroui/react';
+import '../../admin/styles/admin.css';
+import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '../../admin/ui';
 import { ChatText } from '../../components/chat/ChatMessageList';
 
 type Attachment = { id: string; kind: string; name: string; mime_type: string; bytes: number };
@@ -111,23 +112,37 @@ const EmbedChatPage: React.FC = () => {
 
   useEffect(() => {
     if (!token) return;
-    const timer = window.setInterval(() => {
+    let cancelled = false;
+    const pull = () => {
+      if (cancelled || document.hidden) return;
       void call(`/star-api/cs/conversation?after_id=${lastId.current}`)
         .then((data) => {
-          if (!data.conversation) return;
+          if (cancelled || !data.conversation) return;
           setConversation(data.conversation);
           const fresh: Message[] = data.messages || [];
           if (fresh.length) {
             setMessages((current) => {
-              const seen = new Set(current.map((item) => item.id));
-              return [...current, ...fresh.filter((item) => !seen.has(item.id))].sort((a, b) => a.id - b.id);
+              const byId = new Map<number, Message>();
+              for (const item of current) byId.set(item.id, item);
+              for (const item of fresh) byId.set(item.id, item);
+              return Array.from(byId.values()).sort((a, b) => a.id - b.id);
             });
             lastId.current = fresh.reduce((max: number, item: Message) => Math.max(max, item.id), lastId.current);
           }
         })
         .catch(() => undefined);
-    }, 4000);
-    return () => window.clearInterval(timer);
+    };
+    const timer = window.setInterval(pull, 3500);
+    document.addEventListener('visibilitychange', pull);
+    window.addEventListener('focus', pull);
+    window.addEventListener('online', pull);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', pull);
+      window.removeEventListener('focus', pull);
+      window.removeEventListener('online', pull);
+    };
   }, [token, call]);
 
   useEffect(() => {
@@ -188,7 +203,7 @@ const EmbedChatPage: React.FC = () => {
 
   const welcome = config?.welcome || {};
   const recalls = new Set(messages.filter((message) => message.content_type === 'recall').map((message) => message.related_message_id));
-  return <div className="flex h-dvh flex-col bg-white text-slate-900">
+  return <div className="admin-v2 !min-h-0 flex h-dvh flex-col bg-white text-slate-900">
     <header className="flex items-center justify-between border-b px-4 py-3">
       <div>
         <p className="text-sm font-semibold">{config?.product?.name || '在线客服'}</p>
@@ -235,11 +250,16 @@ const EmbedChatPage: React.FC = () => {
           className="h-9 rounded bg-emerald-600 px-3 text-sm text-white disabled:opacity-50">{busy ? '发送中' : '发送'}</button>
       </div>
     </footer>
-    <Modal isOpen={Boolean(previewUrl)} onClose={() => setPreviewUrl('')} size="3xl">
-      <ModalContent><ModalHeader>图片预览</ModalHeader><ModalBody className="pb-6">
-        <img src={previewUrl} alt="附件预览" referrerPolicy="no-referrer" className="max-h-[70vh] object-contain" />
-      </ModalBody></ModalContent>
-    </Modal>
+    <Dialog open={Boolean(previewUrl)} onOpenChange={(open) => { if (!open) setPreviewUrl(''); }}>
+      <DialogContent size="lg" className="max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>图片预览</DialogTitle>
+        </DialogHeader>
+        <DialogBody className="flex justify-center pb-6">
+          <img src={previewUrl} alt="附件预览" referrerPolicy="no-referrer" className="max-h-[70vh] object-contain" />
+        </DialogBody>
+      </DialogContent>
+    </Dialog>
   </div>;
 };
 

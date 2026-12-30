@@ -49,18 +49,7 @@ samp {
   font-variant-ligatures: none;
 }
 
-/* Compatibility shim for @heroui/theme v2.4.x Tailwind v4 utilities on Tailwind 3.4
-   (keeps storefront/auth/distributor HeroUI controls free of native inner focus outlines). */
 @layer utilities {
-  .outline-solid,
-  .\!outline-solid,
-  .focus-visible\:outline-solid:focus-visible {
-    outline-style: solid;
-  }
-  .shadow-xs,
-  .focus\:shadow-xs:focus {
-    box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-  }
   .no-scrollbar {
     scrollbar-width: none;
     -ms-overflow-style: none;
@@ -68,12 +57,6 @@ samp {
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }
-}
-
-[data-slot='input-wrapper'] input,
-[data-slot='input-wrapper'] textarea {
-  outline: none !important;
-  box-shadow: none !important;
 }
 
 a {
@@ -120,20 +103,6 @@ a {
   background: var(--admin-bg); color: var(--admin-text);
   font-size: 14px; min-height: 100vh;
 }
-/* HeroUI 主题令牌只在后台范围内生效，并与新版 .admin-v2 纯中性灰 + Veynode 蓝完全对齐。 */
-.admin-shell {
-  --heroui-primary: 212 87% 48%; --heroui-primary-foreground: 0 0% 100%; --heroui-focus: 212 87% 48%;
-  --heroui-success: 157 92% 25%; --heroui-success-foreground: 0 0% 100%;
-  --heroui-warning: 36 100% 27%; --heroui-warning-foreground: 0 0% 100%;
-  --heroui-danger: 4 63% 46%; --heroui-danger-foreground: 0 0% 100%;
-  --heroui-background: 240 10% 96%; --heroui-foreground: 240 10% 4%;
-  --heroui-content1: 0 0% 100%; --heroui-content2: 240 14% 98%; --heroui-content3: 240 6% 90%; --heroui-content4: 240 6% 90%;
-  --heroui-divider: 240 6% 90%;
-  --heroui-default-50: 240 14% 98%; --heroui-default-100: 240 6% 95%; --heroui-default-200: 240 6% 90%; --heroui-default-300: 240 5% 83%;
-  --heroui-default-400: 240 5% 64%; --heroui-default-500: 240 4% 46%; --heroui-default-600: 240 5% 34%; --heroui-default-700: 240 5% 26%;
-  --heroui-default-800: 240 6% 16%; --heroui-default-900: 240 10% 4%;
-  --heroui-radius-small: 8px; --heroui-radius-medium: 9px; --heroui-radius-large: 12px;
-}
 .admin-shell[data-theme='dark'], :root[data-admin-theme='dark'] .admin-shell {
   --a-skeleton-base: rgb(250 250 250 / 7%);
   --a-skeleton-highlight: rgb(250 250 250 / 14%);
@@ -150,16 +119,6 @@ a {
   --admin-warn: #fbbf24;
   --admin-bad: #ff7b80;
   --admin-shadow: 0 1px 3px rgba(0,0,0,.35);
-}
-.admin-shell[data-theme='dark'], :root[data-admin-theme='dark'] .admin-shell {
-  --heroui-primary: 212 87% 48%; --heroui-primary-foreground: 0 0% 100%; --heroui-focus: 212 87% 55%;
-  --heroui-success: 158 64% 52%; --heroui-warning: 43 96% 56%; --heroui-danger: 358 100% 74%;
-  --heroui-background: 240 6% 10%; --heroui-foreground: 240 10% 96%;
-  --heroui-content1: 240 6% 13%; --heroui-content2: 240 6% 16%; --heroui-content3: 240 5% 21%; --heroui-content4: 240 5% 25%;
-  --heroui-divider: 240 5% 20%;
-  --heroui-default-50: 240 6% 10%; --heroui-default-100: 240 6% 13%; --heroui-default-200: 240 6% 24%; --heroui-default-300: 240 6% 32%;
-  --heroui-default-400: 240 6% 58%; --heroui-default-500: 240 5% 68%; --heroui-default-600: 240 7% 78%; --heroui-default-700: 240 8% 85%;
-  --heroui-default-800: 240 10% 92%; --heroui-default-900: 240 10% 96%;
 }
 .admin-shell, .admin-shell * { box-sizing: border-box; }
 /* 面板用细边框加淡投影；下拉、弹窗等浮层保留更明显的投影。 */
@@ -399,7 +358,7 @@ a {
 .admin-segmented button:hover { color: var(--admin-text); } .admin-segmented button.is-active { background: var(--admin-surface); color: var(--admin-accent); box-shadow: 0 1px 4px rgba(31,47,79,.10); font-weight: 650; }
 .admin-seg-count { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--admin-accent-soft); color: var(--admin-accent); font-size: 10px; line-height: 16px; text-align: center; }
 
-/* HeroUI date pickers, compact filters and sortable tables */
+/* Compact filters and sortable tables */
 .admin-date-picker { min-width: 0; }
 .admin-date-picker [data-slot='input-wrapper'] { border-radius: 9px; }
 .admin-date-calendar { color-scheme: inherit; }

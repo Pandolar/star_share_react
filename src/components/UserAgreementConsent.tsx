@@ -1,6 +1,7 @@
 import React from 'react';
-import { Checkbox } from '@heroui/react';
 import { Trans, useTranslation } from 'react-i18next';
+import '../admin/styles/admin.css';
+import { Checkbox } from '../admin/ui';
 import { useWhiteLabel } from '../contexts/WhiteLabelContext';
 
 interface UserAgreementConsentProps {
@@ -29,13 +30,15 @@ export const UserAgreementConsent: React.FC<UserAgreementConsentProps> = ({
   if (!isVisible) return null;
 
   return (
-    <div className={`inline-flex items-center gap-2 text-[13px] leading-5 text-neutral-600 ${className}`}>
+    <div
+      data-admin-v2-portal=""
+      className={`inline-flex items-center gap-2 text-[13px] leading-5 text-[var(--a-fg-muted)] ${className}`}
+    >
       <Checkbox
-        size="sm"
-        isSelected={isSelected}
-        onValueChange={onValueChange}
+        checked={isSelected}
+        onCheckedChange={(checked) => onValueChange(checked === true)}
         aria-label={t('agreement.checkboxLabel')}
-        classNames={{ base: '!m-0 shrink-0 p-0', wrapper: 'm-0', label: 'hidden' }}
+        className="shrink-0"
       />
       <span>
         <Trans
@@ -47,7 +50,7 @@ export const UserAgreementConsent: React.FC<UserAgreementConsentProps> = ({
                 href={userAgreementUrl}
                 target="_blank"
                 rel="noreferrer noopener"
-                className="font-medium text-primary hover:underline underline-offset-2"
+                className="font-medium text-[var(--a-primary-text)] hover:underline underline-offset-2"
               >
                 《用户协议》
               </a>

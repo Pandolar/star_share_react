@@ -1,17 +1,14 @@
 /** @type {import('tailwindcss').Config} */
-const { heroui } = require("@heroui/react");
-
 module.exports = {
   content: [
     "./index.html",
-    "./src/**/*.{js,jsx,ts,tsx}",
-    "./node_modules/@heroui/theme/dist/**/*.{js,ts,jsx,tsx}"
+    "./src/**/*.{js,jsx,ts,tsx}"
   ],
   darkMode: "class",
   theme: {
     extend: {
       colors: {
-        // Legacy marketing gradients; HeroUI owns semantic colors such as primary.
+        // Legacy marketing gradients.
         'gray-25': '#fafafa',
         'blue-25': '#f0f9ff',
         'green-25': '#f0fdf4',
@@ -85,7 +82,5 @@ module.exports = {
       }
     },
   },
-  plugins: [
-    heroui()
-  ],
+  plugins: [],
 }

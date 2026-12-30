@@ -1,7 +1,23 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Button, Card, CardBody, Chip, Spinner, Tab, Tabs } from '@heroui/react';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  VeynodeLoadingLine,
+} from '../../admin/ui';
 import siteApi, { siteData } from '../../services/siteApi';
 import type { DistributorSite, SiteDomainRule } from '../../types/site';
 import type { DistributorInfo } from '../../services/distributorApi';
@@ -9,10 +25,10 @@ import { showToast } from '../../components/Toast';
 import DistributorDomainEditor from '../../components/site/DistributorDomainEditor';
 import SiteEditor from '../../components/site/SiteEditor';
 
-const status: Record<string, { label: string; color: 'success' | 'warning' | 'default' }> = {
-  active: { label: '经营中', color: 'success' },
-  paused: { label: '已暂停', color: 'default' },
-  pending_approval: { label: '待审批', color: 'warning' },
+const status: Record<string, { label: string; tone: 'success' | 'warning' | 'neutral' }> = {
+  active: { label: '经营中', tone: 'success' },
+  paused: { label: '已暂停', tone: 'neutral' },
+  pending_approval: { label: '待审批', tone: 'warning' },
 };
 
 export default function DistributorSitesPage() {
@@ -93,55 +109,185 @@ export default function DistributorSitesPage() {
   const saveDomains = (rules: SiteDomainRule[]) => save({ domain_rules: rules },
     (next) => next.pending_domain_rules ? '域名草稿已提交，现网域名保持不变，等待审批' : '待审域名草稿已撤回', '提交失败');
 
-  return <main className="space-y-5">
-    <header className="flex flex-wrap items-center justify-between gap-3">
-      <div><h1 className="text-2xl font-semibold">站点品牌与域名</h1><p className="mt-1 text-sm text-default-500">本人站点可按权限管理；直属二级站点仅供查看，品牌和域名由所属代理维护。</p></div>
-      <Button variant="flat" startContent={<RefreshCw size={16} />} isLoading={loading} isDisabled={busy} onPress={reload}>刷新</Button>
-    </header>
-    {loadError && <Alert color="danger" title="无法加载站点" description={loadError} />}
-    {!loading && !loadError && !sites.length && !childSites.length && <Alert color="warning" title="暂无可管理站点" description={info?.parent_distributor_id ? '请联系你的上级代理开通站点。' : '管理员分配正式代理站点后，可在这里维护品牌与提交域名草稿。'} endContent={<Button as={Link} to="/distributor/guide" size="sm" variant="flat">开通指引</Button>} />}
-    {childSites.length > 0 && <section aria-label="直属二级站点" className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-semibold">直属二级站点 · {childSites.length}</h2>
-        <Chip size="sm" variant="flat">只读</Chip>
-        {selectedChild && <Button size="sm" variant="light" onPress={() => select()}>查看全部站点</Button>}
-      </div>
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {(selectedChild ? [selectedChild] : childSites).map((child) => (
-          <Card key={child.id} shadow="none" className="border border-default-200"><CardBody className="gap-2 p-4">
+  return (
+    <main className="space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold text-[var(--a-fg)]">站点品牌与域名</h1>
+          <p className="mt-1 text-[13px] text-[var(--a-fg-muted)]">
+            本人站点可按权限管理；直属二级站点仅供查看，品牌和域名由所属代理维护。
+          </p>
+        </div>
+        <Button variant="secondary" loading={loading} disabled={busy} onClick={reload}>
+          {!loading && <RefreshCw className="h-3.5 w-3.5" />}
+          刷新
+        </Button>
+      </header>
+
+      {loadError && (
+        <Alert tone="danger" title="无法加载站点">
+          {loadError}
+        </Alert>
+      )}
+
+      {!loading && !loadError && !sites.length && !childSites.length && (
+        <Alert tone="warning" title="暂无可管理站点">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {info?.parent_distributor_id
+                ? '请联系你的上级代理开通站点。'
+                : '管理员分配正式代理站点后，可在这里维护品牌与提交域名草稿。'}
+            </span>
+            <Button asChild size="xs" variant="secondary">
+              <Link to="/distributor/guide">开通指引</Link>
+            </Button>
+          </div>
+        </Alert>
+      )}
+
+      {childSites.length > 0 && (
+        <section aria-label="直属二级站点" className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-[15px] font-semibold text-[var(--a-fg)]">直属二级站点 · {childSites.length}</h2>
+            <Badge tone="neutral">只读</Badge>
+            {selectedChild && (
+              <Button size="xs" variant="ghost" onClick={() => select()}>
+                查看全部站点
+              </Button>
+            )}
+          </div>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {(selectedChild ? [selectedChild] : childSites).map((child) => (
+              <Card key={child.id}>
+                <CardContent className="flex h-full flex-col gap-2 p-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-medium text-[var(--a-fg)]">{child.name}</h3>
+                    <Badge tone={status[child.status]?.tone ?? 'neutral'}>
+                      {status[child.status]?.label || child.status}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-[var(--a-fg-muted)]">所属代理：{child.username}</p>
+                  {child.domains.length ? child.domains.map((domain) => child.status === 'active' ? (
+                    <a
+                      key={domain}
+                      className="flex items-center gap-1 break-all text-[13px] font-medium text-[var(--a-primary-text)] hover:underline"
+                      href={`https://${domain}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {domain}
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                    </a>
+                  ) : (
+                    <span key={domain} className="break-all text-[13px] text-[var(--a-fg)]">{domain}</span>
+                  )) : (
+                    <span className="text-[13px] text-[var(--a-fg-muted)]">未绑定域名</span>
+                  )}
+                  <Button asChild size="xs" variant="secondary" className="mt-auto self-start">
+                    <Link to={`/distributor/home?scope=team&site=${child.id}`}>查看经营数据</Link>
+                  </Button>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {!loadingSite && !loadError && requested && !site && !selectedChild && sites.length > 0 && (
+        <Alert tone="warning" title="此站点不可管理">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>请选择你名下的站点。</span>
+            <Button size="xs" variant="secondary" onClick={() => select(sites[0].id)}>
+              选择我的站点
+            </Button>
+          </div>
+        </Alert>
+      )}
+
+      {sites.length > 0 && childSites.length > 0 && (
+        <div className="flex items-center gap-2">
+          <h2 className="text-[15px] font-semibold text-[var(--a-fg)]">本人站点 · {siteCount}</h2>
+          {selectedChild && (
+            <Button size="xs" variant="secondary" onClick={() => select()}>
+              返回本人站点
+            </Button>
+          )}
+        </div>
+      )}
+
+      {sites.length > 1 && (
+        <div className="flex items-center gap-2 text-[13px]">
+          <span className="shrink-0 font-medium text-[var(--a-fg-muted)]">管理站点</span>
+          <Select
+            value={selectedId !== undefined ? String(selectedId) : undefined}
+            onValueChange={(value) => select(Number(value))}
+          >
+            <SelectTrigger className="w-[240px]" aria-label="管理站点">
+              <SelectValue placeholder="选择站点" />
+            </SelectTrigger>
+            <SelectContent>
+              {site && !matching && requested && (
+                <SelectItem value={String(site.id)}>{site.name}</SelectItem>
+              )}
+              {sites.map((item) => (
+                <SelectItem key={item.id} value={String(item.id)}>
+                  {item.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+
+      {loadingSite && !site ? (
+        <div className="py-2">
+          <VeynodeLoadingLine label="正在加载站点" />
+        </div>
+      ) : site && !loadError && (
+        <Card key={site.id}>
+          <CardContent className="space-y-4 p-5">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="font-medium">{child.name}</h3>
-              <Chip size="sm" variant="flat" color={status[child.status]?.color}>{status[child.status]?.label || child.status}</Chip>
+              <h2 className="text-[16px] font-semibold text-[var(--a-fg)]">{site.name}</h2>
+              <Badge tone={(status[site.status] || status.paused).tone}>
+                {(status[site.status] || { label: site.status }).label}
+              </Badge>
+              <span className="text-xs text-[var(--a-fg-subtle)]">版本 {site.revision}</span>
             </div>
-            <p className="text-xs text-default-500">所属代理：{child.username}</p>
-            {child.domains.length ? child.domains.map((domain) => child.status === 'active' ? (
-              <a key={domain} className="flex items-center gap-1 break-all text-sm text-primary" href={`https://${domain}`} target="_blank" rel="noopener noreferrer">
-                {domain}<ExternalLink size={14} className="shrink-0" />
-              </a>
-            ) : <span key={domain} className="break-all text-sm">{domain}</span>) : <span className="text-sm text-default-500">未绑定域名</span>}
-            <Button as={Link} size="sm" variant="flat" className="mt-auto self-start" to={`/distributor/home?scope=team&site=${child.id}`}>查看经营数据</Button>
-          </CardBody></Card>
-        ))}
-      </div>
-    </section>}
-    {!loadingSite && !loadError && requested && !site && !selectedChild && sites.length > 0 && <Alert color="warning" title="此站点不可管理" description="请选择你名下的站点。" endContent={<Button size="sm" variant="flat" onPress={() => select(sites[0].id)}>选择我的站点</Button>} />}
-    {sites.length > 0 && childSites.length > 0 && <div className="flex items-center gap-2"><h2 className="font-semibold">本人站点 · {siteCount}</h2>
-      {selectedChild && <Button size="sm" variant="flat" onPress={() => select()}>返回本人站点</Button>}
-    </div>}
-    {sites.length > 1 && <label className="flex items-center gap-2 text-sm">管理站点
-      <select value={selectedId ?? ''} className="max-w-64 rounded-medium border border-default-200 bg-content1 px-2 py-1.5" onChange={(event) => select(Number(event.target.value))}>
-        {!selectedId && <option value="" disabled>选择站点</option>}
-        {site && !matching && requested && <option value={site.id}>{site.name}</option>}
-        {sites.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select>
-    </label>}
-    {loadingSite && !site ? <Spinner label="正在加载站点" /> : site && !loadError && <Card key={site.id} shadow="none" className="border border-default-200"><CardBody className="gap-4 p-5">
-      <div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">{site.name}</h2><Chip size="sm" variant="flat" color={(status[site.status] || status.paused).color}>{(status[site.status] || { label: site.status }).label}</Chip><span className="text-xs text-default-500">版本 {site.revision}</span></div>
-      {site.status === 'pending_approval' && <Alert color="warning" title="站点尚未获批" description="可先完成品牌和域名草稿；审核通过前不会对外经营。" />}
-      <Tabs aria-label="站点设置" variant="underlined">
-        <Tab key="brand" title="品牌与展示"><SiteEditor site={site} distributor busy={busy || loadingSite} onSave={saveBrand} /></Tab>
-        <Tab key="domains" title="访问域名"><div className="space-y-4 py-2"><Alert color="default" title="先预览，再提交审批" description="当前已批准的域名持续可用。提交的别名和主域名只有批准后才会切换到公开访问。" /><DistributorDomainEditor site={site} busy={busy || loadingSite} onSubmit={saveDomains} />{site.domains[0] && <Button as="a" href={'https://' + site.domains[0]} target="_blank" rel="noreferrer" variant="flat" size="sm" endContent={<ExternalLink size={14} />}>预览当前已发布站点</Button>}</div></Tab>
-      </Tabs>
-    </CardBody></Card>}
-  </main>;
+
+            {site.status === 'pending_approval' && (
+              <Alert tone="warning" title="站点尚未获批">
+                可先完成品牌和域名草稿；审核通过前不会对外经营。
+              </Alert>
+            )}
+
+            <Tabs defaultValue="brand">
+              <TabsList aria-label="站点设置">
+                <TabsTrigger value="brand">品牌与展示</TabsTrigger>
+                <TabsTrigger value="domains">访问域名</TabsTrigger>
+              </TabsList>
+              <TabsContent value="brand">
+                <SiteEditor site={site} distributor busy={busy || loadingSite} onSave={saveBrand} />
+              </TabsContent>
+              <TabsContent value="domains">
+                <div className="space-y-4 py-1">
+                  <Alert tone="info" title="先预览，再提交审批">
+                    当前已批准的域名持续可用。提交的别名和主域名只有批准后才会切换到公开访问。
+                  </Alert>
+                  <DistributorDomainEditor site={site} busy={busy || loadingSite} onSubmit={saveDomains} />
+                  {site.domains[0] && (
+                    <Button asChild variant="secondary" size="sm">
+                      <a href={'https://' + site.domains[0]} target="_blank" rel="noreferrer">
+                        预览当前已发布站点
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    </Button>
+                  )}
+                </div>
+              </TabsContent>
+            </Tabs>
+          </CardContent>
+        </Card>
+      )}
+    </main>
+  );
 }

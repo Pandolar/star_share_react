@@ -1,6 +1,6 @@
 import React from 'react';
 import { AlertCircle, LogOut, MessageCircle } from 'lucide-react';
-import { AdminToaster, Button, Card, CardContent, TooltipProvider } from '../../../admin/ui';
+import { Button, Card, CardContent, TooltipProvider } from '../../../admin/ui';
 import LocaleSwitch from '../../../i18n/LocaleSwitch';
 
 export interface UserCenterNavItem {
@@ -205,7 +205,6 @@ export const UserCenterLayout: React.FC<UserCenterLayoutProps> = ({
         </div>
 
         {overlays}
-        <AdminToaster dark={false} />
       </div>
     </TooltipProvider>
   );

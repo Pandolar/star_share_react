@@ -36,7 +36,7 @@ export default function HomePage() {
   if (!identity) return (
     <main className="mx-auto max-w-xl p-8" role="alert">
       <h1 className="text-xl font-semibold">{t('homePage.unavailable')}</h1>
-      <button className="mt-4 text-primary" onClick={() => window.location.reload()}>{t('homePage.reload')}</button>
+      <button className="mt-4 text-blue-600 hover:text-blue-700 font-medium" onClick={() => window.location.reload()}>{t('homePage.reload')}</button>
     </main>
   );
   if (identity !== 'self') return <Navigate replace to={{ pathname: '/login', search }} />;

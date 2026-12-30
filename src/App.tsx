@@ -10,7 +10,6 @@ import { AdminAuthProvider, useAdminAuth } from './contexts/AdminAuthContext';
 import { AdminPermissionRoute, AdminProtectedRoute } from './admin/layout/AdminGuards';
 import { AdminToastHost } from './admin/layout/AdminToastHost';
 import { VeynodeSpinner } from './admin/ui/spinner';
-import { LegacyAdminBridge } from './admin/layout/LegacyAdminBridge';
 import PagePatch from './components/PagePatch';
 import { WechatEmailBindGate } from './components/auth/WechatEmailBindGate';
 import type { SiteFeatureName } from './services/userApi';
@@ -29,7 +28,6 @@ const AdminShell = lazyWithRetry(() => import('./admin/layout/AdminShell'), 'Adm
 const AdminUsersPage = lazyWithRetry(() => import('./admin/pages/users/UsersPage'), 'AdminUsersPage');
 const PerformanceCenterPage = lazyWithRetry(() => import('./admin/pages/overview/PerformanceCenterPage'), 'PerformanceCenterPage');
 const UsageAnalyticsPage = lazyWithRetry(() => import('./admin/pages/overview/UsageAnalyticsPage'), 'UsageAnalyticsPage');
-const LegacyUsersManagePage = lazyWithRetry(() => import('./admin-old/pages/UsersManagePage'), 'LegacyUsersManagePage');
 const PackagesManagePage = lazyWithRetry(() => import('./admin/pages/packages/PackagesManagePage'), 'PackagesManagePage');
 const SettingsManagePage = lazyWithRetry(() => import('./admin/pages/settings/SettingsManagePage'), 'SettingsManagePage');
 const OrdersManagePage = lazyWithRetry(() => import('./admin/pages/orders/OrdersManagePage'), 'OrdersManagePage');
@@ -89,7 +87,7 @@ const RouteLoadingFallback: React.FC = () => {
     );
   }
   return (
-    <div className="flex min-h-screen items-center justify-center bg-white px-4 text-sm text-default-500">
+    <div className="flex min-h-screen items-center justify-center bg-white px-4 text-sm text-zinc-500">
       页面加载中...
     </div>
   );
@@ -215,9 +213,7 @@ const App: React.FC = () => {
                       <Route path="overview" element={<AdminIndexRedirect />} />
                       <Route path="overview/performance" element={<RequireAdminPermission permission="performance.read"><PerformanceCenterPage /></RequireAdminPermission>} />
                       <Route path="overview/operations" element={<RequireAdminPermission permission="dashboard.read"><UsageAnalyticsPage /></RequireAdminPermission>} />
-                      {/* 新版 Radix + Tailwind + TanStack Table 页面；同时保留 users-old 便于对照 */}
                       <Route path="users" element={<RequireAdminPermission permission="user.read"><AdminUsersPage /></RequireAdminPermission>} />
-                      <Route path="users-old" element={<RequireAdminPermission permission="user.read"><LegacyAdminBridge><LegacyUsersManagePage /></LegacyAdminBridge></RequireAdminPermission>} />
                       <Route path="packages" element={<RequireAdminPermission permission="package.read"><PackagesManagePage /></RequireAdminPermission>} />
                       <Route path="user-packages" element={<RequireAdminPermission permission="user_package.read"><UserPackagesManagePage /></RequireAdminPermission>} />
                       <Route path="teams" element={<RequireAdminPermission permission="team.read"><TeamsManagePage /></RequireAdminPermission>} />
