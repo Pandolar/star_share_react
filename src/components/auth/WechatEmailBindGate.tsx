@@ -1,8 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { getCookie, clearAuthCookies } from '../../utils/cookies';
 import { userInfoApi } from '../../services/userApi';
-import { WechatEmailBindModal } from './WechatEmailBindModal';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
+
+const WechatEmailBindModal = lazyWithRetry(
+  () => import('./WechatEmailBindModal').then((m) => ({ default: m.WechatEmailBindModal })),
+  'WechatEmailBindModal',
+);
 
 /** Global WeChat gate and the explicit bind-email link from a rejected chat. */
 export const WechatEmailBindGate: React.FC = () => {
@@ -63,28 +68,33 @@ export const WechatEmailBindGate: React.FC = () => {
     };
   }, [chatLink, location.pathname, location.search]);
 
+  const modalOpen = required || (chatLink && chatRequired);
+  if (!modalOpen) return null;
+
   return (
-    <WechatEmailBindModal
-      isOpen={required || (chatLink && chatRequired)}
-      onSuccess={() => {
-        setRequired(false);
-        setChatRequired(false);
-        if (chatLink) {
-          const referrer = document.referrer ? new URL(document.referrer) : null;
-          const path = referrer?.origin === window.location.origin ? referrer.pathname : '';
-          window.location.replace(/^\/c\/[\w-]+\/?$/.test(path) ? path : '/jumpns');
-        } else {
-          window.location.reload();
-        }
-      }}
-      onCancel={chatLink && !required ? () => {
-        window.location.replace('/user-center');
-      } : undefined}
-      onUseEmailLogin={() => {
-        clearAuthCookies();
-        window.location.href = '/login';
-      }}
-    />
+    <Suspense fallback={null}>
+      <WechatEmailBindModal
+        isOpen={modalOpen}
+        onSuccess={() => {
+          setRequired(false);
+          setChatRequired(false);
+          if (chatLink) {
+            const referrer = document.referrer ? new URL(document.referrer) : null;
+            const path = referrer?.origin === window.location.origin ? referrer.pathname : '';
+            window.location.replace(/^\/c\/[\w-]+\/?$/.test(path) ? path : '/jumpns');
+          } else {
+            window.location.reload();
+          }
+        }}
+        onCancel={chatLink && !required ? () => {
+          window.location.replace('/user-center');
+        } : undefined}
+        onUseEmailLogin={() => {
+          clearAuthCookies();
+          window.location.href = '/login';
+        }}
+      />
+    </Suspense>
   );
 };
 

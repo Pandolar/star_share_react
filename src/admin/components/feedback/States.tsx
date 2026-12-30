@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, Inbox, RefreshCw } from 'lucide-react';
-import { Button, VeynodeSpinner } from '../../ui';
+import { Button } from '../../ui/button';
+import { VeynodeSpinner } from '../../ui/spinner';
 
 /**
  * Veynode-style page/panel loading indicator (apps/web/src/shell/later.tsx & Pending.tsx):

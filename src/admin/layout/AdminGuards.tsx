@@ -2,8 +2,8 @@ import React from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ShieldAlert } from 'lucide-react';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
-import { Button } from '../ui';
-import { LoadingState } from '../components';
+import { Button } from '../ui/button';
+import { LoadingState } from '../components/feedback/States';
 
 export const AdminProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const location = useLocation();

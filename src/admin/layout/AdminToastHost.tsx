@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAdminUIStore } from '../stores/useAdminUIStore';
-import { AdminToaster } from '../ui';
+import { AdminToaster } from '../ui/toaster';
 import '../styles/admin.css';
 
 /**

@@ -204,6 +204,15 @@ export default defineConfig(({ mode }) => {
             }
             return 'starstatic/media/[name].[hash][extname]';
           },
+          codeSplitting: {
+            groups: [
+              {
+                name: 'react-vendor',
+                test: /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom)[\\/]/,
+                priority: 30,
+              },
+            ],
+          },
         },
       },
     },

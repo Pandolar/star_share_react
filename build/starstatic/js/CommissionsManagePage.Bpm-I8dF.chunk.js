@@ -1,1 +1,0 @@
-import"./rolldown-runtime.BLXQ4ufn.chunk.js";import{B as e,Er as r,Pr as n}from"./index.CrZte1BD.js";import{t}from"./AdminCommissionWorkspace.CCKeSeqG.chunk.js";n();var i=r();function a(){return i.jsxs(`div`,{className:`flex min-h-0 flex-1 flex-col`,children:[i.jsx(e,{title:`代理佣金对账`,description:`按北京时间统计订单与佣金账本；统计结果不代表已打款，当前月未截止时为临时数据。`}),i.jsx(t,{})]})}export{a as default};

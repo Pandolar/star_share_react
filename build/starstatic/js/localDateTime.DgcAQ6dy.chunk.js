@@ -1,0 +1,1 @@
+import{r}from"./rolldown-runtime.BLXQ4ufn.chunk.js";import{i}from"./i18n.1x-3hhTF.chunk.js";var n=r(i()),e=r=>r?(0,n.default)(r).format(`YYYY-MM-DDTHH:mm`):``,t=r=>r?(0,n.default)(r).toISOString():``;export{e as n,t};
